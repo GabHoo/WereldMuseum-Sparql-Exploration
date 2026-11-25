@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1530" height="760" viewBox="0 0 1530 760" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3B4252"/></marker></defs>
+<rect width="1530" height="760" fill="#FFFFFF"/>
+<rect x="25" y="12" width="395" height="548" rx="10" fill="#EAF1FB"/>
+<text x="40" y="32" font-size="11" font-weight="700" letter-spacing="0.8" fill="#5A6275">1 · RETRIEVE — text only</text>
+<rect x="435" y="12" width="390" height="548" rx="10" fill="#F1ECFA"/>
+<text x="450" y="32" font-size="11" font-weight="700" letter-spacing="0.8" fill="#5A6275">2 · RANK &amp; SAMPLE</text>
+<rect x="845" y="12" width="200" height="548" rx="10" fill="#E8F5EE"/>
+<text x="860" y="32" font-size="11" font-weight="700" letter-spacing="0.8" fill="#5A6275">3 · MULTIMODAL — N only</text>
+<rect x="1065" y="12" width="420" height="548" rx="10" fill="#FCF1E6"/>
+<text x="1080" y="32" font-size="11" font-weight="700" letter-spacing="0.8" fill="#5A6275">4 · EXPLORE &amp; SELECT</text>
+<rect x="25" y="600" width="1460" height="140" rx="10" fill="#F2F2F4"/>
+<text x="40" y="620" font-size="11" font-weight="700" letter-spacing="0.8" fill="#5A6275">FEEDBACK LOOPS</text>
+<rect x="40" y="62" width="170" height="70" rx="7" fill="#1F2A44" stroke="#1F2A44" stroke-width="1.3"/>
+<text x="125.0" y="93.8" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">Keywords</text>
+<text x="125.0" y="110.8" text-anchor="middle" font-size="11" fill="#C9D3E8">e.g. masker, Ivoorkust</text>
+<rect x="240" y="62" width="170" height="70" rx="7" fill="#1F2A44" stroke="#1F2A44" stroke-width="1.3"/>
+<text x="325.0" y="86.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">Surprise  s ∈ [0, 1]</text>
+<text x="325.0" y="103.5" text-anchor="middle" font-size="11" fill="#C9D3E8">0 = stay on the query</text>
+<text x="325.0" y="118.0" text-anchor="middle" font-size="11" fill="#C9D3E8">1 = wander off</text>
+<rect x="450" y="62" width="170" height="70" rx="7" fill="#1F2A44" stroke="#1F2A44" stroke-width="1.3"/>
+<text x="535.0" y="86.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">Description</text>
+<text x="535.0" y="103.5" text-anchor="middle" font-size="11" fill="#C9D3E8">free text: what the</text>
+<text x="535.0" y="118.0" text-anchor="middle" font-size="11" fill="#C9D3E8">exhibition is about</text>
+<rect x="40" y="175" width="170" height="80" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
+<text x="125.0" y="204.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Main query q₀</text>
+<text x="125.0" y="221.5" text-anchor="middle" font-size="11" fill="#4A5368">keywords → thesaurus</text>
+<text x="125.0" y="236.0" text-anchor="middle" font-size="11" fill="#4A5368">concepts → SPARQL</text>
+<rect x="240" y="175" width="170" height="80" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="325.0" y="204.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Alternative queries</text>
+<text x="325.0" y="221.5" text-anchor="middle" font-size="11" fill="#4A5368">q₁, q₂, … in parallel</text>
+<text x="325.0" y="236.0" text-anchor="middle" font-size="11" fill="#4A5368">what they fetch: open</text>
+<rect x="40" y="295" width="370" height="90" rx="7" fill="#FFF4CC" stroke="#C9A227" stroke-width="1.3"/>
+<text x="225.0" y="329.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Candidate pool</text>
+<text x="225.0" y="346.5" text-anchor="middle" font-size="11" fill="#5C4A12">text metadata only · 10³–10⁴ objects</text>
+<text x="225.0" y="361.0" text-anchor="middle" font-size="11" fill="#5C4A12">each tagged with the query it came from</text>
+<rect x="450" y="295" width="170" height="90" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
+<text x="535.0" y="329.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Text relevance</text>
+<text x="535.0" y="346.5" text-anchor="middle" font-size="11" fill="#4A5368">r = cos(description, item)</text>
+<text x="535.0" y="361.0" text-anchor="middle" font-size="11" fill="#4A5368">item: metadata in one line</text>
+<rect x="640" y="295" width="170" height="90" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
+<text x="725.0" y="322.2" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Surprise-aware sampling</text>
+<text x="725.0" y="339.2" text-anchor="middle" font-size="11" fill="#4A5368">alternative share π = s</text>
+<text x="725.0" y="353.8" text-anchor="middle" font-size="11" fill="#4A5368">softmax(r/τ) per query</text>
+<text x="725.0" y="368.2" text-anchor="middle" font-size="11" fill="#4A5368">Gumbel top-N</text>
+<rect x="640" y="425" width="170" height="90" rx="7" fill="#FFF4CC" stroke="#C9A227" stroke-width="1.3"/>
+<text x="725.0" y="459.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Working pool</text>
+<text x="725.0" y="476.5" text-anchor="middle" font-size="11" fill="#5C4A12">N ≈ a few hundred</text>
+<text x="725.0" y="491.0" text-anchor="middle" font-size="11" fill="#5C4A12">kept in sampled order</text>
+<rect x="860" y="425" width="170" height="90" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
+<text x="945.0" y="459.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Thumbnails</text>
+<text x="945.0" y="476.5" text-anchor="middle" font-size="11" fill="#4A5368">downloaded for</text>
+<text x="945.0" y="491.0" text-anchor="middle" font-size="11" fill="#4A5368">the N objects only</text>
+<rect x="860" y="190" width="170" height="96" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
+<text x="945.0" y="220.2" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Multimodal vectors</text>
+<text x="945.0" y="237.2" text-anchor="middle" font-size="11" fill="#4A5368">EmbeddingGemma 2:</text>
+<text x="945.0" y="251.8" text-anchor="middle" font-size="11" fill="#4A5368">image + text, one space;</text>
+<text x="945.0" y="266.2" text-anchor="middle" font-size="11" fill="#4A5368">re-scores r with images</text>
+<rect x="1080" y="160" width="390" height="140" rx="7" fill="none" stroke="#C08A4A" stroke-width="1.3" stroke-dasharray="6 4"/>
+<rect x="1095" y="192" width="170" height="92" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
+<text x="1180.0" y="220.2" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Map</text>
+<text x="1180.0" y="237.2" text-anchor="middle" font-size="11" fill="#4A5368">2D projection + clusters</text>
+<text x="1180.0" y="251.8" text-anchor="middle" font-size="11" fill="#4A5368">thumbnails;</text>
+<text x="1180.0" y="266.2" text-anchor="middle" font-size="11" fill="#4A5368">select in place</text>
+<rect x="1290" y="192" width="165" height="92" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
+<text x="1372.5" y="220.2" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Feed</text>
+<text x="1372.5" y="237.2" text-anchor="middle" font-size="11" fill="#4A5368">infinite scroll:</text>
+<text x="1372.5" y="251.8" text-anchor="middle" font-size="11" fill="#4A5368">past frozen,</text>
+<text x="1372.5" y="266.2" text-anchor="middle" font-size="11" fill="#4A5368">future re-ranked</text>
+<rect x="1095" y="335" width="360" height="60" rx="7" fill="#FFF4CC" stroke="#C9A227" stroke-width="1.3"/>
+<text x="1275.0" y="361.8" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Selection</text>
+<text x="1275.0" y="378.8" text-anchor="middle" font-size="11" fill="#5C4A12">kept · not relevant — shared by both views</text>
+<rect x="1140" y="440" width="170" height="60" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
+<text x="1225.0" y="474.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Export · Exhibition</text>
+<rect x="1290" y="640" width="165" height="80" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
+<text x="1372.5" y="669.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Re-ranker</text>
+<text x="1372.5" y="686.5" text-anchor="middle" font-size="11" fill="#4A5368">kept pull, rejected push</text>
+<text x="1372.5" y="701.0" text-anchor="middle" font-size="11" fill="#4A5368">Rocchio / kNN + MMR</text>
+<rect x="450" y="640" width="170" height="80" rx="7" fill="#FFFFFF" stroke="#7A4FBF" stroke-width="1.3"/>
+<text x="535.0" y="669.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Chat assistant (LLM)</text>
+<text x="535.0" y="686.5" text-anchor="middle" font-size="11" fill="#4A5368">proposes keywords or</text>
+<text x="535.0" y="701.0" text-anchor="middle" font-size="11" fill="#4A5368">a sharper description</text>
+<text x="1275" y="178" text-anchor="middle" font-size="10.5" font-style="italic" fill="#8A5A20">two views, one pool</text>
+<path d="M125,132 L125,175" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M325,132 L325,175" fill="none" stroke="#3B4252" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+<rect x="297.6" y="145.0" width="54.8" height="17" rx="3" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="325.0" y="157.0" text-anchor="middle" font-size="10.5" font-style="italic" fill="#3B4252">if s &gt; 0</text>
+<path d="M210,215 L240,215" fill="none" stroke="#3B4252" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+<path d="M125,255 L125,295" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M325,255 L325,295" fill="none" stroke="#3B4252" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+<path d="M410,340 L450,340" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M535,132 L535,295" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M620,340 L640,340" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M325,62 L325.0,54.0 Q325,47 332.0,47.0 L718.0,47.0 Q725,47 725.0,54.0 L725,295" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<rect x="444.8" y="38.5" width="88.4" height="17" rx="3" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="489.0" y="50.5" text-anchor="middle" font-size="10.5" font-style="italic" fill="#3B4252">s sets π and τ</text>
+<path d="M725,385 L725,425" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M810,470 L860,470" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M945,425 L945,286" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M1030,238 L1080,238" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M1180,284 L1180,335" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M1372,284 L1372,335" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M1225,395 L1225,440" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M1340,395 L1340,640" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<rect x="1312.6" y="538.4" width="54.8" height="17" rx="3" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="1340.0" y="550.4" text-anchor="middle" font-size="10.5" font-style="italic" fill="#3B4252">feedback</text>
+<path d="M1455,680 L1498.0,680.0 Q1505,680 1505.0,673.0 L1505.0,245.0 Q1505,238 1498.0,238.0 L1470,238" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<rect x="1398.8" y="445.0" width="88.4" height="43" rx="3" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="1443.0" y="457.0" text-anchor="middle" font-size="10.5" font-style="italic" fill="#3B4252">re-ranks the</text>
+<text x="1443.0" y="470.0" text-anchor="middle" font-size="10.5" font-style="italic" fill="#3B4252">future feed,</text>
+<text x="1443.0" y="483.0" text-anchor="middle" font-size="10.5" font-style="italic" fill="#3B4252">highlights map</text>
+<path d="M1110,395 L1110.0,673.0 Q1110,680 1103.0,680.0 L620,680" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
+<rect x="795.6" y="671.5" width="82.8" height="17" rx="3" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="837.0" y="683.5" text-anchor="middle" font-size="10.5" font-style="italic" fill="#3B4252">the selection</text>
+<path d="M450,680 L17.0,680.0 Q10,680 10.0,673.0 L10.0,104.0 Q10,97 17.0,97.0 L40,97" fill="none" stroke="#3B4252" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+<rect x="134.4" y="671.5" width="273.2" height="17" rx="3" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="271.0" y="683.5" text-anchor="middle" font-size="10.5" font-style="italic" fill="#3B4252">proposes keywords → extra query · user confirms</text>
+<path d="M535,640 L535,385" fill="none" stroke="#3B4252" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+<rect x="476.8" y="568.9" width="116.4" height="30" rx="3" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="535.0" y="580.9" text-anchor="middle" font-size="10.5" font-style="italic" fill="#3B4252">refines description</text>
+<text x="535.0" y="593.9" text-anchor="middle" font-size="10.5" font-style="italic" fill="#3B4252">user confirms</text>
+</svg>
