@@ -14,7 +14,7 @@
 > Choices still open are marked **Decision** and collected in §12.
 
 **Part I — Design**
-[1 Why](#1-why) · [2 Overview](#2-overview) · [3 Inputs](#3-inputs) · [4 Retrieve](#4-stage-1--retrieve-candidates-text-only) · [5 Rank and sample](#5-stage-2--rank-and-sample-n) · [6 Multimodal](#6-stage-3--multimodal-enrichment) · [7 Explore and select](#7-stage-4--explore-and-select) · [8 Feedback loops](#8-feedback-loops) · [9 State and API](#9-state-and-api) · [10 Cost](#10-cost-budget) · [11 Phases](#11-implementation-phases) · [12 Open decisions](#12-open-decisions)
+[1 Why](#1-why) · [2 Overview](#2-overview) · [3 Inputs](#3-inputs) · [4 Retrieve](#4-stage-1--retrieve-candidates-text-only) · [5 Sample](#5-stage-2--sample-n) · [6 Multimodal](#6-stage-3--multimodal-enrichment) · [7 Explore and select](#7-stage-4--explore-and-select) · [8 Feedback loops](#8-feedback-loops) · [9 State and API](#9-state-and-api) · [10 Cost](#10-cost-budget) · [11 Phases](#11-implementation-phases) · [12 Open decisions](#12-open-decisions)
 
 **Part II — Dataset**
 [13 Source](#13-source) · [14 Data model](#14-data-model) · [15 Size and coverage](#15-size-and-coverage) · [16 Pool sizes](#16-how-big-a-search-gets) · [17 Quirks](#17-quirks-that-matter-for-the-tool) · [18 What the metadata leaves out](#18-what-the-metadata-encodes-and-leaves-out)
@@ -33,11 +33,11 @@ The collection's metadata adds a second limit. The Wereld Museum's records were 
 - they are described unevenly;
 - they were photographed selectively.
 
-A keyword search through this thesaurus retrieves what the institution's categories make findable. Any ranking based on that text puts well-documented objects first.
+A keyword search through this thesaurus retrieves what the institution's categories make findable. Any score based on that text favours well-documented objects.
 
 The design responds on three fronts:
 
-- **Several ways in.** Keywords go through the thesaurus, which is the institution's view. A free-text description ranks objects in the curator's own words, outside the thesaurus categories. Images add what objects look like, independent of how they were catalogued.
+- **Several ways in.** Keywords go through the thesaurus, which is the institution's view. A free-text description scores objects in the curator's own words, outside the thesaurus categories. Images add what objects look like, independent of how they were catalogued.
 - **Controlled surprise.** One knob, *s*, decides how far the tool strays from the keywords by mixing in objects found by alternative queries.
 - **The curator stays in the loop.** Every selection steers what is shown next. The chat assistant can propose new directions; the curator accepts or ignores them.
 
@@ -52,7 +52,7 @@ The stages form a funnel from cheap to expensive:
 | Stage | Works on | Modality | Cost per object (§10) |
 |---|---|---|---|
 | 1 Retrieve | 10³–10⁴ candidates | text metadata | ~4 ms to fetch |
-| 2 Rank and sample | the same candidates | text | ~3 ms (mpnet) to ~15 ms (EmbeddingGemma 2, text only) |
+| 2 Sample | the same candidates | text | ~3 ms (mpnet) to ~15 ms (EmbeddingGemma 2, text only) |
 | 3 Multimodal | N ≈ a few hundred | image + text | ~0.1–0.8 s |
 | 4 Explore and select | the N objects | two views: feed and map | — |
 
@@ -65,7 +65,7 @@ There are two loops:
 | Input | Used in | Role |
 |---|---|---|
 | **Keywords** | stage 1: ConceptMatcher → SPARQL | *what* to fetch: precise, but limited to the thesaurus |
-| **Description** | stage 2 (text relevance), stage 3 (multimodal relevance) | *how to order* what was fetched, in the curator's own words |
+| **Description** | stage 2 (text score), stage 3 (multimodal score) | *which* of the fetched objects to favour, in the curator's own words |
 | **Surprise** *s* ∈ [0, 1] | stage 1 (alternative queries), stage 2 (sampling), stage 4 (feed) | *how far to stray* from the keywords |
 
 Without a description, the keywords also serve as the description text.
@@ -129,15 +129,17 @@ The label matters: the page lists the queries above the feed, and each card from
 
 **Fetch.** q₀ and the alternatives return URIs only. The ArtifactFetcher then fetches the objects' text metadata (no images) in parallel batches of 100 (`FETCH_WORKERS`). Measured: 1,000 objects in 3.9 s with 8 batches in parallel.
 
-## 5. Stage 2 — Rank and sample N
+## 5. Stage 2 — Sample N
 
-### 5.1 Text relevance (Implemented: `modules/relevance.py`)
+This stage gives every candidate a score and then *samples* from them: the score makes an object more likely to come early, but does not fix its place. There is no ranking here; ranking starts only with the curator's feedback (§7.1).
+
+### 5.1 Text score (Implemented: `modules/relevance.py`)
 
 Each candidate becomes one line of text, using the existing `metadata_linearization` (e.g. `title · type · material · place · intended use · description`). That line is embedded once and cached per object. The description is embedded as a query, and the relevance of object *i* is
 
 $$r_i = \cos\big(e(\text{description}),\ e(\text{text}_i)\big)$$
 
-This is then standardised over the candidate pool ($z_i$ = r_i minus the pool mean, divided by the pool standard deviation), so the temperature below works on a fixed scale.
+This relevance is then standardised over the candidate pool ($z_i$ = r_i minus the pool mean, divided by the pool standard deviation), so the temperature below works on a fixed scale.
 
 If the curator changes the description later, only that one sentence is embedded again. The object vectors stay the same, so re-scoring 5,000 objects is a single matrix product and takes no noticeable time.
 
@@ -147,7 +149,7 @@ If the curator changes the description later, only that one sentence is embedded
 
 Recommendation: mpnet for stage 2, and EmbeddingGemma 2 from stage 3 on, where relevance is computed again anyway.
 
-**Thinly documented objects.** An object described only as "kokosnoot · Liberia" gets a less reliable score than one with a page of description. A pure relevance ranking pushes such objects down, which reproduces the documentation gap this design is meant to counter. Proposed fix: shrink short texts' scores toward the pool mean,
+**Thinly documented objects.** An object described only as "kokosnoot · Liberia" gets a less reliable score than one with a page of description. Sampling by raw relevance would push such objects down, which reproduces the documentation gap this design is meant to counter. Proposed fix: shrink short texts' scores toward the pool mean,
 
 $$z_i \leftarrow \lambda_i\, z_i, \qquad \lambda_i = \frac{\ell_i}{\ell_i + \ell_0}$$
 
@@ -162,7 +164,7 @@ Each object belongs to one *group*:
 The group weights and the temperature come from *s*:
 
 - **Group weights:** $\pi_0 = 1 - s$. The alternatives share $s$ equally. Later they could instead be weighted by how well each matches the description (e.g. its mean top-10 relevance).
-- **Temperature:** $\tau(s) = \tau_{\min} + s\,(\tau_{\max} - \tau_{\min})$. At low surprise the sample stays at the top of the ranking; at high surprise relevance matters less.
+- **Temperature:** $\tau(s) = \tau_{\min} + s\,(\tau_{\max} - \tau_{\min})$. At low surprise the sample stays with the highest-scoring objects; at high surprise the score matters less.
 
 Objects are then ordered in **two levels**:
 
@@ -175,13 +177,13 @@ Group size doesn't matter: 5,000 main-query objects don't drown 200 alternative 
 
 | s | Resulting order |
 |---|---|
-| 0 | q₀ only; alternatives (if any) come after every q₀ object. With $\tau_{\min}$ this is close to "by relevance" |
-| 0.3 | at every position: 70 % chance q₀, 30 % an alternative. Each group's objects are ranked fairly sharply |
+| 0 | q₀ only; alternatives (if any) come after every q₀ object. With $\tau_{\min}$ this is close to sorting by score |
+| 0.3 | at every position: 70 % chance q₀, 30 % an alternative. Within each group, high scores are strongly preferred |
 | 1 | alternatives only (q₀ after them), almost flat within each |
 
 At N = 300 and s = 0.3 you get 90 ± 8 alternative objects (checked in `tests/test_sampling.py`, also for positions 270–300). If a group runs out, its slots go to the other groups.
 
-**Order.** The working pool keeps this order, so alternative objects are spread through the feed from the very first chunk. Ordering by relevance instead would put them all at the bottom, where nobody scrolls, and the surprise would exist only on paper. The order of *all* candidates is stored: when the feed runs out, the working pool grows with the next N in the same order.
+**Order.** The working pool keeps this order, so alternative objects are spread through the feed from the very first chunk. Sorting by score instead would put them all at the bottom, where nobody scrolls, and the surprise would exist only on paper. The order of *all* candidates is stored: when the feed runs out, the working pool grows with the next N in the same order.
 
 Starting values to tune: $\tau_{\min} = 0.25$, $\tau_{\max} = 2$ (both in standard deviations of *z*), N = 300 (`SURPRISE_TAU_MIN`, `SURPRISE_TAU_MAX`, `WORKING_POOL_SIZE`).
 
@@ -200,7 +202,7 @@ $$r^{\text{mm}}_i = \cos\big(e_{\text{gemma}}(\text{description}),\ v^{\text{fus
 From here on this is the relevance the feed uses, and the image now speaks for objects whose text is thin.
 
 **Cost.** A fused vector takes 0.3–0.8 s per object at 280 image tokens on Apple MPS. For N = 300 that is 1.5–4 minutes; at 70 image tokens it is about 4× faster (≈ 25–60 s). The interface doesn't wait:
-- The feed starts in stage-2 order and switches to multimodal scores as vectors arrive. The current rerank strategy already handles objects that are not encoded yet.
+- The feed starts in the sampled order and switches to multimodal scores as vectors arrive. The current rerank strategy already handles objects that are not encoded yet.
 - The map draws the points that have vectors and fills in the rest as they arrive.
 
 **Decision:** N, and `EMBEDDING_IMAGE_TOKENS` for this mode (proposal: 70 or 140).
@@ -227,7 +229,7 @@ $$\text{score}_i = (1-\alpha)\, z(r^{\text{mm}}_i) + \alpha\, z(f_i), \qquad \al
 Until phase 2 adds multimodal relevance, $r^{\text{mm}}$ is the text relevance *z* from stage 2. The feedback score uses whatever `EMBEDDING` computes (`metadata_text` or `multimodal`); without an embedding, feedback does not re-rank. The older strategies (`random`, `clustering`, `rerank`) still work in the feed and can serve as baselines.
 
 **Making changes visible** (Implemented):
-- a thin divider before the first chunk after feedback changed the ranking ("Re-ranked from your 2 kept");
+- a thin divider before the first chunk after feedback changed the order ("Re-ranked from your 2 kept");
 - a small tag on each card from an alternative query, naming it ("broader place: Guinee-kust");
 - a row of the search's queries above the feed, each with the number of its objects in the pool.
 
@@ -257,7 +259,7 @@ Rendering: a canvas with zoom and pan. 300 thumbnails at today's 480 px are 6–
 
 ## 8. Feedback loops
 
-### 8.1 Selection → ranking
+### 8.1 Selection → re-ranking
 
 Covered in §7: kept and rejected objects decide the next feed chunk and the map's highlighting. Both views write to the same history.
 
@@ -356,7 +358,7 @@ So the first feed chunk would arrive after **~35 s**, and the fused vectors take
    - the description and surprise inputs (the former "Theme" field is now the description);
    - q₀ with `POOL_LIMIT`, concepts expanded before querying;
    - adaptive broader alternative queries;
-   - text relevance with mpnet, shrunk for short records;
+   - the text score with mpnet, shrunk for short records;
    - two-level surprise sampling;
    - the search session;
    - the infinite-scroll feed with group-aware chunks, feedback re-ranking, source tags and the re-ranked divider;
@@ -521,7 +523,7 @@ The numbers above describe how the collection was documented, and that shapes wh
 - **Digitisation.** About 392,000 records have an image link. The find query requires an image, so objects that were never photographed are invisible to the tool.
 
 These are the reasons behind several choices in Part I:
-- ranking by the curator's own description, outside the thesaurus categories (§5.1);
+- scoring by the curator's own description, outside the thesaurus categories (§5.1);
 - images as a source that does not depend on catalogue text (§6);
 - shrinking the scores of thin records instead of burying them (§5.1);
 - provenance and curated sets as alternative routes into the collection (§4).

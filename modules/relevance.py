@@ -8,8 +8,8 @@ sentence-transformer and cached per object id; the description is embedded
 per search. Relevance is the cosine similarity, standardised over the
 candidates (z-scores) so the sampling temperature works on a fixed scale.
 
-Thinly documented objects get less reliable scores; a pure ranking would
-bury them, which repeats the documentation gap. So each z-score is shrunk
+Thinly documented objects get less reliable scores; sampling by the raw
+score would bury them, which repeats the documentation gap. So each z-score is shrunk
 toward 0 (the pool mean) in proportion to how short its text is:
     z ← λ · z,   λ = words / (words + length_prior)
 With length_prior = 25 a 5-word record keeps 17 % of its score, a 75-word

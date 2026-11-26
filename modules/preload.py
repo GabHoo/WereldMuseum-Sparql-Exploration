@@ -7,7 +7,7 @@ thread:
        ArtifactFetcher, and store the fetched artifacts on disk (PoolCache),
        so a later /search for the same query skips the endpoint for its main
        query (alternative queries still run live);
-    2. embed every artifact's text for the TextRelevance ranking (in memory);
+    2. embed every artifact's text for the TextRelevance scores (in memory);
     then, for the first max_objects artifacts only (PRELOAD_MAX_OBJECTS,
     default WORKING_POOL_SIZE; a query returns up to POOL_LIMIT):
     3. download each artifact's first thumbnail (ImageCache, on disk);

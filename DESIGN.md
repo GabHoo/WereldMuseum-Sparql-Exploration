@@ -3,8 +3,8 @@
 > **Since phase 1 (November 2026)** the search runs as a funnel:
 > 1. keywords, description and a surprise slider;
 > 2. the main query plus alternative queries;
-> 3. text relevance;
-> 4. surprise-aware sampling into a working pool held in a server-side search session;
+> 3. a text score per candidate (its metadata vs. the description);
+> 4. surprise-aware sampling by that score into a working pool held in a server-side search session;
 > 5. an infinite-scroll feed.
 >
 > That part is documented in [`documentation/README.md`](documentation/README.md) (Part I, the sections marked *Implemented*), together with a description of the dataset (Part II). This file still describes the modules phase 1 did not change; the sections it changed are corrected below or point there.
@@ -35,7 +35,7 @@ User types keywords, a description and sets surprise s (0 … 1)
   [TextRelevance] description ⋅ metadata text ──▶ z per candidate (short records shrunk)
         │
         ▼
-  surprise sampling: share s from the alternatives at every position, by relevance
+  surprise sampling: share s from the alternatives at every position, by text score
   at temperature τ(s) within each query ──▶ working pool (WORKING_POOL_SIZE, sampled order)
         │                                      held in a [SearchSession] on the server
         ├─▶ [Embedding] vectors per object (optional, background, cached)

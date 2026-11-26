@@ -99,7 +99,7 @@
     #keyword-input::placeholder { color: var(--text-muted); }
     #keyword-input:focus { border-color: var(--accent); }
 
-    /* Description: the curator's own words; ranks what the keywords found */
+    /* Description: the curator's own words; scores what the keywords found */
     #theme-input {
       background: #fff;
       border: 1px solid #b0a490;
@@ -713,7 +713,7 @@
       <label for="theme-input">Description</label>
       <input id="theme-input" type="text" maxlength="300" autocomplete="off"
              placeholder="what the exhibition is about, in your own words"
-             title="Ranks what the keywords found, in your own words (the keywords are used if empty)">
+             title="Scores what the keywords found, in your own words: the better an object matches, the sooner it tends to appear (the keywords are used if empty)">
     </div>
     <div class="qfield">
       <label for="surprise-input">Surprise <output id="surprise-value" for="surprise-input"></output></label>
@@ -853,8 +853,9 @@
   const surpriseValue = document.getElementById('surprise-value');
 
   /* ── Helpers ────────────────────────────────────────────────────────── */
-  // The description: the curator's own words for the exhibition. It ranks
-  // the search results and is sent to the assistant as the exhibition theme.
+  // The description: the curator's own words for the exhibition. It scores
+  // the search results for sampling and is sent to the assistant as the
+  // exhibition theme.
   function exhibitionTheme() { return themeInput.value.trim(); }
   function showSurprise() { surpriseValue.textContent = Number(surpriseInput.value).toFixed(2); }
 
