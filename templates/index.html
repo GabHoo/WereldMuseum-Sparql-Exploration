@@ -73,24 +73,33 @@
       flex-shrink: 0;
     }
 
-    #keyword-wrap { display: flex; }
+    /* Keywords · Description · Surprise · Search, one row (wraps on narrow screens) */
+    #kw-form {
+      display: flex;
+      align-items: flex-end;
+      gap: 16px;
+      flex-wrap: wrap;
+      width: 100%;
+    }
+    .qfield { display: flex; flex-direction: column; gap: 5px; }
+    .qfield.grow { flex: 1 1 280px; max-width: 560px; }
 
     #keyword-input {
       background: #fff;
       border: 1px solid #b0a490;
-      border-right: none;
       color: var(--text-on-dark);
       font-family: var(--mono);
       font-size: 0.85rem;
       padding: 6px 12px;
-      width: 320px;
+      width: 260px;
+      max-width: 100%;
       outline: none;
     }
 
     #keyword-input::placeholder { color: var(--text-muted); }
     #keyword-input:focus { border-color: var(--accent); }
 
-    /* Exhibition theme: the curator's framing of the search */
+    /* Description: the curator's own words; ranks what the keywords found */
     #theme-input {
       background: #fff;
       border: 1px solid #b0a490;
@@ -98,9 +107,19 @@
       font-family: var(--mono);
       font-size: 0.85rem;
       padding: 6px 12px;
-      flex: 1 1 280px;
-      max-width: 480px;
+      width: 100%;
       outline: none;
+    }
+
+    /* Surprise: share of the pool taken from the alternative queries */
+    #surprise-input { width: 170px; accent-color: var(--accent); margin: 3px 0 0; }
+    #surprise-value { color: var(--text-on-dark); font-weight: 600; letter-spacing: 0; margin-left: 6px; }
+    .surprise-scale {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.55rem;
+      color: var(--text-muted);
+      width: 170px;
     }
 
     #theme-input::placeholder { color: var(--text-muted); }
@@ -317,23 +336,70 @@
       line-height: 1.4;
     }
 
-    /* ── Batch indicator (bottom-left of the pool section) ──────────────── */
-    #batch-indicator {
-      font-family: var(--mono);
-      font-size: 0.62rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--text-muted);
-      min-width: 92px;
+    /* ── Queries of this search (main + alternatives) ──────────────────── */
+    #source-tags {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin: -6px 0 14px;
+    }
+    #source-tags[hidden] { display: none; }
+    .source-chip {
+      border: 1px solid rgba(90, 63, 138, 0.35);
+      background: rgba(90, 63, 138, 0.07);
+      border-radius: 11px;
+      color: #4d3680;
+      font-size: 0.66rem;
+      padding: 2px 9px;
+    }
+    .source-chip.main {
+      border-color: #c4a85a;
+      background: rgba(160, 120, 40, 0.1);
+      color: var(--accent);
     }
 
-    /* ── Card grid ──────────────────────────────────────────────────────── */
+    /* ── Feed: cards load in chunks as you scroll (its own scroll area, so the
+       selection and chat below stay within reach) ─────────────────────── */
+    #feed-scroll {
+      max-height: 72vh;
+      overflow-y: auto;
+      padding: 2px 4px 0 2px;
+    }
+    #feed-sentinel { height: 1px; }
+
     #pool-grid {
       display: grid;
-      /* columns are set by layoutGrid() so each batch fills balanced rows */
-      grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
       gap: 10px;
-      margin-bottom: 18px;
+      margin-bottom: 12px;
+    }
+
+    /* Shown when feedback re-ranked the cards that follow */
+    .feed-divider {
+      grid-column: 1 / -1;
+      border-top: 1px dashed #b8a888;
+      padding-top: 6px;
+      color: var(--text-muted);
+      font-size: 0.6rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    /* Card found by an alternative query: which one */
+    .artifact-card.alt { border-color: #a898c4; }
+    .card-source {
+      align-self: flex-start;
+      max-width: 100%;
+      border: 1px solid rgba(90, 63, 138, 0.3);
+      background: rgba(90, 63, 138, 0.07);
+      border-radius: 8px;
+      color: #4d3680;
+      font-size: 0.55rem;
+      padding: 1px 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .artifact-card {
@@ -437,28 +503,6 @@
       padding: 14px 0;
       border-top: 1px solid #c8bfaf;
     }
-
-    #next-btn, #prev-btn {
-      background: transparent;
-      border: 1px solid #b0a490;
-      color: var(--text-on-dark);
-      font-family: var(--mono);
-      font-size: 0.7rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      padding: 7px 20px;
-      cursor: pointer;
-      transition: border-color 0.12s, color 0.12s;
-    }
-
-    #next-btn:hover:not(:disabled),
-    #prev-btn:hover:not(:disabled) {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-
-    #next-btn:disabled,
-    #prev-btn:disabled { opacity: 0.28; cursor: default; }
 
     #status-msg {
       font-size: 0.65rem;
@@ -659,16 +703,26 @@
 </header>
 
 <div id="query-bar">
-  <label>Search by keyword</label>
   <form id="kw-form">
-    <div id="keyword-wrap">
-      <input id="keyword-input" type="text" placeholder="e.g. funeral masks, West Africa…" autocomplete="off">
-      <button class="search-btn" type="submit">Search</button>
+    <div class="qfield">
+      <label for="keyword-input">Keywords</label>
+      <input id="keyword-input" type="text" placeholder="e.g. masker, Ivoorkust" autocomplete="off"
+             title="Matched to the museum's thesaurus: decides what is fetched">
     </div>
+    <div class="qfield grow">
+      <label for="theme-input">Description</label>
+      <input id="theme-input" type="text" maxlength="300" autocomplete="off"
+             placeholder="what the exhibition is about, in your own words"
+             title="Ranks what the keywords found, in your own words (the keywords are used if empty)">
+    </div>
+    <div class="qfield">
+      <label for="surprise-input">Surprise <output id="surprise-value" for="surprise-input"></output></label>
+      <input id="surprise-input" type="range" min="0" max="1" step="0.05" value="{{ default_surprise }}"
+             title="Share of the pool taken from alternative queries (broader concepts)">
+      <div class="surprise-scale"><span>stay on the query</span><span>wander off</span></div>
+    </div>
+    <button class="search-btn" type="submit">Search</button>
   </form>
-  <label for="theme-input">Theme</label>
-  <input id="theme-input" type="text" maxlength="200" autocomplete="off"
-         placeholder="e.g. Central Asian items significant to the nomadic lifestyle">
 </div>
 
 <div id="concept-tags" hidden></div>
@@ -681,6 +735,7 @@
       <span class="section-label">Exploring</span>
       <span class="section-stat" id="pool-stat"></span>
     </div>
+    <div id="source-tags" hidden></div>
     <div id="pool-metrics" hidden>
       <span><span class="metric-label">Diversity</span><span class="metric-value" id="metric-diversity">—</span></span>
       <span><span class="metric-label">Surprise</span><span class="metric-value" id="metric-surprise">—</span></span>
@@ -688,11 +743,11 @@
     <div id="pool-body">
       <aside id="feature-stats" hidden></aside>
       <div id="pool-main">
-        <div id="pool-grid"></div>
+        <div id="feed-scroll">
+          <div id="pool-grid"></div>
+          <div id="feed-sentinel"></div>
+        </div>
         <div id="controls-bar">
-          <span id="batch-indicator"></span>
-          <button id="prev-btn" disabled>← Previous</button>
-          <button id="next-btn" disabled>Next batch →</button>
           <span id="status-msg"></span>
         </div>
       </div>
@@ -739,40 +794,46 @@
 </main>
 
 <script>
-  const N = {{ n_per_batch }};
+  const N = {{ n_per_batch }};   // cards per feed chunk
 
   /* ── State ──────────────────────────────────────────────────────────── */
-  let pool           = [];   // full result pool for current search
+  // The server keeps each search's pool (a session, modules/search_session.py)
+  // under searchId; the page keeps what it has shown, the history and the
+  // selection, and sends them with every request.
+  let searchId     = null;   // the server's session for the current search
+  let searchSeed   = null;   // the same inputs + seed give the same pool (used after a server restart)
+  let searchInputs = null;   // {keywords, description, surprise} the current search ran with
+  let feed         = [];     // what the feed shows, in order: {item} or {divider: text}
+  let seenIds      = [];     // every card shown in this search
+  let sources      = [];     // the search's queries: [{id, label, found, candidates, in_pool, …}]
+  let poolSize = 0, candidateCount = 0;
+  let poolStats    = null;   // per-feature value counts over the working pool (from the server)
+  let loading = false, exhausted = false, feedError = false;
+  let feedbackAtLastChunk = '';   // kept / negative ids when the previous chunk was fetched
   let selected       = [];   // accumulated yes-picks — persists across searches
   let negatives      = [];   // items marked not relevant (the × on a card) — persists across searches
   let currentMetrics = null; // last metrics response from /search
   let currentConcepts = [];  // concepts from /search: [{label, uri, feature}]
   let meta     = { query: '', sparql: '', exhibition_theme: '' };
-  let serverHistory = { seen: [] };   // accepted / rejected: see historyForServer()
 
-  // Batch navigation: each entry is {displayed: [...]} (kept / negative state
-  // lives in selected / negatives). batchIdx points at what's currently shown;
-  // only atFrontier() triggers server calls.
-  let batches  = [];
-  let batchIdx = -1;
-
-  function atFrontier() { return batches.length > 0 && batchIdx === batches.length - 1; }
-  function curBatch()   { return batches[batchIdx] || { displayed: [] }; }
   function isKept(id)   { return selected.some(s => s.id === id); }
   function isNegative(id) { return negatives.some(s => s.id === id); }
-  // The history sent to /next: accepted is everything kept (also under earlier
-  // searches), rejected exactly the explicit negatives. The server keeps none of it.
+  // The history sent to /feed/next: accepted is everything kept (also under
+  // earlier searches), rejected exactly the explicit negatives.
   function historyForServer() {
-    return { seen: serverHistory.seen, accepted: selected.map(i => i.id), rejected: negatives.map(i => i.id) };
+    return { seen: seenIds, accepted: selected.map(i => i.id), rejected: negatives.map(i => i.id) };
+  }
+  function feedbackKey() {
+    return selected.map(i => i.id).join('|') + '#' + negatives.map(i => i.id).join('|');
   }
 
   /* ── DOM ────────────────────────────────────────────────────────────── */
   const poolSection = document.getElementById('pool-section');
   const poolGrid    = document.getElementById('pool-grid');
+  const feedScroll  = document.getElementById('feed-scroll');
+  const sentinel    = document.getElementById('feed-sentinel');
   const poolStat    = document.getElementById('pool-stat');
-  const batchIndicator = document.getElementById('batch-indicator');
-  const prevBtn     = document.getElementById('prev-btn');
-  const nextBtn     = document.getElementById('next-btn');
+  const sourceTags  = document.getElementById('source-tags');
   const statusMsg   = document.getElementById('status-msg');
   const selGrid     = document.getElementById('selected-grid');
   const selStat     = document.getElementById('sel-stat');
@@ -788,10 +849,14 @@
   const errArea     = document.getElementById('err-area');
   const themeInput  = document.getElementById('theme-input');
   const keywordInput = document.getElementById('keyword-input');
+  const surpriseInput = document.getElementById('surprise-input');
+  const surpriseValue = document.getElementById('surprise-value');
 
   /* ── Helpers ────────────────────────────────────────────────────────── */
-  // Curator's framing of the exhibition, e.g. "items significant to nomadic life"
+  // The description: the curator's own words for the exhibition. It ranks
+  // the search results and is sent to the assistant as the exhibition theme.
   function exhibitionTheme() { return themeInput.value.trim(); }
+  function showSurprise() { surpriseValue.textContent = Number(surpriseInput.value).toFixed(2); }
 
   function esc(s) {
     return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;')
@@ -825,92 +890,170 @@
     }
   }
 
-  // Warm the thumbnail cache for the whole pool in the background, a few at a
-  // time, so paging to the next batch shows images instantly. A new search
-  // cancels the previous preload.
-  let preloadToken = 0;
-  async function preloadPool(items) {
-    const token = ++preloadToken;
-    const queue = items.map(i => imagesOf(i)[0]).filter(Boolean);
-    const worker = async () => {
-      while (queue.length && token === preloadToken) {
-        const url = queue.shift();
-        await new Promise(res => { const im = new Image(); im.onload = im.onerror = res; im.src = thumbUrl(url); });
-      }
-    };
-    await Promise.all(Array.from({ length: 4 }, worker));
-  }
-
-  // Balanced grid: one row of N cards when it fits, otherwise the fewest rows
-  // with equal-as-possible columns (e.g. 9 → 5+4, or 3×3), never a lone straggler row.
-  const CARD_MIN_W = 96, GRID_GAP = 10;
-  function layoutGrid() {
-    const w = poolGrid.clientWidth;
-    if (!w) return;
-    const maxCols = Math.max(1, Math.floor((w + GRID_GAP) / (CARD_MIN_W + GRID_GAP)));
-    const rows = Math.ceil(N / Math.min(N, maxCols));
-    const cols = Math.ceil(N / rows);
-    poolGrid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-  }
   function shortId(id)   { return id.split('/').pop() || id; }
   function clearErr()    { errArea.innerHTML = ''; }
   function showErr(msg)  { errArea.innerHTML = `<p class="err">${esc(msg)}</p>`; }
 
-  /* ── Nav button state ───────────────────────────────────────────────── */
-  function updateNav() {
-    prevBtn.disabled = batchIdx <= 0;
-    if (!atFrontier()) {
-      nextBtn.disabled    = false;
-      nextBtn.textContent = 'Forward →';
-    } else {
-      const unseen = pool.filter(i => !serverHistory.seen.includes(i.id)).length;
-      nextBtn.disabled    = pool.length > 0 && unseen === 0;
-      nextBtn.textContent = 'Next batch →';
-    }
-    statusMsg.textContent = !atFrontier() ? '(browsing past)' : '';
-    const totalBatches = Math.max(1, Math.ceil(pool.length / N));
-    batchIndicator.textContent = batchIdx >= 0 ? `Batch ${batchIdx + 1} / ${totalBatches}` : '';
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
   }
 
-  /* ── Render pool ────────────────────────────────────────────────────── */
-  function renderPool() {
-    const { displayed } = curBatch();
+  /* ── Feed ───────────────────────────────────────────────────────────── */
+  // Cards are only ever appended: a keep or a × changes which cards come
+  // next, never the ones already shown.
 
-    if (!displayed.length) {
-      poolGrid.innerHTML = '<p style="color:var(--text-muted);font-size:.7rem;">Pool exhausted.</p>';
-      nextBtn.disabled = true;
-      return;
-    }
+  // The alternative query that brought an item in, or null for the curator's own query.
+  function sourceOf(item) {
+    const group = item.sampling?.group;
+    return group && group !== 'q0' ? sources.find(s => s.id === group) || null : null;
+  }
 
-    poolGrid.innerHTML = displayed.map(item => {
-      const kept  = isKept(item.id);
-      const neg   = isNegative(item.id);
-      const img   = imgTag(item, 'card-img', 'card-no-img', 'no image');
-      return `
-        <div class="artifact-card${kept ? ' kept' : ''}${neg ? ' negative' : ''}" data-id="${esc(item.id)}">
-          <button class="sel-remove neg-btn" title="Not relevant">×</button>
-          ${img}
-          <div class="card-body">
-            <div class="card-title">${esc(item.title)}</div>
-            <div class="card-id"><a href="${esc(item.id)}" target="_blank" rel="noopener">${esc(shortId(item.id))}</a></div>
-            <div class="card-actions">
-              <button class="keep-btn${kept ? ' on' : ''}" title="${kept ? 'Click to unkeep' : 'Keep'}">${kept ? '✓ Kept' : 'Keep'}</button>
-            </div>
+  function cardHTML(item) {
+    const kept = isKept(item.id);
+    const neg  = isNegative(item.id);
+    const src  = sourceOf(item);
+    const tag  = src ? `<div class="card-source" title="Found by an alternative query: ${esc(src.label)}">${esc(src.label)}</div>` : '';
+    return `
+      <div class="artifact-card${kept ? ' kept' : ''}${neg ? ' negative' : ''}${src ? ' alt' : ''}" data-id="${esc(item.id)}">
+        <button class="sel-remove neg-btn" title="Not relevant">×</button>
+        ${imgTag(item, 'card-img', 'card-no-img', 'no image')}
+        <div class="card-body">
+          ${tag}
+          <div class="card-title">${esc(item.title)}</div>
+          <div class="card-id"><a href="${esc(item.id)}" target="_blank" rel="noopener">${esc(shortId(item.id))}</a></div>
+          <div class="card-actions">
+            <button class="keep-btn${kept ? ' on' : ''}" title="${kept ? 'Click to unkeep' : 'Keep'}">${kept ? '✓ Kept' : 'Keep'}</button>
           </div>
-        </div>`;
-    }).join('');
-
-    poolGrid.querySelectorAll('.artifact-card').forEach(card => {
-      const item = displayed.find(i => i.id === card.dataset.id);
-      if (!item) return;
-      card.querySelector('.keep-btn').addEventListener('click', () =>
-        isKept(item.id) ? removeItem(item.id) : keepItem(item));
-      card.querySelector('.neg-btn').addEventListener('click', () => toggleNegative(item));
-    });
-
-    poolStat.textContent = `${pool.length} object${pool.length !== 1 ? 's' : ''}`;
-    updateNav();
+        </div>
+      </div>`;
   }
+
+  function appendToFeed(entries) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = entries.map(e => e.item
+      ? cardHTML(e.item)
+      : `<div class="feed-divider">${esc(e.divider)}</div>`).join('');
+    // One node per entry, in order.
+    [...tpl.content.children].forEach((node, i) => {
+      const item = entries[i].item;
+      if (item) {
+        node.querySelector('.keep-btn').addEventListener('click', () =>
+          isKept(item.id) ? removeItem(item.id) : keepItem(item));
+        node.querySelector('.neg-btn').addEventListener('click', () => toggleNegative(item));
+      }
+      poolGrid.appendChild(node);
+    });
+  }
+
+  function renderFeed() {
+    poolGrid.innerHTML = '';
+    appendToFeed(feed);
+    updateStatus();
+  }
+
+  function updateStatus() {
+    poolStat.textContent = poolSize
+      ? `${seenIds.length} shown · ${poolSize} in the pool, sampled from ${candidateCount} candidates`
+      : '';
+    statusMsg.textContent = loading ? 'Loading…'
+      : feedError ? 'Could not load more; scroll to try again.'
+      : exhausted ? (seenIds.length ? 'That was the whole pool.' : 'Nothing found.')
+      : 'Scroll for more';
+  }
+
+  function renderSources() {
+    sourceTags.innerHTML = '';
+    if (!sources.length) { sourceTags.hidden = true; return; }
+    sourceTags.appendChild(el('span', 'concept-prefix', 'Queries:'));
+    for (const s of sources) {
+      const chip = el('span', 'source-chip' + (s.id === 'q0' ? ' main' : ''), `${s.label} · ${s.in_pool}`);
+      chip.title = `${s.found} found · ${s.candidates} candidates · ${s.in_pool} in the pool`;
+      sourceTags.appendChild(chip);
+    }
+    sourceTags.hidden = false;
+  }
+
+  function postFeedNext() {
+    return fetch('/feed/next', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      // Full kept / negative items too: the server encodes them if it has not yet.
+      body: JSON.stringify({ search_id: searchId, n: N, history: historyForServer(),
+                             feedback_items: [...selected, ...negatives] }),
+    });
+  }
+
+  // The server no longer has this search (e.g. its session files were
+  // deleted): run it again with the same inputs and seed, which gives the
+  // same pool. The cards already shown stay; seenIds keeps them from returning.
+  async function rerunSearch() {
+    if (!searchInputs) return false;
+    statusMsg.textContent = 'Running the search again…';
+    const r = await fetch('/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...searchInputs, n: N, seed: searchSeed }),
+    });
+    if (!r.ok) return false;
+    const d = await r.json();
+    searchId = d.search_id;
+    meta.search_id = d.search_id;
+    candidateCount = d.candidates;
+    return true;
+  }
+
+  async function loadMore() {
+    if (loading || exhausted || !searchId) return;
+    loading = true;
+    feedError = false;
+    updateStatus();
+    try {
+      let r = await postFeedNext();
+      if (r.status === 410 && await rerunSearch()) r = await postFeedNext();
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Could not load more objects');
+
+      const entries = [];
+      const key = feedbackKey();
+      if (d.debug?.mode === 'feedback' && key !== feedbackAtLastChunk && d.displayed.length) {
+        const parts = [`${d.debug.n_pos} kept`];
+        if (d.debug.n_neg) parts.push(`${d.debug.n_neg} not relevant`);
+        entries.push({ divider: `Re-ranked from your ${parts.join(' · ')}` });
+      }
+      feedbackAtLastChunk = key;
+      entries.push(...d.displayed.map(item => ({ item })));
+      feed.push(...entries);
+      seenIds.push(...d.displayed.map(i => i.id));
+      poolSize = d.pool_size;
+      exhausted = !d.displayed.length || d.remaining === 0;
+      if (d.stats) {
+        poolStats = d.stats;
+        renderFeatureStats(poolStats, currentConcepts, poolSize);
+      }
+      appendToFeed(entries);
+    } catch (e) {
+      feedError = true;
+      showErr(e.message);
+    } finally {
+      loading = false;
+      updateStatus();
+    }
+    if (!feedError) maybeLoadMore();
+  }
+
+  // Keep loading while the end of the feed is (nearly) in view, e.g. on a
+  // tall screen where one chunk does not fill the scroll area.
+  function maybeLoadMore() {
+    const gap = feedScroll.scrollHeight - feedScroll.scrollTop - feedScroll.clientHeight;
+    if (gap < 400) loadMore();
+  }
+
+  new IntersectionObserver(entries => {
+    if (entries.some(e => e.isIntersecting)) loadMore();
+  }, { root: feedScroll, rootMargin: '0px 0px 400px 0px' }).observe(sentinel);
 
   /* ── Selection diversity ────────────────────────────────────────────── */
   const DIVERSITY_FIELDS = [
@@ -950,7 +1093,7 @@
     return entropies.length ? entropies.reduce((sum, value) => sum + value, 0) / entropies.length : 0;
   }
 
-  // Bring a pool card on screen (if any) in line with the kept / negative state.
+  // Bring a feed card (if shown) in line with the kept / negative state.
   function refreshCard(itemId) {
     const card = poolGrid.querySelector(`[data-id="${CSS.escape(itemId)}"]`);
     if (!card) return;
@@ -994,7 +1137,7 @@
   function renderNegatives() {
     negStat.textContent = negatives.length;
     renderCardList(negGrid, negatives, removeNegative,
-      'No negatives yet. Mark a pool item with its × to add it.');
+      'No negatives yet. Mark a feed card with its × to add it.');
   }
 
   // Tabs: Selection | Negatives
@@ -1012,39 +1155,19 @@
     const fmt = v => (typeof v === 'number') ? v.toFixed(3) : '—';
     metricDiversity.textContent = fmt(metrics?.diversity);
     metricSurprise.textContent  = fmt(metrics?.surprise);
-    poolMetrics.hidden = false;
+    poolMetrics.hidden = !metrics;
   }
-
-  new ResizeObserver(() => layoutGrid()).observe(document.getElementById('pool-main'));
 
   /* ── Feature stats ──────────────────────────────────────────────────── */
   // The three main Artifact features. A feature the query searched on
   // (pinned) is shown as its fixed search value(s); the others get a
-  // dropdown with the distribution of values across the whole pool.
+  // dropdown with the distribution of values across the working pool, which
+  // the server counts (the pool itself stays on the server).
   const MAIN_FEATURES = [['type', 'Type'], ['material', 'Material'], ['place', 'Place']];
 
-  function countValues(items, feature) {
-    const counts = new Map();
-    let missing = 0;
-    for (const item of items) {
-      const vals = [...new Set(item.properties?.[feature] || [])];  // each object counts once per value
-      if (!vals.length) { missing++; continue; }
-      for (const v of vals) counts.set(v, (counts.get(v) || 0) + 1);
-    }
-    const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    return { sorted, missing };
-  }
-
-  function el(tag, cls, text) {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text !== undefined) e.textContent = text;
-    return e;
-  }
-
-  function renderFeatureStats(items, concepts) {
+  function renderFeatureStats(stats, concepts, total) {
     featureStats.innerHTML = '';
-    if (!items.length) { featureStats.hidden = true; return; }
+    if (!stats || !total) { featureStats.hidden = true; return; }
 
     const pinned = {};
     for (const c of concepts || []) (pinned[c.feature] ||= []).push(c.label);
@@ -1060,42 +1183,43 @@
         for (const v of pinned[feature]) chips.appendChild(el('span', 'fstat-fixed', v));
         chips.appendChild(el('span', 'fstat-fixed-note', 'searched'));
         box.appendChild(chips);
-      } else {
-        const { sorted, missing } = countValues(items, feature);
-        const details = el('details');
-        const summary = el('summary');
-        summary.appendChild(el('span', 'fstat-top',
-          sorted.length ? `${sorted[0][0]} (${sorted[0][1]})` : 'not recorded'));
-        summary.appendChild(el('span', 'fstat-n',
-          `${sorted.length} value${sorted.length !== 1 ? 's' : ''}`));
-        details.appendChild(summary);
-
-        const list = el('div', 'fstat-list');
-        const max = sorted.length ? sorted[0][1] : 1;
-        for (const [value, n] of sorted) {
-          const row = el('div', 'fstat-row');
-          row.appendChild(el('span', null, value));
-          row.appendChild(el('span', 'fstat-count', n));
-          const bar = el('div', 'fstat-bar');
-          const fill = el('span');
-          fill.style.width = `${(100 * n / max).toFixed(1)}%`;
-          bar.appendChild(fill);
-          row.appendChild(bar);
-          list.appendChild(row);
-        }
-        if (missing) {
-          const row = el('div', 'fstat-row none');
-          row.appendChild(el('span', null, 'not recorded'));
-          row.appendChild(el('span', 'fstat-count', missing));
-          list.appendChild(row);
-        }
-        details.appendChild(list);
-        box.appendChild(details);
       }
+      // Also for a searched feature: the alternative queries may have broadened it.
+      const sorted  = stats[feature]?.values || [];
+      const missing = stats[feature]?.missing || 0;
+      const details = el('details');
+      const summary = el('summary');
+      summary.appendChild(el('span', 'fstat-top',
+        sorted.length ? `${sorted[0][0]} (${sorted[0][1]})` : 'not recorded'));
+      summary.appendChild(el('span', 'fstat-n',
+        `${sorted.length} value${sorted.length !== 1 ? 's' : ''}`));
+      details.appendChild(summary);
+
+      const list = el('div', 'fstat-list');
+      const max = sorted.length ? sorted[0][1] : 1;
+      for (const [value, n] of sorted) {
+        const row = el('div', 'fstat-row');
+        row.appendChild(el('span', null, value));
+        row.appendChild(el('span', 'fstat-count', n));
+        const bar = el('div', 'fstat-bar');
+        const fill = el('span');
+        fill.style.width = `${(100 * n / max).toFixed(1)}%`;
+        bar.appendChild(fill);
+        row.appendChild(bar);
+        list.appendChild(row);
+      }
+      if (missing) {
+        const row = el('div', 'fstat-row none');
+        row.appendChild(el('span', null, 'not recorded'));
+        row.appendChild(el('span', 'fstat-count', missing));
+        list.appendChild(row);
+      }
+      details.appendChild(list);
+      box.appendChild(details);
       featureStats.appendChild(box);
     }
     featureStats.appendChild(el('div', 'fstat-foot',
-      `Counts cover all ${items.length} objects in the pool, not just this batch. ` +
+      `Counts cover all ${total} objects in the pool, not just the cards shown. ` +
       'An object with several values counts once for each.'));
     featureStats.hidden = false;
   }
@@ -1122,8 +1246,8 @@
   }
 
   /* ── Negatives ──────────────────────────────────────────────────────── */
-  // The × on a pool card marks the item not relevant, or un-marks it. Takes
-  // effect on the next batch: /next receives the negatives as history.rejected.
+  // The × on a feed card marks the item not relevant, or un-marks it. Takes
+  // effect on the next chunk: /feed/next receives the negatives as history.rejected.
   function toggleNegative(item) {
     if (isKept(item.id)) return;
     if (isNegative(item.id)) return removeNegative(item.id);
@@ -1172,102 +1296,71 @@
   }
 
   /* ── Search ─────────────────────────────────────────────────────────── */
-  async function doSearch(query) {
+  async function doSearch() {
+    const inputs = {
+      keywords:    keywordInput.value.trim(),
+      description: themeInput.value.trim(),
+      surprise:    Number(surpriseInput.value),
+    };
+    if (!inputs.keywords) return;
     clearErr();
-    statusMsg.textContent = 'Querying…';
+    loading = true;   // no feed requests while the search runs
+    statusMsg.textContent = 'Searching… new keywords take 10–20 s the first time';
     featureStats.hidden = true;
+    sourceTags.hidden = true;
     currentConcepts = [];
-    prevBtn.disabled = true;
-    nextBtn.disabled = true;
     showConceptsLoading();
-
-    // Reset navigation; selected persists intentionally
-    batches       = [];
-    batchIdx      = -1;
-    serverHistory = { seen: [] };
 
     try {
       const r = await fetch('/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, n: N, exhibition_theme: exhibitionTheme() }),
+        body: JSON.stringify({ ...inputs, n: N }),
       });
       const d = await r.json();
       renderConcepts(d.concepts || []);
       if (!r.ok) throw new Error(d.error || 'Search failed');
+
+      // A new search: a new feed. The selection and negatives stay.
+      searchId        = d.search_id;
+      searchSeed      = d.seed;
+      searchInputs    = inputs;
       currentConcepts = d.concepts || [];
-
-      pool = d.pool;
-      meta = { query, sparql: d.sparql, exhibition_theme: exhibitionTheme() };
-      currentMetrics = d.metrics || null;
-      serverHistory.seen = d.displayed.map(i => i.id);
-
-      batches  = [{ displayed: d.displayed }];
-      batchIdx = 0;
+      sources         = d.sources || [];
+      poolSize        = d.pool_size;
+      candidateCount  = d.candidates;
+      poolStats       = d.stats;
+      currentMetrics  = d.metrics || null;
+      meta = { query: inputs.keywords, sparql: d.sparql, exhibition_theme: inputs.description,
+               surprise: inputs.surprise, search_id: d.search_id };
+      feed      = d.displayed.map(item => ({ item }));
+      seenIds   = d.displayed.map(i => i.id);
+      exhausted = !d.displayed.length;
+      feedError = false;
+      feedbackAtLastChunk = feedbackKey();
 
       poolSection.hidden = false;
-      renderPool();
+      feedScroll.scrollTop = 0;
+      renderSources();
+      renderFeed();
       renderSelected();
       renderMetrics(currentMetrics);
-      renderFeatureStats(pool, currentConcepts);
-      layoutGrid();
-      preloadPool(pool);
+      renderFeatureStats(poolStats, currentConcepts, poolSize);
     } catch (e) {
       showErr(e.message);
-      statusMsg.textContent = '';
       // Hide any leftover loading animation (renderConcepts already called on HTTP errors)
       if (conceptTags.querySelector('.concept-searching')) conceptTags.hidden = true;
+    } finally {
+      loading = false;
+      updateStatus();
     }
-  }
-
-  /* ── Previous batch ─────────────────────────────────────────────────── */
-  function prevBatch() {
-    if (batchIdx <= 0) return;
-    batchIdx -= 1;
-    renderPool();
-  }
-
-  /* ── Next batch ─────────────────────────────────────────────────────── */
-  async function nextBatch() {
-    if (!atFrontier()) {
-      // Just navigate forward through already-fetched batches
-      batchIdx += 1;
-      renderPool();
-      return;
-    }
-
-    // At frontier: fetch a new batch, re-ranked on the kept items and negatives
-    nextBtn.disabled = true;
-    statusMsg.textContent = 'Loading…';
-
-    try {
-      const r = await fetch('/next', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        // Full kept / negative items too: the server encodes them if it has not yet.
-        body: JSON.stringify({ pool, n: N, history: historyForServer(),
-                               feedback_items: [...selected, ...negatives] }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'Failed');
-
-      pool = d.pool;   // annotations a strategy wrote (clusters, scores) travel with the pool
-      serverHistory.seen.push(...d.displayed.map(i => i.id));
-      batches.push({ displayed: d.displayed });
-      batchIdx = batches.length - 1;
-
-      renderPool();
-    } catch (e) {
-      showErr(e.message);
-      statusMsg.textContent = '';
-      updateNav();
-    }
+    maybeLoadMore();
   }
 
   /* ── Export ─────────────────────────────────────────────────────────── */
   async function doExport() {
     exportBtn.disabled = true;
-    // The theme may be refined after searching; export the current text
+    // The description may be refined after searching; export the current text
     meta.exhibition_theme = exhibitionTheme();
     try {
       const r = await fetch('/export', {
@@ -1294,7 +1387,7 @@
 
   /* ── Chat ───────────────────────────────────────────────────────────── */
   // Only rendered when a CHAT_MODEL is configured. Each message is sent with
-  // the current selection and exhibition theme; the server keeps no history.
+  // the current selection and description; the server keeps no history.
   const chatForm   = document.getElementById('chat-form');
   const chatInput  = document.getElementById('chat-input');
   const chatWindow = document.getElementById('chat-window');
@@ -1350,8 +1443,10 @@
   /* ── Session state ──────────────────────────────────────────────────── */
   // The page state lives in sessionStorage (this tab only, gone when the tab
   // closes), so going to the exhibition canvas and back, or reloading, returns
-  // to the same search, batch, selection, negatives, theme and chat.
-  const SESSION_KEY = 'curation-state';
+  // to the same feed, selection, negatives, inputs and chat. The feed is
+  // redrawn from here; the next chunk comes from the server session
+  // (searchId), which survives server restarts on disk.
+  const SESSION_KEY = 'curation-state-v2';   // v1 held the whole pool and batches
 
   function saveSession() {
     const chat = chatWindow
@@ -1359,9 +1454,12 @@
           .map(m => ({ role: m.classList.contains('user') ? 'user' : 'assistant', text: m.textContent }))
       : [];
     const state = {
-      pool, selected, negatives, currentMetrics, currentConcepts, meta, serverHistory, batches, batchIdx,
+      searchId, searchSeed, searchInputs, feed, seenIds, sources, poolSize, candidateCount,
+      exhausted, poolStats, feedbackAtLastChunk, selected, negatives, currentMetrics,
+      currentConcepts, meta,
       keyword: keywordInput.value,
       theme: themeInput.value,
+      surprise: surpriseInput.value,
       chat,
     };
     try {
@@ -1374,45 +1472,53 @@
     try { state = JSON.parse(sessionStorage.getItem(SESSION_KEY)); } catch (_) {}
     if (!state) return;
 
-    pool            = state.pool || [];
+    searchId        = state.searchId || null;
+    searchSeed      = state.searchSeed ?? null;
+    searchInputs    = state.searchInputs || null;
+    feed            = state.feed || [];
+    seenIds         = state.seenIds || [];
+    sources         = state.sources || [];
+    poolSize        = state.poolSize || 0;
+    candidateCount  = state.candidateCount || 0;
+    exhausted       = !!state.exhausted;
+    poolStats       = state.poolStats || null;
+    feedbackAtLastChunk = state.feedbackAtLastChunk || '';
     selected        = state.selected || [];
     negatives       = state.negatives || [];
     currentMetrics  = state.currentMetrics || null;
     currentConcepts = state.currentConcepts || [];
     meta            = state.meta || meta;
-    serverHistory   = { seen: state.serverHistory?.seen || [] };
-    batches         = state.batches || [];
-    batchIdx        = state.batchIdx ?? -1;
     keywordInput.value = state.keyword || '';
-    themeInput.value = state.theme || '';
+    themeInput.value   = state.theme || '';
+    if (state.surprise !== undefined) surpriseInput.value = state.surprise;
+    showSurprise();
     if (chatWindow) for (const m of state.chat || []) addChatMsg(m.role, m.text);
 
     renderConcepts(currentConcepts);
     renderSelected();
     renderNegatives();
-    if (batches.length) {
+    if (feed.length) {
       poolSection.hidden = false;
-      renderPool();
+      renderSources();
+      renderFeed();
       renderMetrics(currentMetrics);
-      renderFeatureStats(pool, currentConcepts);
-      layoutGrid();
+      renderFeatureStats(poolStats, currentConcepts, poolSize);
     }
   }
 
   /* ── Wire up ────────────────────────────────────────────────────────── */
   window.addEventListener('pagehide', saveSession);
-  prevBtn.addEventListener('click', prevBatch);
-  nextBtn.addEventListener('click', nextBatch);
   exportBtn.addEventListener('click', doExport);
   exhibitionBtn.addEventListener('click', buildExhibition);
+  surpriseInput.addEventListener('input', showSurprise);
   if (chatForm) chatForm.addEventListener('submit', sendChat);
 
   document.getElementById('kw-form').addEventListener('submit', e => {
     e.preventDefault();
-    const q = keywordInput.value.trim();
-    if (q) doSearch(q);
+    doSearch();
   });
 
+  showSurprise();
   restoreSession();
 </script>
 
@@ -1442,6 +1548,7 @@
   }
   /* ensure pool content renders above canvas */
   #pool-section .section-meta,
+  #pool-section #source-tags,
   #pool-section #pool-grid,
   #pool-section #pool-body,
   #pool-section #controls-bar { position: relative; z-index: 1; }

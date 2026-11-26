@@ -32,9 +32,13 @@ REGISTRY = {
         "rdf_file":        "modules.knowledge_base.rdf_file.RDFFile",
     },
     "selection": {
+        "surprise":   "modules.selection.surprise_strategy.SurpriseStrategy",
         "random":     "modules.selection.random_strategy.RandomStrategy",
         "clustering": "modules.selection.clustering_strategy.ClusteringStrategy",
         "rerank":     "modules.selection.rerank_strategy.RerankStrategy",
+    },
+    "alternative_queries": {
+        "broader": "modules.alternative_queries.broader.BroaderAlternatives",
     },
     "exporter": {
         "json": "modules.exporter.json_exporter.JSONExporter",
@@ -65,16 +69,64 @@ def _load_class(module_type: str, key: str):
 
 # ── General settings ──────────────────────────────────────────────────────────
 
-N_PER_BATCH = int(os.getenv("N_PER_BATCH", "9"))
+N_PER_BATCH = int(os.getenv("N_PER_BATCH", "9"))   # cards per feed chunk
+
+# Search funnel (documentation/README.md §4–5)
+POOL_LIMIT        = int(os.getenv("POOL_LIMIT", "1000"))          # objects from the main query
+WORKING_POOL_SIZE = int(os.getenv("WORKING_POOL_SIZE", "300"))    # N: objects sampled for the feed
+DEFAULT_SURPRISE  = float(os.getenv("DEFAULT_SURPRISE", "0.25"))  # the slider's starting value
+SURPRISE_TAU_MIN  = float(os.getenv("SURPRISE_TAU_MIN", "0.25"))  # temperature at s = 0 …
+SURPRISE_TAU_MAX  = float(os.getenv("SURPRISE_TAU_MAX", "2.0"))   # … and at s = 1 (in std. dev. of z)
 
 
 # ── Module builders ───────────────────────────────────────────────────────────
 
-def _build_query_generation(key: str):
+def _build_query_generation(key: str, hierarchy=None):
     cls = _load_class("query_generation", key)
     if key in ("concept_query", "keyword_matching"):
-        return cls(matcher=_build_concept_matcher(os.getenv("CONCEPT_MATCHER", "thesaurus")))
+        return cls(matcher=_build_concept_matcher(os.getenv("CONCEPT_MATCHER", "thesaurus")),
+                   hierarchy=hierarchy, limit=POOL_LIMIT)
     return cls()
+
+
+def _build_alternative_queries(key: str, query_generation, hierarchy, knowledge_base):
+    cls = _load_class("alternative_queries", key)
+    if key == "broader":
+        if not hasattr(query_generation, "query_for_expanded"):
+            raise ValueError("ALTERNATIVE_QUERIES=broader needs QUERY_GENERATION=concept_query")
+        return cls(
+            query_generation=query_generation,
+            hierarchy=hierarchy,
+            knowledge_base=knowledge_base,
+            limit=int(os.getenv("ALTERNATIVE_LIMIT", "500")),
+            min_new=int(os.getenv("ALTERNATIVE_MIN_NEW", "50")),
+            max_levels=int(os.getenv("ALTERNATIVE_MAX_LEVELS", "3")),
+        )
+    return cls()
+
+
+def _build_relevance():
+    """TextRelevance with RELEVANCE_MODEL (default: EMBEDDING_MODEL, the shared
+    multilingual sentence-transformer), or None for RELEVANCE_MODEL=off."""
+    from modules.embedding.sentence_model import DEFAULT_MODEL
+    model = os.getenv("RELEVANCE_MODEL", "").strip() or os.getenv("EMBEDDING_MODEL", "").strip() or DEFAULT_MODEL
+    if model.lower() == "off":
+        return None
+    from modules.relevance import DEFAULT_FIELDS, TextRelevance
+    return TextRelevance(
+        model_name=model,
+        fields=os.getenv("RELEVANCE_TEXT_FIELDS", "").strip() or DEFAULT_FIELDS,
+        length_prior=float(os.getenv("RELEVANCE_LENGTH_PRIOR", "25")),
+    )
+
+
+def _build_sessions():
+    from modules.search_session import SessionStore
+    return SessionStore(
+        cache_dir=os.getenv("SESSION_DIR", ".cache/sessions").strip() or None,
+        max_in_memory=int(os.getenv("SESSION_MEMORY", "20")),
+        max_age_days=float(os.getenv("SESSION_MAX_AGE_DAYS", "7")),
+    )
 
 
 def _build_concept_matcher(key: str):
@@ -129,6 +181,16 @@ def _build_selection(key: str, embedding=None, embedding_key: str = ""):
         )
     if key == "rerank":
         return cls(embedding=embedding, view=embedding_view(embedding_key), **rerank_kwargs())
+    if key == "surprise":
+        rk = rerank_kwargs()
+        return cls(
+            embedding=embedding,
+            view=embedding_view(embedding_key),
+            scoring=rk["scoring"], beta=rk["beta"], gamma=rk["gamma"], k=rk["k"],
+            wait=rk["wait"], cross_query=rk["cross_query"],
+            feedback_weight=float(os.getenv("FEED_FEEDBACK_WEIGHT", "3")),
+            duplicate_threshold=float(os.getenv("FEED_DUPLICATE_THRESHOLD", "0.97")),
+        )
     return cls()
 
 
@@ -162,6 +224,7 @@ def _build_artifact_fetcher(knowledge_base):
         fields_file=os.getenv(
             "ARTIFACT_FIELDS_FILE", "collections/wereld_museum/artifact_fields.json"
         ),
+        workers=int(os.getenv("FETCH_WORKERS", "8")),
     )
 
 
@@ -260,7 +323,8 @@ def build_preloader(modules: dict, build_pool):
     import pathlib
     from modules.preload import Preloader
     queries = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-    return Preloader(queries, modules, modules["pool_cache"], build_pool)
+    return Preloader(queries, modules, modules["pool_cache"], build_pool,
+                     max_objects=int(os.getenv("PRELOAD_MAX_OBJECTS", str(WORKING_POOL_SIZE))))
 
 
 def build_modules() -> dict:
@@ -268,30 +332,42 @@ def build_modules() -> dict:
     Build every module from .env; called once by app.py at startup.
 
     Always present: query_generation, knowledge_base, artifact_fetcher,
-    image_cache, exporter, exhibition_builder, logger, selection.
-    Only when configured: pool_cache (PRELOAD_QUERIES), retrieval_evaluator
-    (RETRIEVAL_EVALUATOR), embedding (EMBEDDING), curation_assistant and
-    chat_model_key (CHAT_MODEL).
+    image_cache, exporter, exhibition_builder, logger, selection, sessions.
+    Only when configured: alternative_queries (ALTERNATIVE_QUERIES, default
+    broader), relevance (RELEVANCE_MODEL, default on), pool_cache
+    (PRELOAD_QUERIES), retrieval_evaluator (RETRIEVAL_EVALUATOR), embedding
+    (EMBEDDING), curation_assistant and chat_model_key (CHAT_MODEL).
     """
     qg_key  = os.getenv("QUERY_GENERATION", "concept_query")
     kb_key  = os.getenv("KNOWLEDGE_BASE", "sparql_endpoint")
-    sel_key = os.getenv("SELECTION", "random")
+    sel_key = os.getenv("SELECTION", "surprise").strip() or "surprise"
     exp_key = os.getenv("EXPORTER", "json")
     eb_key  = os.getenv("EXHIBITION_BUILDER", "digital_wall")
     re_key  = os.getenv("RETRIEVAL_EVALUATOR", "").strip()
     chat_key = os.getenv("CHAT_MODEL", "local_hf").strip()
     emb_key  = os.getenv("EMBEDDING", "").strip()
+    alt_key  = os.getenv("ALTERNATIVE_QUERIES", "broader").strip()
 
+    from modules.concept_hierarchy import ConceptHierarchy
     knowledge_base = _build_knowledge_base(kb_key)
+    hierarchy = ConceptHierarchy(knowledge_base)
+    query_generation = _build_query_generation(qg_key, hierarchy)
     modules = {
-        "query_generation":     _build_query_generation(qg_key),
+        "query_generation":     query_generation,
         "knowledge_base":       knowledge_base,
         "artifact_fetcher":     _build_artifact_fetcher(knowledge_base),
         "image_cache":          _build_image_cache(),
         "exporter":             _build_exporter(exp_key),
         "exhibition_builder":   _build_exhibition_builder(eb_key),
         "logger":               _build_logger(),
+        "sessions":             _build_sessions(),
     }
+    if alt_key:
+        modules["alternative_queries"] = _build_alternative_queries(alt_key, query_generation, hierarchy,
+                                                                    knowledge_base)
+    relevance = _build_relevance()
+    if relevance:
+        modules["relevance"] = relevance
     if os.getenv("PRELOAD_QUERIES", "").strip():
         from modules.preload import PoolCache
         modules["pool_cache"] = PoolCache(os.getenv("POOL_CACHE_DIR", ".cache/pools"))

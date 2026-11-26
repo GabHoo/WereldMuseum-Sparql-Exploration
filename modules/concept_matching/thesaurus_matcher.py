@@ -100,7 +100,9 @@ def _prompt_to_uris(prompt: str, thesaurus: dict) -> set:
     words are not lemmatised: "houten" (wooden) matches labels containing
     "houten", not the material "hout".
     """
-    words = [w.lower() for w in re.split(r'\s+', prompt.strip()) if w]
+    # Split on whitespace and list punctuation, so "masker, Ivoorkust" gives
+    # "masker" and not "masker," (which matches no label).
+    words = [w.lower() for w in re.split(r'[\s,;:/]+', prompt.strip()) if w]
     words = [w for w in words if w not in _FILLER_WORDS]
 
     overall: set = set()
