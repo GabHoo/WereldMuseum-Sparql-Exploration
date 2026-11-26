@@ -216,8 +216,8 @@ The vectors are used three times:
 | Use | Built |
 |---|---|
 | **Feedback.** Rerank compares unseen objects with the kept and rejected ones (§7.1). With fused vectors, an object can be pulled up because it *looks* like a kept one, whatever its record says | phase 1 |
-| **The map** (§7.2) | phase 2 |
-| **Description vs. image**, before any feedback (below) | maybe phase 2 (§12) |
+| **The map** (§7.2) | next phase |
+| **Description vs. image**, before any feedback (below) | maybe, next phase (§12) |
 
 **Description vs. image.** Until the curator keeps something, the feed's order comes from the text score alone (§5). A record like "kokosnoot · Liberia" gets a score near the average: it is not buried, but nothing lifts it either. EmbeddingGemma 2 puts text and images in one space, so the description can also be compared with each object's fused vector:
 
@@ -276,7 +276,11 @@ At s = 0, or when no alternative query found anything, there is one group and th
 
 A card counts as *seen* once it is rendered. Negatives stay explicit: the × on a card, as today.
 
-### 7.2 Map
+**When feedback takes effect.** The next chunk is requested when the end of the feed comes within 400 px of view, so it is usually loaded while the curator still looks at the last cards. A keep therefore shapes the chunk after the one already loaded below them, and every chunk after that.
+
+### 7.2 Map (not built yet)
+
+**Layout.** A tab switch inside the pool panel, "Feed | Map". Everything around it stays in view and unchanged: the query bar, the matched concepts, the row of queries, the pool statistics, the selection and the chat. Both tabs show the same working pool and write to the same history.
 
 A 2D projection of the working pool's vectors, as a different way to explore the same objects. Which image-based vectors are used matters little (fused, image only, or another vision-language model); the map uses whatever the Embedding module has:
 - **points:** thumbnails when zoomed in, dots when zoomed out;
@@ -306,7 +310,7 @@ Covered in §7: kept and rejected objects decide the next feed chunk and the map
 
 ### 8.2 Chat assistant → queries
 
-Today the assistant summarises the selection. In this design it can also return *proposed actions*:
+**Today** (Implemented) the assistant only talks: it receives the curator's message, the kept objects (one line each) and the description, and answers in short plain text (`modules/curation_assistant.py`). It does not see the feed, run queries or change the description, and earlier messages are not resent. **Next phase:** it can also return *proposed actions*:
 
 ```json
 {
@@ -352,10 +356,10 @@ Before phase 1 the server was stateless: the browser sent the whole pool, 100 ob
 |---|---|---|---|
 | `POST` | `/search` | `{keywords, description?, surprise?, n?, seed?}` | `{search_id, seed, sparql, concepts, sources, displayed (first chunk), pool_size, candidates, stats, metrics, timings}` |
 | `POST` | `/feed/next` | `{search_id, n?, history, feedback_items}` | `{displayed, pool_size, remaining, stats (when the pool grew), debug}`; `410 {expired}` without the session |
-| `GET` | `/map/<search_id>` | — | *phase 2:* `{points: [{id, x, y, cluster, source}], ready, total}`, polled until every vector is ready |
-| `POST` | `/query/add` | `{search_id, keywords}` | *phase 3:* `{source, added}` |
-| `POST` | `/description` | `{search_id, description}` | *phase 3:* `{ok}` |
-| `POST` | `/api/chat` | `{message, search_id, items, …}` | *phase 3:* `{reply, actions}` |
+| `GET` | `/map/<search_id>` | — | *next phase:* `{points: [{id, x, y, cluster, source}], ready, total}`, polled until every vector is ready |
+| `POST` | `/query/add` | `{search_id, keywords}` | *next phase:* `{source, added}` |
+| `POST` | `/description` | `{search_id, description}` | *next phase:* `{ok}` |
+| `POST` | `/api/chat` | `{message, items, exhibition_theme}` | `{reply}`, plain text; *next phase:* `{reply, actions}` |
 
 `/next` (the batch endpoint that received the whole pool) is gone. `/search` still accepts the old field names `query` and `exhibition_theme`.
 
@@ -407,11 +411,17 @@ So the first feed chunk would arrive after **~35 s**, and the fused vectors take
 
    Tests: `tests/test_sampling.py`, `test_alternative_queries.py`, `test_search_session.py`, `test_rerank_strategy.py`, `test_surprise_mix.py`.
    Not done yet: the progressive first chunk.
-2. **Description vs. image (§6) and the map tab (§7.2).**
-3. **Chat actions:** the JSON contract, chips, `/query/add`, `/description`.
-4. **Extensions and evaluation:** more kinds of alternative queries, adaptive source weights, and evaluation.
+2. **Next phase** — everything below is designed (or discussed) but not built yet:
+   - **The map tab** (§7.2): "Feed | Map" inside the pool panel, a 2D projection of the working pool's vectors with thumbnails, coloured by query, click to keep or reject, positions fixed per pool. Decision: the projection (§12).
+   - **Short records** (§5.1, decision 11): stop penalising thinly documented objects in the text stage, where they compete for a place in the working pool.
+   - **Progressive first chunk** (§10): show the main query's first chunk while the alternative queries still run; cold searches take 10–60 s, mostly the alternatives.
+   - **Chat actions** (§8.2): the assistant proposes a new search or a sharper description as buttons; nothing happens until the curator clicks. Its suggestions must be mapped to thesaurus terms (today it suggests free words the keyword box may not match). `/query/add`, `/description`. A chat-added query becomes one more query group in SurpriseMix.
+   - **Description vs. image** before the first keep (§6, decision 12): maybe.
+   - **`POOL_LIMIT`**: random order or paging when the main query has more matches (§4).
+3. **Extensions:** more kinds of alternative queries (relaxation, provenance, curated sets, description-driven; §4) and adaptive source weights (§8.3).
+4. **Evaluation:** competency questions (example searches where surprise finds what the main query cannot) and the measures below.
 
-Evaluation measures for phase 4:
+Evaluation measures:
 - the measured surprise of the working pool against *s*;
 - the share of kept objects per source;
 - how well documented the kept objects are.
@@ -433,7 +443,7 @@ Reused as they are: ConceptMatcher, ConceptQuery (as q₀), ArtifactFetcher, Ima
 9. Δ, the number of objects a chat-added query brings into the working pool.
 10. `ALTERNATIVE_MIN_NEW` (now 50) and `ALTERNATIVE_LIMIT` (now 500).
 11. How to keep short records from being penalised in the text stage (§5.1). The shrinkage keeps them at the pool mean, but at low surprise every well-matching long record still comes before them.
-12. Description vs. image before the first keep (§6): maybe in phase 2, maybe not.
+12. Description vs. image before the first keep (§6): maybe in the next phase, maybe not.
 
 ---
 

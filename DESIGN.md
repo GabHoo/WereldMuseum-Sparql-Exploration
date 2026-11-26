@@ -427,7 +427,7 @@ surprise = mean over the pool of d(item) / k        (0 … 1)
 - **Surprise > 0 exactly when some item deviates.** With two searched concepts on one feature (e.g. place = Ivoorkust, Liberia), an item deviates only if its places include *neither* of them (nor anything below them) — something else entirely.
 - **Not recorded is not surprising.** An item with no value for a pinned feature does not count as deviating on it.
 - **Concepts are compared by URI**, so differences in label wording never create surprise; extra values do not either (an object typed both *maskers* and *diapositieven* still contains the searched type).
-- **It is 0 for today's searches by construction.** The find query requires every pinned feature, so every retrieved item is within the searched concepts. Surprise becomes informative once retrieval also returns near-misses (relaxed retrieval: drop one pinned constraint at a time, see the diversity design doc).
+- **It is 0 for the main query by construction.** The find query requires every pinned feature, so every object it retrieves is within the searched concepts. Since phase 1 the alternative queries add objects outside them, so the working pool's surprise is informative (0.348 for "masker, Ivoorkust" at s = 0.3).
 - If the expansion query fails, surprise is reported as `null` rather than a wrong number.
 
 Worked example (checked against the live collection): scoring the 95-object *masker* pool against `place = Ivoorkust` → 93 items deviate on 1 of 1 feature → surprise `93/95 = 0.979`; against `place = Ivoorkust, Liberia` → 92 deviate → `0.968`; against `type = maskers` **and** `place = Ivoorkust` → 93 items deviate on 1 of 2 → `93 × 0.5 / 95 = 0.489`.
@@ -502,7 +502,7 @@ class ExhibitionBuilder(ABC):
 
 The chat box under the selection sends the curator's message, the kept items and the exhibition theme to `POST /api/chat`. The route hands them to the `CurationAssistant` (`modules/curation_assistant.py`), which config.py builds around the configured ChatModel. The assistant writes each item as one line of text from the Artifact fields in `CHAT_CONTEXT_FIELDS` (default `title,type,material,place,date,maker,intended_use`, via `metadata_linearization`), adds the exhibition theme, and sends both with the message. It is stateless: earlier messages are not resent.
 
-The system prompt (`SYSTEM_PROMPT` in `curation_assistant.py`) asks for summaries of the selection *as a whole*: the two to four strongest recurring themes and the connections between the objects (shared functions, materials, places, periods, makers, cultural practices), each as a short heading with one or two sentences. Single objects appear only as brief examples of a theme. When an exhibition theme is given, the summary relates the connections to it and names objects that do not fit.
+The system prompt (`SYSTEM_PROMPT` in `curation_assistant.py`) asks the model to answer the curator's question about the kept objects directly (what connects them, what does not fit the description, what could be explored next), with single objects only as brief examples, in short plain text (about 120 words, no markdown), because the chat window shows text as it is. The assistant only talks: it runs no queries and changes nothing (proposed actions are planned, documentation/README.md §8.2).
 
 ```python
 class CurationAssistant:
@@ -674,24 +674,25 @@ Pool items wrap an artifact for the UI and the selection loop:
 
 ## Curation UI (`templates/index.html`)
 
-A single page; all state (pool, history, selection) lives in the browser. On leaving the page (`pagehide`: going to the exhibition page, reloading) it is saved to `sessionStorage` under `curation-state`, together with the keyword, theme, negatives and chat messages, and restored on the next load in the same tab. Closing the tab clears it.
+A single page. The pool lives in the server's search session; the curator's state (cards shown, history, selection, negatives, chat messages, inputs) lives in the browser. On leaving the page (`pagehide`: going to the exhibition page, reloading) it is saved to `sessionStorage` under `curation-state-v2` and restored on the next load in the same tab, without asking the server. Closing the tab clears it.
 
 ```
-┌ Search by keyword ─ text box (concept_query) · Theme ─ free text           ┐
+┌ Keywords ─ text box · Description ─ free text · Surprise ─ slider · Search ┐
 ├ Concepts: chips for each matched concept (link to its URI)                 ┤
 ├ Pool section ──────────────────────────────────────────────────────────────┤
-│  EXPLORING  100 objects            ← total pool size, fixed per search     │
-│  DIVERSITY 0.320  SURPRISE 0.000   ← only when RETRIEVAL_EVALUATOR is set  │
-│ ┌ In this pool ┐ ┌ cards (N per batch: thumbnail + title + Keep) ────────┐ │
-│ │ TYPE         │ │                                                       │ │
-│ │  [searched]  │ │                                                       │ │
-│ │ MATERIAL  ▾  │ │                                                       │ │
-│ │ PLACE     ▾  │ ├───────────────────────────────────────────────────────┤ │
-│ └──────────────┘ │ BATCH 3 / 10   ← Previous   Next batch →              │ │
-│                  └───────────────────────────────────────────────────────┘ │
-├ Selection: kept items → Export / Build Exhibition                          ┤
+│  EXPLORING  40 shown · 300 in the pool, sampled from 1,414 candidates      │
+│  QUERIES  your search · 218   broader type: kleding naar functie · 82      │
+│ ┌ In this pool ┐ ┌ Feed: cards in their own scroll area ─────────────────┐ │
+│ │ TYPE         │ │ thumbnail · query tag · title · Keep / ×              │ │
+│ │  [searched]  │ │ …                                                     │ │
+│ │ MATERIAL  ▾  │ │ ── Re-ranked from your 3 kept ──                      │ │
+│ │ PLACE     ▾  │ │ … the next chunk loads as the end comes into view     │ │
+│ └──────────────┘ └───────────────────────────────────────────────────────┘ │
+├ Selection | Negatives: kept items → Export / Build Exhibition · Chat       ┤
 └────────────────────────────────────────────────────────────────────────────┘
 ```
+
+The RetrievalEvaluator's diversity and surprise are not shown on the page (removed in phase 1); with `RETRIEVAL_EVALUATOR` set they are still computed and logged with each search.
 
 **Feature sidebar ("In this pool").** One block per main feature — `type`, `material`, `place` (the shared feature schema; `MAIN_FEATURES` in the page script):
 

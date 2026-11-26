@@ -5,19 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Collection Curation — Wereld Museum</title>
   <style>
+    /* Every rem size scales with this root size (20px, browser default 16px). */
+    html { font-size: 20px; }
+
     :root {
       --bg:           #f0ebe0;
       --surface:      #e4ddd0;
       --card-bg:      #faf7f2;
       --card-border:  #b8a888;
       --text-on-dark: #1a1510;
-      --text-muted:   #7a6e60;
-      --accent:       #7a5e20;
+      --text-muted:   #554a3d;   /* contrast 7:1 on --bg, 6:1 on --surface */
+      --accent:       #6a5016;
       --accent-light: #a07828;
       --selected-bg:  #ece5d0;
       --selected-border: #b8a878;
       --serif:        Georgia, 'Times New Roman', serif;
-      --mono:         'Courier New', Courier, monospace;
+      --mono:         ui-monospace, Menlo, Consolas, 'Courier New', monospace;
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -26,7 +29,7 @@
       background: var(--bg);
       color: var(--text-on-dark);
       font-family: var(--mono);
-      font-size: 14px;
+      font-size: 16px;
       min-height: 100vh;
     }
 
@@ -166,7 +169,7 @@
       background: rgba(160, 120, 40, 0.1);
       border: 1px solid #c4a85a;
       border-radius: 11px;
-      color: #7a5e20;
+      color: var(--accent);
       font-family: var(--mono);
       font-size: 0.71rem;
       padding: 2px 10px;
@@ -223,27 +226,6 @@
     .section-stat {
       font-size: 0.65rem;
       color: var(--text-muted);
-    }
-
-    /* ── Pool metrics bar ──────────────────────────────────────────────── */
-    #pool-metrics {
-      display: flex;
-      gap: 24px;
-      margin: -8px 0 14px;
-      font-family: var(--mono);
-      font-size: 0.62rem;
-    }
-
-    .metric-label {
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.14em;
-      margin-right: 5px;
-    }
-
-    .metric-value {
-      color: var(--text-on-dark);
-      font-weight: 600;
     }
 
     /* ── Pool body: feature sidebar (left) + cards (right) ──────────────── */
@@ -442,7 +424,7 @@
       justify-content: center;
       font-size: 0.55rem;
       letter-spacing: 0.1em;
-      color: #9a9080;
+      color: var(--text-muted);
     }
 
     .card-body {
@@ -463,7 +445,7 @@
 
     .card-id a {
       font-size: 0.55rem;
-      color: #7a7060;
+      color: var(--text-muted);
       text-decoration: none;
       word-break: break-all;
     }
@@ -736,10 +718,6 @@
       <span class="section-stat" id="pool-stat"></span>
     </div>
     <div id="source-tags" hidden></div>
-    <div id="pool-metrics" hidden>
-      <span><span class="metric-label">Diversity</span><span class="metric-value" id="metric-diversity">—</span></span>
-      <span><span class="metric-label">Surprise</span><span class="metric-value" id="metric-surprise">—</span></span>
-    </div>
     <div id="pool-body">
       <aside id="feature-stats" hidden></aside>
       <div id="pool-main">
@@ -783,7 +761,7 @@
       <span class="section-stat">{{ chat_model_key }}</span>
     </div>
     <div id="chat-window">
-      <div class="chat-msg assistant">Ask me about your selection, or send 'summary' for the recurring themes and connections in it.</div>
+      <div class="chat-msg assistant">Ask me about the objects you kept: what connects them, what doesn't fit, or what to explore next.</div>
     </div>
     <form id="chat-form">
       <input type="text" id="chat-input" placeholder="Ask about your selection…" autocomplete="off">
@@ -812,7 +790,6 @@
   let feedbackAtLastChunk = '';   // kept / negative ids when the previous chunk was fetched
   let selected       = [];   // accumulated yes-picks — persists across searches
   let negatives      = [];   // items marked not relevant (the × on a card) — persists across searches
-  let currentMetrics = null; // last metrics response from /search
   let currentConcepts = [];  // concepts from /search: [{label, uri, feature}]
   let meta     = { query: '', sparql: '', exhibition_theme: '' };
 
@@ -842,9 +819,6 @@
   const negStat     = document.getElementById('neg-stat');
   const exportBtn      = document.getElementById('export-btn');
   const exhibitionBtn  = document.getElementById('exhibition-btn');
-  const poolMetrics    = document.getElementById('pool-metrics');
-  const metricDiversity = document.getElementById('metric-diversity');
-  const metricSurprise  = document.getElementById('metric-surprise');
   const featureStats    = document.getElementById('feature-stats');
   const errArea     = document.getElementById('err-area');
   const themeInput  = document.getElementById('theme-input');
@@ -1151,14 +1125,6 @@
     });
   });
 
-  /* ── Pool metrics ───────────────────────────────────────────────────── */
-  function renderMetrics(metrics) {
-    const fmt = v => (typeof v === 'number') ? v.toFixed(3) : '—';
-    metricDiversity.textContent = fmt(metrics?.diversity);
-    metricSurprise.textContent  = fmt(metrics?.surprise);
-    poolMetrics.hidden = !metrics;
-  }
-
   /* ── Feature stats ──────────────────────────────────────────────────── */
   // The three main Artifact features. A feature the query searched on
   // (pinned) is shown as its fixed search value(s); the others get a
@@ -1331,7 +1297,6 @@
       poolSize        = d.pool_size;
       candidateCount  = d.candidates;
       poolStats       = d.stats;
-      currentMetrics  = d.metrics || null;
       meta = { query: inputs.keywords, sparql: d.sparql, exhibition_theme: inputs.description,
                surprise: inputs.surprise, search_id: d.search_id };
       feed      = d.displayed.map(item => ({ item }));
@@ -1345,7 +1310,6 @@
       renderSources();
       renderFeed();
       renderSelected();
-      renderMetrics(currentMetrics);
       renderFeatureStats(poolStats, currentConcepts, poolSize);
     } catch (e) {
       showErr(e.message);
@@ -1456,7 +1420,7 @@
       : [];
     const state = {
       searchId, searchSeed, searchInputs, feed, seenIds, sources, poolSize, candidateCount,
-      exhausted, poolStats, feedbackAtLastChunk, selected, negatives, currentMetrics,
+      exhausted, poolStats, feedbackAtLastChunk, selected, negatives,
       currentConcepts, meta,
       keyword: keywordInput.value,
       theme: themeInput.value,
@@ -1486,7 +1450,6 @@
     feedbackAtLastChunk = state.feedbackAtLastChunk || '';
     selected        = state.selected || [];
     negatives       = state.negatives || [];
-    currentMetrics  = state.currentMetrics || null;
     currentConcepts = state.currentConcepts || [];
     meta            = state.meta || meta;
     keywordInput.value = state.keyword || '';
@@ -1502,7 +1465,6 @@
       poolSection.hidden = false;
       renderSources();
       renderFeed();
-      renderMetrics(currentMetrics);
       renderFeatureStats(poolStats, currentConcepts, poolSize);
     }
   }
