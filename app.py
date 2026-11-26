@@ -114,6 +114,7 @@ def search():
         return jsonify({"error": "keywords are required"}), 400
 
     timings, t0 = {}, time.perf_counter()
+    _cancel_prefetch()   # the previous search's thumbnails would slow this one's queries
 
     def lap(name):
         timings[name] = round(time.perf_counter() - t0, 2)
@@ -286,15 +287,21 @@ def feed_next():
 # Thumbnail prefetch: the first real thumbnail of each working-pool object,
 # downloaded in feed order in the background, so /thumb answers from disk.
 # Otherwise each new card makes the server fetch a 0.5–3 MB original, and the
-# browser queues /feed/next behind those image requests. A newer search
-# supersedes the queue of an older one.
+# browser queues /feed/next behind those image requests. A new search
+# cancels the queue of the previous one as soon as it starts, so the old
+# downloads do not compete with its SPARQL queries and metadata fetch.
 _THUMB_PREFETCH = ThreadPoolExecutor(4, thread_name_prefix="thumbs")
 _prefetch_generation = [0]
 
 
+def _cancel_prefetch() -> None:
+    """Skip every queued prefetch (at most the 4 running downloads finish)."""
+    _prefetch_generation[0] += 1
+
+
 def _prefetch_thumbnails(items: list, new_search: bool = True) -> None:
     if new_search:
-        _prefetch_generation[0] += 1
+        _cancel_prefetch()
     generation = _prefetch_generation[0]
     for item in items:
         _THUMB_PREFETCH.submit(_first_thumbnail, item, generation)

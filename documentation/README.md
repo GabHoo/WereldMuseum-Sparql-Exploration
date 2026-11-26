@@ -72,6 +72,22 @@ Without a description, the keywords also serve as the description text.
 
 ## 4. Stage 1 — Retrieve candidates (text only)
 
+**Retrieval in steps** (Implemented). Every query to the endpoint is stopped after about 57 s (§17), so retrieval is split into several small queries instead of one big one. The first image is downloaded only after sampling, for the working pool:
+
+| Step | What happens | Queries to the endpoint | Result | Measured |
+|---|---|---|---|---|
+| 1 Concepts | the keywords are matched against the thesaurus files (ConceptMatcher) | one small query per concept, to find its feature (type, material or place); cached | concepts per feature | < 1 s |
+| 2 Expand | each concept becomes itself plus everything below it (`modules/concept_hierarchy.py`) | one per concept; cached while the server runs | concept URIs | 0.1–1 s, then free |
+| 3 Find | q₀ and, when s > 0, the alternative queries. An alternative that climbs adds a parents query, an expansion and a find query per level | one per query | **object URIs only**, at most `LIMIT` | 0.2–12 s |
+| 4 Metadata | the ArtifactFetcher fetches title, type, material, place, description, … and the image links of those URIs. q₀'s fetch runs while the alternatives run | one per 100 URIs, 8 in parallel (`FETCH_WORKERS`); one UNION branch per field in `artifact_fields.json` | text metadata and image URLs | ~4 s per 1,000 objects |
+| 5 Filter | objects without an image link, or whose images are all known placeholders, are dropped | none | the candidates | — |
+| — | *text score and sampling (§5): no queries* | | the working pool (N ≈ 300) | |
+| 6 Images | thumbnails of the working pool, downloaded on the server in feed order; multimodal vectors in the background (§6) | none: HTTP downloads from `collectie.wereldculturen.nl`, 0.5–3 MB per original | thumbnails on disk | 0.3–1 s each, 4 at a time |
+
+**Why the image check is in step 5.** The find query used to ask for objects *with an image link*. For a concept with thousands of matches, the endpoint has to follow the image path for every one of them, and that times out: "masker" (2,148 matches) took more than 57 s with the check and 1–12 s without. The check now runs on the fetched metadata, which contains the image links anyway. As a result, `LIMIT` also counts objects without an image: of the first 1,000 masks, 962 have one.
+
+A new search cancels the previous search's thumbnail downloads as soon as it starts, so they don't slow down its queries.
+
 **Main query q₀** (**Implemented**). This is the `concept_query` find query with a much higher `LIMIT` (`POOL_LIMIT`, default 1,000 instead of 100). A single concept already matches thousands of objects (§16): *maskers (kleding)* 2,148, costume by function 6,422, the place *Ivoorkust* 722.
 
 The query no longer asks the endpoint to walk the thesaurus with `skos:narrower*`. Instead, each concept is expanded first with a separate, cached query (`modules/concept_hierarchy.py`), and the find query lists the concepts directly; long queries are sent as POST. The results are the same, but the speed is not:
@@ -127,7 +143,7 @@ class AlternativeQueries(ABC):
 
 The label matters: the page lists the queries above the feed, and each card from an alternative query carries its label, so the curator can see *why* an object is in the pool.
 
-**Fetch.** q₀ and the alternatives return URIs only. The ArtifactFetcher then fetches the objects' text metadata (no images) in parallel batches of 100 (`FETCH_WORKERS`). Measured: 1,000 objects in 3.9 s with 8 batches in parallel.
+**Fetch** (step 4 above). q₀ and the alternatives return URIs only. The ArtifactFetcher then fetches the objects' text metadata and image links in parallel batches of 100 (`FETCH_WORKERS`). Measured: 1,000 objects in 2.5–4.9 s with 8 batches in parallel.
 
 ## 5. Stage 2 — Sample N
 
@@ -201,13 +217,15 @@ The vectors are used three times:
 |---|---|
 | **Feedback.** Rerank compares unseen objects with the kept and rejected ones (§7.1). With fused vectors, an object can be pulled up because it *looks* like a kept one, whatever its record says | phase 1 |
 | **The map** (§7.2) | phase 2 |
-| **Description vs. image**, before any feedback (below) | phase 2 |
+| **Description vs. image**, before any feedback (below) | maybe phase 2 (§12) |
 
 **Description vs. image.** Until the curator keeps something, the feed's order comes from the text score alone (§5). A record like "kokosnoot · Liberia" gets a score near the average: it is not buried, but nothing lifts it either. EmbeddingGemma 2 puts text and images in one space, so the description can also be compared with each object's fused vector:
 
 $$r^{\text{mm}}_i = \cos\big(e_{\text{gemma}}(\text{description}),\ v^{\text{fused}}_i\big)$$
 
 As vectors arrive, the unseen part of the working pool is sampled again with $r^{\text{mm}}$ (the same two-level rule, groups and π), so the image can speak for objects whose text is thin from the first chunks on. Once there is feedback, rerank blends toward it as usual.
+
+**Doubts.** The vectors take minutes, so this would only act some way into the feed. It also cannot help a thin record get *into* the working pool: that is decided over thousands of candidates, where images are far too slow. Not penalising short records therefore has to happen in the text stage (§5.1, §12).
 
 **Cost.** A fused vector takes 0.3–0.8 s per object at 280 image tokens on Apple MPS. For N = 300 that is 1.5–4 minutes; at 70 image tokens it is about 4× faster (≈ 25–60 s). The interface doesn't wait:
 - The feed starts in the sampled order; objects without a vector yet keep their place in it, and rerank already handles them (§7.1).
@@ -414,6 +432,8 @@ Reused as they are: ConceptMatcher, ConceptQuery (as q₀), ArtifactFetcher, Ima
 8. The chunk size k (now 9). Cards now show their source.
 9. Δ, the number of objects a chat-added query brings into the working pool.
 10. `ALTERNATIVE_MIN_NEW` (now 50) and `ALTERNATIVE_LIMIT` (now 500).
+11. How to keep short records from being penalised in the text stage (§5.1). The shrinkage keeps them at the pool mean, but at low surprise every well-matching long record still comes before them.
+12. Description vs. image before the first keep (§6): maybe in phase 2, maybe not.
 
 ---
 
@@ -477,7 +497,7 @@ The app's field mapping ([`collections/wereld_museum/artifact_fields.json`](../c
 
 The untitled E22 nodes we sampled carry only custody and ownership links. They are provenance stubs rather than catalogue records, so the catalogue itself is closer to **430,000 objects**.
 
-Within one search result (1,000 masks that have an image), the share of objects with each field:
+Within one search result (1,000 masks that have an image link), the share of objects with each field:
 
 | place | material | intended use | description | date | maker |
 |---|---|---|---|---|---|
@@ -543,7 +563,7 @@ The numbers above describe how the collection was documented, and that shapes wh
 - **Classification.** The type, culture and place vocabularies are the museum's own Dutch thesaurus, including historical terms. A keyword search can only be as fine-grained, or as fair, as these categories.
 - **Description.** About half of the records have one, written from the museum's perspective.
 - **Provenance.** It is recorded as events: gift, purchase, *verzameld door* ("collected by"), *Verzamelreis* (collecting expedition), *Tussenkomst* (intermediary). This is also a route for provenance-aware alternative queries (§4).
-- **Digitisation.** About 392,000 records have an image link. The find query requires an image, so objects that were never photographed are invisible to the tool.
+- **Digitisation.** About 392,000 records have an image link. The tool drops objects without one after fetching (§4, step 5), so objects that were never photographed are invisible to it.
 
 These are the reasons behind several choices in Part I:
 - scoring by the curator's own description, outside the thesaurus categories (§5.1);

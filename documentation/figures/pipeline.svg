@@ -24,16 +24,16 @@
 <text x="535.0" y="118.0" text-anchor="middle" font-size="11" fill="#C9D3E8">exhibition is about</text>
 <rect x="40" y="175" width="170" height="80" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
 <text x="125.0" y="204.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Main query q₀</text>
-<text x="125.0" y="221.5" text-anchor="middle" font-size="11" fill="#4A5368">keywords → thesaurus</text>
-<text x="125.0" y="236.0" text-anchor="middle" font-size="11" fill="#4A5368">concepts → SPARQL</text>
+<text x="125.0" y="221.5" text-anchor="middle" font-size="11" fill="#4A5368">keywords → concepts →</text>
+<text x="125.0" y="236.0" text-anchor="middle" font-size="11" fill="#4A5368">SPARQL: URIs only</text>
 <rect x="240" y="175" width="170" height="80" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3" stroke-dasharray="6 4"/>
 <text x="325.0" y="204.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Alternative queries</text>
-<text x="325.0" y="221.5" text-anchor="middle" font-size="11" fill="#4A5368">q₁, q₂, … in parallel</text>
-<text x="325.0" y="236.0" text-anchor="middle" font-size="11" fill="#4A5368">what they fetch: open</text>
+<text x="325.0" y="221.5" text-anchor="middle" font-size="11" fill="#4A5368">q₁, q₂, … in parallel:</text>
+<text x="325.0" y="236.0" text-anchor="middle" font-size="11" fill="#4A5368">one concept broader</text>
 <rect x="40" y="295" width="370" height="90" rx="7" fill="#FFF4CC" stroke="#C9A227" stroke-width="1.3"/>
 <text x="225.0" y="329.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Candidate pool</text>
-<text x="225.0" y="346.5" text-anchor="middle" font-size="11" fill="#5C4A12">text metadata only · 10³–10⁴ objects</text>
-<text x="225.0" y="361.0" text-anchor="middle" font-size="11" fill="#5C4A12">each tagged with the query it came from</text>
+<text x="225.0" y="346.5" text-anchor="middle" font-size="11" fill="#5C4A12">then text metadata + image links, 100 per query</text>
+<text x="225.0" y="361.0" text-anchor="middle" font-size="11" fill="#5C4A12">10³–10⁴ objects, tagged with the query that found them</text>
 <rect x="450" y="295" width="170" height="90" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
 <text x="535.0" y="329.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Text score</text>
 <text x="535.0" y="346.5" text-anchor="middle" font-size="11" fill="#4A5368">r = cos(description, item)</text>

@@ -9,7 +9,11 @@ templates can be swapped independently.
 Example: "masker" → the matcher returns one concept,
     {"uri": …/termmaster10069604, "label": "maskers (kleding)", "feature": "type"}
 → the query asks for artifacts whose type is that concept or any narrower
-one, that have an image; at most `limit` URIs. Several concepts of one
+one; at most `limit` URIs. It does not ask for an image: checking the image
+path for thousands of matches makes the endpoint time out ("masker": 2,148
+matches, 57 s timeout with the check, 1–12 s without). Objects without an
+image link are dropped after their metadata is fetched (app.py _build_pool),
+~5 % for masks. Several concepts of one
 feature are alternatives (OR, one VALUES list); different features must all
 hold (AND, one block each), e.g. type = masks AND material = wood.
 
@@ -33,7 +37,8 @@ from modules.base import ConceptMatcher, QueryGeneration
 
 # Find query: returns only the URIs of matching artifacts. Their metadata is
 # fetched afterwards by ArtifactFetcher, so LIMIT counts artifacts, not rows.
-# {required_pattern} is filled with one anchor block per feature.
+# {required_pattern} is filled with one anchor block per feature. No image
+# check here (see the module docstring).
 _SELECT_TEMPLATE = """
     PREFIX la:   <https://linked.art/ns/terms/>
     PREFIX crm:  <http://www.cidoc-crm.org/cidoc-crm/>
@@ -41,9 +46,6 @@ _SELECT_TEMPLATE = """
     SELECT DISTINCT ?artifact
     WHERE {{
       {required_pattern}
-      FILTER EXISTS {{
-        ?artifact crm:P65_shows_visual_item/la:digitally_shown_by/la:access_point ?image .
-      }}
     }}
     LIMIT {limit}
 """
