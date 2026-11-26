@@ -64,18 +64,18 @@
 <text x="1180.0" y="266.2" text-anchor="middle" font-size="11" fill="#4A5368">select in place</text>
 <rect x="1290" y="192" width="165" height="92" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
 <text x="1372.5" y="220.2" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Feed</text>
-<text x="1372.5" y="237.2" text-anchor="middle" font-size="11" fill="#4A5368">infinite scroll:</text>
-<text x="1372.5" y="251.8" text-anchor="middle" font-size="11" fill="#4A5368">past frozen,</text>
-<text x="1372.5" y="266.2" text-anchor="middle" font-size="11" fill="#4A5368">future re-ranked</text>
+<text x="1372.5" y="237.2" text-anchor="middle" font-size="11" fill="#4A5368">slots per query: share s,</text>
+<text x="1372.5" y="251.8" text-anchor="middle" font-size="11" fill="#4A5368">rerank fills them;</text>
+<text x="1372.5" y="266.2" text-anchor="middle" font-size="11" fill="#4A5368">past cards frozen</text>
 <rect x="1095" y="335" width="360" height="60" rx="7" fill="#FFF4CC" stroke="#C9A227" stroke-width="1.3"/>
 <text x="1275.0" y="361.8" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Selection</text>
 <text x="1275.0" y="378.8" text-anchor="middle" font-size="11" fill="#5C4A12">kept · not relevant — shared by both views</text>
 <rect x="1140" y="440" width="170" height="60" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
 <text x="1225.0" y="474.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Export · Exhibition</text>
 <rect x="1290" y="640" width="165" height="80" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
-<text x="1372.5" y="669.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Re-ranker</text>
+<text x="1372.5" y="669.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Rerank</text>
 <text x="1372.5" y="686.5" text-anchor="middle" font-size="11" fill="#4A5368">kept pull, rejected push</text>
-<text x="1372.5" y="701.0" text-anchor="middle" font-size="11" fill="#4A5368">Rocchio / kNN</text>
+<text x="1372.5" y="701.0" text-anchor="middle" font-size="11" fill="#4A5368">on image + text vectors</text>
 <rect x="450" y="640" width="170" height="80" rx="7" fill="#FFFFFF" stroke="#7A4FBF" stroke-width="1.3"/>
 <text x="535.0" y="669.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Chat assistant (LLM)</text>
 <text x="535.0" y="686.5" text-anchor="middle" font-size="11" fill="#4A5368">proposes keywords or</text>

@@ -19,23 +19,28 @@ class MySelectionStrategy(SelectionStrategy):
 
     def prepare(self, pool: list) -> None:
         """
-        Optional. Called once per /search, before the first select().
-        Do per-search work here (embedding, clustering, scoring) and store
-        small JSON-serialisable results in item["selection"] — the pool goes
-        to the browser and comes back with every /next call. Never store vectors.
+        Optional. Called once per /search on the working pool, before the
+        first select(), and again when the pool grows. Do per-search work here
+        (embedding, clustering, scoring) and store small JSON-serialisable
+        results in item["selection"]; they are saved with the search session.
+        Never store vectors.
         """
 
-    def select(self, pool: list, n: int, history: SelectionHistory) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory, among=None) -> list:
         """
-        pool    : pool items {id, title, score, properties, selection?}
-                  properties is the Artifact dict (modules/artifact.py)
+        pool    : the working pool, in sampled order: items {id, title, score,
+                  properties, sampling, selection?}; properties is the
+                  Artifact dict (modules/artifact.py)
         n       : number of items to return
         history : SelectionHistory with
                     accepted   ids the user kept so far
                     rejected   ids the user explicitly marked not relevant
                     seen       every id shown so far (never return these)
+        among   : None, or a set of ids: pick only from these. SurpriseMix
+                  passes one query group's ids at a time; the rest of the pool
+                  is context (e.g. kept objects from other groups still count).
 
-        Return up to n items from unseen(pool, history).
+        Return up to n items from unseen(pool, history, among).
         """
-        candidates = unseen(pool, history)
+        candidates = unseen(pool, history, among)
         raise NotImplementedError

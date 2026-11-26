@@ -1,7 +1,7 @@
 """
 Helpers shared by selection strategies.
 
-    unseen(pool, history)             items not shown yet
+    unseen(pool, history, among)      items not shown yet (optionally only among some ids)
     empty_streak(history, n)          consecutive latest batches without a keep
     largest_remainder(weights, total) split slots proportionally, in whole numbers
     metadata_linearization(fields)    item → one text line from Artifact fields
@@ -12,10 +12,11 @@ from modules.artifact import Artifact
 from modules.base import SelectionHistory
 
 
-def unseen(pool: list, history: SelectionHistory) -> list:
-    """Pool items that have not been shown yet, in pool order."""
+def unseen(pool: list, history: SelectionHistory, among=None) -> list:
+    """Pool items that have not been shown yet, in pool order; with `among`
+    (a set of ids), only those."""
     seen = set(history.seen)
-    return [item for item in pool if item["id"] not in seen]
+    return [item for item in pool if item["id"] not in seen and (among is None or item["id"] in among)]
 
 
 def empty_streak(history: SelectionHistory, n: int) -> int:

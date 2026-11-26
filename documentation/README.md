@@ -187,22 +187,30 @@ At N = 300 and s = 0.3 you get 90 ± 8 alternative objects (checked in `tests/te
 
 Starting values to tune: $\tau_{\min} = 0.25$, $\tau_{\max} = 2$ (both in standard deviations of *z*), N = 300 (`SURPRISE_TAU_MIN`, `SURPRISE_TAU_MAX`, `WORKING_POOL_SIZE`).
 
-The feed (§7.1) reuses this rule, with the score updated by feedback, so the whole tool has one sampling rule.
+The feed (§7.1) shows this order until the curator gives feedback, and draws every chunk's slots with the same π, so the share *s* holds throughout.
 
 ## 6. Stage 3 — Multimodal enrichment
 
 Only the N objects in the working pool get images:
 - thumbnails from the ImageCache, including the placeholder check;
-- EmbeddingGemma 2 *fused* vectors (image + text) from the existing EmbeddingService, which encodes in the background, caches per object and serves by priority.
+- vectors from the existing EmbeddingService, which encodes in the background, caches per object and serves by priority. With `EMBEDDING=multimodal` these are EmbeddingGemma 2 *fused* vectors (image + text in one input).
 
-EmbeddingGemma 2 puts text and images in one space, so the description can be compared with each object's fused vector directly:
+The vectors are used three times:
+
+| Use | Built |
+|---|---|
+| **Feedback.** Rerank compares unseen objects with the kept and rejected ones (§7.1). With fused vectors, an object can be pulled up because it *looks* like a kept one, whatever its record says | phase 1 |
+| **The map** (§7.2) | phase 2 |
+| **Description vs. image**, before any feedback (below) | phase 2 |
+
+**Description vs. image.** Until the curator keeps something, the feed's order comes from the text score alone (§5). A record like "kokosnoot · Liberia" gets a score near the average: it is not buried, but nothing lifts it either. EmbeddingGemma 2 puts text and images in one space, so the description can also be compared with each object's fused vector:
 
 $$r^{\text{mm}}_i = \cos\big(e_{\text{gemma}}(\text{description}),\ v^{\text{fused}}_i\big)$$
 
-From here on this is the relevance the feed uses, and the image now speaks for objects whose text is thin.
+As vectors arrive, the unseen part of the working pool is sampled again with $r^{\text{mm}}$ (the same two-level rule, groups and π), so the image can speak for objects whose text is thin from the first chunks on. Once there is feedback, rerank blends toward it as usual.
 
 **Cost.** A fused vector takes 0.3–0.8 s per object at 280 image tokens on Apple MPS. For N = 300 that is 1.5–4 minutes; at 70 image tokens it is about 4× faster (≈ 25–60 s). The interface doesn't wait:
-- The feed starts in the sampled order and switches to multimodal scores as vectors arrive. The current rerank strategy already handles objects that are not encoded yet.
+- The feed starts in the sampled order; objects without a vector yet keep their place in it, and rerank already handles them (§7.1).
 - The map draws the points that have vectors and fills in the rest as they arrive.
 
 **Decision:** N, and `EMBEDDING_IMAGE_TOKENS` for this mode (proposal: 70 or 140).
@@ -211,22 +219,37 @@ From here on this is the relevance the feed uses, and the image now speaks for o
 
 Two tabs show the same working pool and share one selection. Keeping or rejecting an object in one tab shows in the other.
 
-### 7.1 Feed (Implemented: `SELECTION=surprise`, `modules/selection/surprise_strategy.py`)
+### 7.1 Feed (Implemented: `SELECTION=rerank` inside `SurpriseMix`)
 
-The feed is a grid of cards in its own scroll area, so the selection and the chat below stay within reach. It loads chunks of k objects (`N_PER_BATCH`, default 9) as the curator nears the end, via `/feed/next`, triggered by scrolling (an IntersectionObserver on a marker below the last card) instead of a button.
+The feed is a grid of cards in its own scroll area, so the selection and the chat below stay within reach. It loads *chunks* of k objects (`N_PER_BATCH`, default 9) as the curator nears the end, via `/feed/next`, triggered by scrolling (an IntersectionObserver on a marker below the last card) instead of a button.
 
-**Scrolling vs. re-ranking: only the future changes.** Cards already on screen stay where they are. Each new chunk is chosen from the unseen objects using the scores at that moment, so a keep influences the next chunk and never the cards the curator has already seen. This is also how batches work today, so `SelectionStrategy.select(pool, k, history)` keeps its interface.
+**Scrolling vs. re-ranking: only the future changes.** Cards already on screen stay where they are. Each new chunk is chosen from the unseen objects using the scores at that moment, so a keep influences the next chunk and never the cards the curator has already seen. This is also how batches worked before, so `SelectionStrategy.select(pool, k, history)` keeps its interface (plus an optional `among`, below).
 
-**Choosing the next chunk.** Use the §5.2 formula again, with this score:
+**Choosing the next chunk: two steps.** A chunk of k cards has k *slots* (card positions).
 
-$$\text{score}_i = (1-\alpha)\, z(r^{\text{mm}}_i) + \alpha\, z(f_i), \qquad \alpha = \frac{|P|}{|P| + m}$$
+1. **Surprise decides which query each slot comes from** (`modules/selection/surprise_mix.py`). Each slot draws a query group with the probabilities π from §5.2: the main query with 1 − s, the alternatives together with s. A group with no unseen objects left drops out.
+2. **Rerank decides which object fills it** (`modules/selection/rerank_strategy.py`), from that query's unseen objects (`select(…, among=<the group's ids>)`). It sees the whole pool and history, so a keep from any query steers every query.
 
-- $f_i$ is the feedback score from the existing RerankStrategy: Rocchio or kNN on the fused vectors, where kept objects pull and rejected ones push.
-- *P* is the set of kept objects. α grows as the curator keeps more ($m \approx 3$).
-- The group weights π stay as set by *s*, so feedback does not erase the surprise. If the curator keeps only main-query objects, alternative objects still appear at rate *s*, ranked by similarity to what was kept.
-- **Near-duplicates** (cosine above 0.97, or identical title, type, material, place, date and maker) are not shown in the same chunk. A refused object's slot goes to the next object of the *same group*, so the shares hold even when one query returns a long series of near-identical objects. This replaces the MMR step of the rerank strategy.
+```
+chunk of 9, s = 0.3
+slot:     1    2    3    4    5    6    7    8    9
+query:    q0   alt  q0   q0   q0   alt  q0   alt  q0   ← surprise: a weighted coin per slot
+object:   rerank's best unseen object from that query
+```
 
-Until phase 2 adds multimodal relevance, $r^{\text{mm}}$ is the text relevance *z* from stage 2. The feedback score uses whatever `EMBEDDING` computes (`metadata_text` or `multimodal`); without an embedding, feedback does not re-rank. The older strategies (`random`, `clustering`, `rerank`) still work in the feed and can serve as baselines.
+**Why two steps.** If rerank chose the whole chunk, feedback would eat the surprise: after a few main-query keeps, the unseen objects most like them are main-query objects, and the alternatives sink out of view. With the slots fixed first, the alternative slots go to the alternative objects most like what was kept (e.g. masks from the wider Guinee-kust region).
+
+**Rerank's score:**
+
+$$\text{score}_i = (1-\alpha)\, z(\text{prior}_i) + \alpha\, z(f_i), \qquad \alpha = \frac{|F|}{|F| + m}$$
+
+- $\text{prior}_i$ is the object's place in the sampled order (§5.2), earlier = higher. Without feedback (α = 0) the feed simply follows the sampled order.
+- $f_i$ is the feedback score: Rocchio or kNN on the `EMBEDDING` vectors (with `multimodal`, fused image + text), where kept objects pull and rejected ones push. Objects not encoded yet get 0 and keep their place in the order.
+- *F* is the set of encoded feedback objects (kept and not relevant). With m = 3 (`RERANK_PRIOR_WEIGHT`), one keep gives α = 0.25, three 0.5, nine 0.75.
+- **Exploration:** once there is feedback, 10 % of the slots (`RERANK_EXPLORE`, rounded at random) get a random object from the same query, so feedback keeps coming from the whole pool. The chunk is shuffled, so explored cards cannot be told apart by position.
+- **Near-duplicates** (cosine above 0.97, or identical title, type, material, place, date and maker) are not shown in the same chunk. A refused object's slot goes to the next object of the *same query*, so the shares hold even when one query returns a long series of near-identical objects. This replaces the MMR step rerank had before.
+
+At s = 0, or when no alternative query found anything, there is one group and the feed is pure rerank. Without an embedding, rerank keeps the sampled order. The other strategies (`clustering`, `random`) also run inside SurpriseMix and serve as baselines.
 
 **Making changes visible** (Implemented):
 - a thin divider before the first chunk after feedback changed the order ("Re-ranked from your 2 kept");
@@ -237,7 +260,7 @@ A card counts as *seen* once it is rendered. Negatives stay explicit: the × on 
 
 ### 7.2 Map
 
-A 2D projection of the working pool's fused vectors:
+A 2D projection of the working pool's vectors, as a different way to explore the same objects. Which image-based vectors are used matters little (fused, image only, or another vision-language model); the map uses whatever the Embedding module has:
 - **points:** thumbnails when zoomed in, dots when zoomed out;
 - **colour:** the source (main query, or which alternative). This shows where the surprising objects land relative to the main ones;
 - **ring:** kept;
@@ -361,12 +384,12 @@ So the first feed chunk would arrive after **~35 s**, and the fused vectors take
    - the text score with mpnet, shrunk for short records;
    - two-level surprise sampling;
    - the search session;
-   - the infinite-scroll feed with group-aware chunks, feedback re-ranking, source tags and the re-ranked divider;
+   - the infinite-scroll feed: slots per query by *s* (SurpriseMix), filled by rerank, source tags and the re-ranked divider;
    - thumbnail prefetch.
 
-   Tests: `tests/test_sampling.py`, `test_alternative_queries.py`, `test_search_session.py`, `test_surprise_strategy.py`.
+   Tests: `tests/test_sampling.py`, `test_alternative_queries.py`, `test_search_session.py`, `test_rerank_strategy.py`, `test_surprise_mix.py`.
    Not done yet: the progressive first chunk.
-2. **Multimodal re-scoring and the map tab.**
+2. **Description vs. image (§6) and the map tab (§7.2).**
 3. **Chat actions:** the JSON contract, chips, `/query/add`, `/description`.
 4. **Extensions and evaluation:** more kinds of alternative queries, adaptive source weights, and evaluation.
 
@@ -377,7 +400,7 @@ Evaluation measures for phase 4:
 
 The existing RetrievalEvaluator already computes surprise, but today it is 0 by construction because every object matches the query (`DESIGN.md` §5). With alternative sources it becomes meaningful, and comparing it with *s* is a natural first experiment.
 
-Reused as they are: ConceptMatcher, ConceptQuery (as q₀), ArtifactFetcher, ImageCache, EmbeddingService, RerankStrategy, the cluster labels from ClusteringStrategy, CurationAssistant and RunLogger.
+Reused as they are: ConceptMatcher, ConceptQuery (as q₀), ArtifactFetcher, ImageCache, EmbeddingService, RerankStrategy (extended with the sampled-order prior), the cluster labels from ClusteringStrategy, CurationAssistant and RunLogger.
 
 ## 12. Open decisions
 

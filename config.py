@@ -32,7 +32,6 @@ REGISTRY = {
         "rdf_file":        "modules.knowledge_base.rdf_file.RDFFile",
     },
     "selection": {
-        "surprise":   "modules.selection.surprise_strategy.SurpriseStrategy",
         "random":     "modules.selection.random_strategy.RandomStrategy",
         "clustering": "modules.selection.clustering_strategy.ClusteringStrategy",
         "rerank":     "modules.selection.rerank_strategy.RerankStrategy",
@@ -157,8 +156,9 @@ def rerank_kwargs() -> dict:
         "beta":        float(os.getenv("RERANK_BETA", "1.0")),
         "gamma":       float(os.getenv("RERANK_GAMMA", "0.5")),
         "k":           int(os.getenv("RERANK_K", "3")),
-        "mmr_lambda":  float(os.getenv("RERANK_MMR_LAMBDA", "0.7")),
-        "explore":     float(os.getenv("RERANK_EXPLORE", "0.2")),
+        "prior_weight": float(os.getenv("RERANK_PRIOR_WEIGHT", "3")),
+        "explore":     float(os.getenv("RERANK_EXPLORE", "0.1")),
+        "duplicate_threshold": float(os.getenv("RERANK_DUPLICATE_THRESHOLD", "0.97")),
         "wait":        float(os.getenv("RERANK_WAIT", "1.0")),
         "cross_query": os.getenv("RERANK_CROSS_QUERY", "true").strip().lower() != "false",
     }
@@ -181,16 +181,6 @@ def _build_selection(key: str, embedding=None, embedding_key: str = ""):
         )
     if key == "rerank":
         return cls(embedding=embedding, view=embedding_view(embedding_key), **rerank_kwargs())
-    if key == "surprise":
-        rk = rerank_kwargs()
-        return cls(
-            embedding=embedding,
-            view=embedding_view(embedding_key),
-            scoring=rk["scoring"], beta=rk["beta"], gamma=rk["gamma"], k=rk["k"],
-            wait=rk["wait"], cross_query=rk["cross_query"],
-            feedback_weight=float(os.getenv("FEED_FEEDBACK_WEIGHT", "3")),
-            duplicate_threshold=float(os.getenv("FEED_DUPLICATE_THRESHOLD", "0.97")),
-        )
     return cls()
 
 
@@ -340,7 +330,9 @@ def build_modules() -> dict:
     """
     qg_key  = os.getenv("QUERY_GENERATION", "concept_query")
     kb_key  = os.getenv("KNOWLEDGE_BASE", "sparql_endpoint")
-    sel_key = os.getenv("SELECTION", "surprise").strip() or "surprise"
+    sel_key = os.getenv("SELECTION", "rerank").strip() or "rerank"
+    if sel_key == "surprise":   # phase-1 name; the surprise share is now SurpriseMix, around any strategy
+        sel_key = "rerank"
     exp_key = os.getenv("EXPORTER", "json")
     eb_key  = os.getenv("EXHIBITION_BUILDER", "digital_wall")
     re_key  = os.getenv("RETRIEVAL_EVALUATOR", "").strip()
@@ -375,8 +367,10 @@ def build_modules() -> dict:
         modules["retrieval_evaluator"] = _build_retrieval_evaluator(re_key, knowledge_base)
     if emb_key:
         modules["embedding"] = build_embedding(emb_key, modules["image_cache"])
-    # After the embedding: embedding-based strategies get it injected.
-    modules["selection"] = _build_selection(sel_key, modules.get("embedding"), emb_key)
+    # After the embedding: embedding-based strategies get it injected. Every
+    # strategy runs inside SurpriseMix, which keeps the surprise share per chunk.
+    from modules.selection.surprise_mix import SurpriseMix
+    modules["selection"] = SurpriseMix(_build_selection(sel_key, modules.get("embedding"), emb_key))
     if chat_key:
         modules["curation_assistant"] = _build_curation_assistant(chat_key)
         modules["chat_model_key"]     = chat_key

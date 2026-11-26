@@ -108,19 +108,19 @@ class ClusteringStrategy(SelectionStrategy):
 
     # ── Per batch ────────────────────────────────────────────────────────────
 
-    def select(self, pool: list, n: int, history: SelectionHistory) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory, among=None) -> list:
         clustered = all("cluster" in item.get("selection", {}) for item in pool)
         if not clustered and not (self._embedding and self._cluster(pool)):
             # Vectors not ready yet (or no embedding): random, like a first batch.
             self.last_debug = {"mode": "random",
                                "reason": "pool not encoded yet" if self._embedding else "no embedding"}
-            cands = unseen(pool, history)
+            cands = unseen(pool, history, among)
             return self._rng.sample(cands, min(n, len(cands)))
         self.last_debug = {"mode": "clustering", "clusters": len({i["selection"]["cluster"] for i in pool})}
 
         cluster_of = {item["id"]: item["selection"]["cluster"] for item in pool}
         by_cluster: dict[str, list] = defaultdict(list)
-        for item in unseen(pool, history):
+        for item in unseen(pool, history, among):
             by_cluster[cluster_of[item["id"]]].append(item)
         for items in by_cluster.values():
             self._rng.shuffle(items)

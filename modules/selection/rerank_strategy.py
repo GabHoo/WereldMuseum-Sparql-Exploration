@@ -1,35 +1,51 @@
 """
-RerankStrategy — relevance feedback: re-ranks the unseen pool after every
-batch, using the curator's feedback and the Embedding module's object vectors
-(EMBEDDING=metadata_text | multimodal, in the EMBEDDING_VIEW space). It only
-needs L2-normalised vectors, so it works with any embedding.
+RerankStrategy — decides which of the working pool's unseen objects the feed
+shows next (documentation/README.md §7.1). In the feed it runs inside
+SurpriseMix, which first gives each slot of a chunk to a query group (share s
+to the alternative queries), then asks this strategy to fill each group's
+slots (select(..., among=<the group's ids>)).
 
-Feedback (the browser sends it with every /next):
-    positives P  history.accepted: every kept object, also from earlier queries.
-    negatives N  history.rejected − P: the objects the curator explicitly
-                 marked not relevant. N weighs less than P (gamma < beta).
-    cross_query=False keeps only the P and N objects in the current pool.
-    Negatives are never shown again, also under a later query.
+Without feedback it follows the sampled order: the pool comes from /search in
+the order the surprise sampling drew (by text score at temperature τ), so the
+first unseen objects are the ones the sampling put first.
 
-Scoring of each unseen candidate c (vectors are L2-normalised, dot = cosine):
-    rocchio  s(c) = c · (beta·centroid(P) − gamma·centroid(N))
-    knn      s(c) = mean top-k sim(c, P) − gamma · mean top-k sim(c, N)
-             (better when the curator collects several themes at once)
+With feedback the order shifts toward what the curator kept, using the
+Embedding module's object vectors (EMBEDDING=metadata_text | multimodal, in
+the EMBEDDING_VIEW space; with multimodal the fused image + text vectors):
 
-A batch of n: round(explore·n) random candidates (exploration), the rest picked
-greedily by MMR — argmax lambda·s(c) − (1−lambda)·max sim(c, picked) — so the
-batch is not ten near-duplicates. The batch is shuffled, so ranked and explored
-items are not told apart by position.
+    score_c = (1 − α) · prior_c + α · zf_c,      α = |F| / (|F| + prior_weight)
 
-Vectors are filled in the background, so not every candidate has one yet:
-only encoded candidates are ranked, and free slots are filled at random. The
-strategy waits at most `wait` seconds for the feedback items' own vectors
-(app.py prioritises the batch on screen, so they are usually ready).
+    prior_c  the candidate's place in the sampled order, standardised (earlier
+             is higher), so without feedback the score keeps that order
+    zf_c     the feedback score, standardised over the candidates that have a
+             vector (0 for the ones still being encoded):
+               rocchio  c · (beta·centroid(P) − gamma·centroid(N))
+               knn      mean top-k sim(c, P) − gamma · mean top-k sim(c, N)
+                        (better when the curator collects several themes)
+    F        the encoded feedback objects: P = history.accepted, every kept
+             object (also from earlier queries); N = history.rejected − P,
+             the objects explicitly marked not relevant (gamma < beta).
+             cross_query=False keeps only the P and N objects in the pool.
 
-Without feedback (e.g. the first batch of a query), or without the Embedding
-module, it selects at random.
+So one keep moves the order a quarter of the way (prior_weight 3), three
+keeps half way, nine keeps three quarters.
 
-Usage (CLI, offline simulation against the random baseline):
+A chunk of n with feedback: a share `explore` of it (rounded at random, so
+0.1 gives one card in ten on average) is drawn at random from the
+candidates, so feedback keeps coming from the whole pool; the rest are the
+highest scores. The chunk is shuffled, so ranked and explored objects cannot
+be told apart by position. Scores are written to item["score"].
+
+Near-duplicates are never shown in the same chunk: a candidate whose vector
+has cosine above duplicate_threshold with one already picked, or with the
+same title, type, material, place, date and maker, is skipped for the next
+one (skipped objects only fill the chunk when nothing else is left).
+
+Negatives are never shown again, also under a later query. The strategy
+waits at most `wait` seconds for the feedback objects' own vectors (app.py
+prioritises the chunk on screen, so they are usually ready).
+
+Usage (CLI, offline simulation against the sampled order and random):
     python -m modules.selection.rerank_strategy <pool.json | export.json | runs.log> \\
         [--target <concept URI>] [--batches 8] [--n 10] [--runs 5] [--neg-rate 0.3]
 """
@@ -43,8 +59,10 @@ from modules.base import SelectionHistory, SelectionStrategy
 
 log = logging.getLogger(__name__)
 
+_DUPLICATE_FIELDS = ("title", "type", "material", "place", "date", "maker")
 
-# ── Scoring and batch composition (pure numpy) ───────────────────────────────
+
+# ── Scoring (pure numpy) ──────────────────────────────────────────────────────
 
 def _unit(vec: np.ndarray) -> np.ndarray:
     norm = np.linalg.norm(vec)
@@ -79,34 +97,22 @@ def _score_knn(cands: np.ndarray, pos: np.ndarray, neg: np.ndarray,
     return scores
 
 
-def _mmr(cands: np.ndarray, scores: np.ndarray, n: int, lam: float) -> list:
-    """Indices of n candidates picked greedily by maximal marginal relevance."""
-    picked: list = []
-    # max_sim[i]: similarity of candidate i to the most similar item picked so
-    # far (-inf while nothing is picked, counted as no redundancy).
-    max_sim = np.full(len(cands), -np.inf, dtype=np.float32)
-    available = np.ones(len(cands), dtype=bool)
-    for _ in range(min(n, len(cands))):
-        redundancy = np.where(np.isfinite(max_sim), max_sim, 0.0)
-        gain = np.where(available, lam * scores - (1 - lam) * redundancy, -np.inf)
-        best = int(np.argmax(gain))
-        picked.append(best)
-        available[best] = False
-        max_sim = np.maximum(max_sim, cands @ cands[best])   # update with the new pick
-    return picked
+def _standardise(x: np.ndarray) -> np.ndarray:
+    std = float(x.std()) if len(x) else 0.0
+    return (x - x.mean()) / std if std > 1e-9 else np.zeros_like(x)
 
 
 # ── Strategy ──────────────────────────────────────────────────────────────────
 
 class RerankStrategy(SelectionStrategy):
     def __init__(self, embedding=None, view: str = "fused", scoring: str = "rocchio",
-                 beta: float = 1.0, gamma: float = 0.5, k: int = 3, mmr_lambda: float = 0.7,
-                 explore: float = 0.2, wait: float = 1.0, cross_query: bool = True,
-                 rng: random.Random | None = None):
+                 beta: float = 1.0, gamma: float = 0.5, k: int = 3, prior_weight: float = 3.0,
+                 explore: float = 0.1, duplicate_threshold: float = 0.97, wait: float = 1.0,
+                 cross_query: bool = True, rng: random.Random | None = None):
         if scoring not in ("rocchio", "knn"):
             raise ValueError(f"Unknown RERANK_SCORING: {scoring!r} (rocchio | knn)")
         if embedding is None:
-            log.warning("SELECTION=rerank needs EMBEDDING; selecting at random")
+            log.warning("SELECTION=rerank without EMBEDDING: the feed keeps the sampled order")
         elif view not in embedding.encoder.views:
             raise ValueError(f"EMBEDDING_VIEW={view!r} is not computed by this embedding "
                              f"{list(embedding.encoder.views)}")
@@ -114,70 +120,87 @@ class RerankStrategy(SelectionStrategy):
         self.view = view
         self.scoring = scoring
         self.beta, self.gamma, self.k = beta, gamma, k
-        self.mmr_lambda = mmr_lambda
+        self.prior_weight = prior_weight
         self.explore = explore
+        self.duplicate_threshold = duplicate_threshold
         self.wait = wait
         self.cross_query = cross_query
         self._rng = rng or random.Random()
         self.last_debug: dict = {}   # what the last select() did, for the run log
 
-    def select(self, pool: list, n: int, history: SelectionHistory) -> list:
-        """
-        Random while there is nothing to rank on (no embedding, no feedback, or
-        the feedback not encoded yet); otherwise score, MMR and explore as in
-        the module docstring. Writes item["score"] on the ranked candidates.
-        """
-        seen = set(history.seen) | set(history.rejected)
-        cands = [item for item in pool if item["id"] not in seen]
-        if self.emb is None:
-            self.last_debug = {"mode": "random", "reason": "no embedding"}
-            return self._rng.sample(cands, min(n, len(cands)))
-
-        pos_ids, neg_ids = self._feedback(pool, history)
-        if not pos_ids and not neg_ids:
-            self.last_debug = {"mode": "random", "reason": "no feedback"}
-            return self._rng.sample(cands, min(n, len(cands)))
-
-        self.emb.wait(pos_ids + neg_ids, self.wait)
-        pos = self._stack(pos_ids)
-        neg = self._stack(neg_ids)
-        if not len(pos) and not len(neg):
-            self.last_debug = {"mode": "random", "reason": "feedback not encoded",
-                               "n_pos": len(pos_ids), "n_neg": len(neg_ids)}
-            return self._rng.sample(cands, min(n, len(cands)))
-
-        # Candidates with a vector are ranked; the rest can only be explored.
-        by_id = {item["id"]: item for item in cands}
-        enc_ids, enc_mat = self.emb.matrix(list(by_id), self.view)
-
-        if self.scoring == "knn":
-            scores = _score_knn(enc_mat, pos, neg, self.beta, self.gamma, self.k) if enc_ids else np.zeros(0)
-        else:
-            scores = _score_rocchio(enc_mat, pos, neg, self.beta, self.gamma) if enc_ids else np.zeros(0)
-        for item_id, score in zip(enc_ids, scores):
-            by_id[item_id]["score"] = round(float(score), 4)
-
+    def select(self, pool: list, n: int, history: SelectionHistory, among=None) -> list:
+        excluded = set(history.seen) | set(history.rejected)
+        cands = [item for item in pool
+                 if item["id"] not in excluded and (among is None or item["id"] in among)]
         n = min(n, len(cands))
-        n_explore = round(self.explore * n)
-        ranked = [enc_ids[i] for i in _mmr(enc_mat, scores, n - n_explore, self.mmr_lambda)] if enc_ids else []
-        rest = [i for i in by_id if i not in set(ranked)]
-        explored = self._rng.sample(rest, n - len(ranked))
+        if n <= 0:
+            self.last_debug = {"mode": "empty"}
+            return []
+
+        zf, alpha, info = self._feedback_scores(pool, cands, history)
+        accept, refused = self._duplicate_filter(cands)
+        if alpha == 0:
+            picked = self._take(range(len(cands)), n, accept, refused)
+            self.last_debug = {"mode": "order", **info, "skipped_duplicates": len(refused),
+                               "ids": [cands[i]["id"] for i in picked]}
+            return [cands[i] for i in picked]
+
+        prior = _standardise(-np.arange(len(cands), dtype=np.float64))
+        score = (1 - alpha) * prior + alpha * zf
+        for item, value in zip(cands, score):
+            item["score"] = round(float(value), 4)
+
+        x = self.explore * n
+        n_explore = min(n, int(x) + (self._rng.random() < x - int(x)))
+        ranked = self._take(np.argsort(-score, kind="stable"), n - n_explore, accept, refused)
+        taken = set(ranked)
+        rest = [i for i in range(len(cands)) if i not in taken]
+        explored = self._rng.sample(rest, min(n_explore, len(rest)))
 
         self.last_debug = {
-            "mode":        self.scoring,
-            "view":        self.view,
-            "n_pos":       len(pos), "n_neg": len(neg),
-            "coverage":    round(len(enc_ids) / len(cands), 3) if cands else 0.0,
-            "ranked_ids":  ranked,
-            "explored_ids": explored,
-            "scores":      {i: by_id[i]["score"] for i in ranked},
-            "score_range": [round(float(scores.min()), 4), round(float(scores.max()), 4)] if len(scores) else None,
+            "mode":         "feedback",
+            "scoring":      self.scoring,
+            "view":         self.view,
+            "alpha":        round(alpha, 3),
+            **info,
+            "skipped_duplicates": len(refused),
+            "ranked_ids":   [cands[i]["id"] for i in ranked],
+            "explored_ids": [cands[i]["id"] for i in explored],
+            "score_range":  [round(float(score.min()), 4), round(float(score.max()), 4)],
         }
-        batch = [by_id[i] for i in ranked + explored]
-        self._rng.shuffle(batch)
-        return batch
+        chunk = [cands[i] for i in ranked + explored]
+        self._rng.shuffle(chunk)
+        return chunk
 
     # ── Private ───────────────────────────────────────────────────────────────
+
+    def _feedback_scores(self, pool: list, cands: list, history: SelectionHistory) -> tuple:
+        """(zf per candidate, α, debug info). α = 0 when there is nothing to score on."""
+        zf = np.zeros(len(cands), dtype=np.float64)
+        if self.emb is None:
+            return zf, 0.0, {"reason": "no embedding"}
+        pos_ids, neg_ids = self._feedback(pool, history)
+        if not pos_ids and not neg_ids:
+            return zf, 0.0, {"reason": "no feedback"}
+        self.emb.wait(pos_ids + neg_ids, self.wait)
+        pos, neg = self._stack(pos_ids), self._stack(neg_ids)
+        counts = {"n_pos": len(pos), "n_neg": len(neg)}
+        if not len(pos) and not len(neg):
+            return zf, 0.0, {"reason": "feedback not encoded yet",
+                             "n_pos": len(pos_ids), "n_neg": len(neg_ids)}
+        enc_ids, mat = self.emb.matrix([item["id"] for item in cands], self.view)
+        if not enc_ids:
+            return zf, 0.0, {"reason": "candidates not encoded yet", **counts, "coverage": 0.0}
+        if self.scoring == "knn":
+            raw = _score_knn(mat, pos, neg, self.beta, self.gamma, self.k)
+        else:
+            raw = _score_rocchio(mat, pos, neg, self.beta, self.gamma)
+        index = {item["id"]: i for i, item in enumerate(cands)}
+        for item_id, value in zip(enc_ids, _standardise(np.asarray(raw, dtype=np.float64))):
+            zf[index[item_id]] = value
+        n_feedback = len(pos) + len(neg)
+        alpha = n_feedback / (n_feedback + self.prior_weight)
+        return zf, alpha, {**counts, "coverage": round(len(enc_ids) / len(cands), 3)}
 
     def _feedback(self, pool: list, history: SelectionHistory) -> tuple:
         """(positive ids, negative ids), each without duplicates."""
@@ -195,6 +218,55 @@ class RerankStrategy(SelectionStrategy):
         """The vectors of the ids that are encoded, as an array (0 rows if none)."""
         vecs = [v for v in (self.emb.vector(i, self.view) for i in ids) if v is not None]
         return np.stack(vecs) if vecs else np.zeros((0, 0), dtype=np.float32)
+
+    @staticmethod
+    def _take(order, n: int, accept, refused: list) -> list:
+        """The first n indices of `order` that accept() lets through; refused
+        ones (near-duplicates) fill up only when `order` runs out."""
+        picked = []
+        for i in order:
+            if len(picked) >= n:
+                break
+            if accept(int(i)):
+                picked.append(int(i))
+        if len(picked) < n:
+            picked += [i for i in refused if i not in picked][: n - len(picked)]
+        return picked
+
+    def _duplicate_filter(self, cands: list) -> tuple:
+        """
+        (accept, refused): accept(i) is False when cands[i] is a near-duplicate
+        of a candidate accepted before in this chunk (cosine above
+        duplicate_threshold, or the same title, type, material, place, date and
+        maker); refused collects those indices.
+        """
+        picked_vecs, picked_keys, refused = [], set(), []
+
+        def accept(i: int) -> bool:
+            item = cands[i]
+            key = self._duplicate_key(item)
+            vec = self.emb.vector(item["id"], self.view) if self.emb is not None else None
+            near = bool(vec is not None and picked_vecs
+                        and max(float(v @ vec) for v in picked_vecs) > self.duplicate_threshold)
+            if (any(key) and key in picked_keys) or near:   # objects without metadata never match
+                refused.append(i)
+                return False
+            picked_keys.add(key)
+            if vec is not None:
+                picked_vecs.append(vec)
+            return True
+
+        return accept, refused
+
+    @staticmethod
+    def _duplicate_key(item: dict) -> tuple:
+        props = item.get("properties", {})
+        out = []
+        for name in _DUPLICATE_FIELDS:
+            v = props.get(name)
+            vals = v if isinstance(v, list) else [v]
+            out.append(tuple(sorted(str(x).strip().lower() for x in vals if x)))
+        return tuple(out)
 
 
 # ── CLI: offline simulation ───────────────────────────────────────────────────
@@ -220,7 +292,7 @@ def _concepts(item: dict) -> set:
     return {uri for field in _CONCEPT_FIELDS for uri in props.get(field) or []}
 
 
-def _simulate(strategy, embedding, pool: list, relevant: set, batches: int, n: int,
+def _simulate(strategy, embedding, view: str, pool: list, relevant: set, batches: int, n: int,
               neg_rate: float, rng: random.Random) -> list:
     """Per batch: (acceptance rate, cumulative recall, diversity of the batch).
 
@@ -238,7 +310,7 @@ def _simulate(strategy, embedding, pool: list, relevant: set, batches: int, n: i
         history.accepted += [item["id"] for item in hits]
         misses = [item["id"] for item in shown if item["id"] not in relevant]
         history.rejected += rng.sample(misses, round(neg_rate * len(misses)))
-        vecs = [v for v in (embedding.vector(item["id"], strategy.view) for item in shown) if v is not None]
+        vecs = [v for v in (embedding.vector(item["id"], view) for item in shown) if v is not None]
         if len(vecs) >= 2:
             mat = np.stack(vecs)
             sims = mat @ mat.T
@@ -289,14 +361,17 @@ if __name__ == "__main__":
     embedding.ensure(pool)
     embedding.wait([item["id"] for item in pool], timeout=None)
 
-    kwargs = {"view": config.embedding_view(key), **config.rerank_kwargs()}
+    from modules.selection.random_strategy import RandomStrategy
+    view = config.embedding_view(key)
+    kwargs = {"view": view, **config.rerank_kwargs()}
     strategies = {
-        "random": lambda seed: RerankStrategy(None, rng=random.Random(seed), **kwargs),
+        "random": lambda seed: RandomStrategy(rng=random.Random(seed)),
+        "order":  lambda seed: RerankStrategy(None, rng=random.Random(seed), **kwargs),  # no feedback
         "rerank": lambda seed: RerankStrategy(embedding, rng=random.Random(seed), **kwargs),
     }
-    logging.getLogger(__name__).setLevel(logging.ERROR)   # the random baseline's warning
+    logging.getLogger(__name__).setLevel(logging.ERROR)   # the "order" baseline's warning
     for name, make in strategies.items():
-        results = np.array([_simulate(make(seed), embedding, pool, relevant, batches, n,
+        results = np.array([_simulate(make(seed), embedding, view, pool, relevant, batches, n,
                                       neg_rate, random.Random(seed)) for seed in range(runs)])
         mean = np.nanmean(results, axis=0)
         print(f"\n── {name} (mean of {runs} runs) ──")

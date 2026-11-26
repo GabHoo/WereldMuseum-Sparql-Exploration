@@ -41,7 +41,7 @@ User types keywords, a description and sets surprise s (0 … 1)
         ├─▶ [Embedding] vectors per object (optional, background, cached)
         ├─▶ [RetrievalEvaluator] diversity / surprise of the working pool (optional)
         ▼
-  [SelectionStrategy] (surprise) ──picks N──▶ first feed chunk
+  [SurpriseMix: slots per query by s] → [SelectionStrategy] (rerank) fills them ──▶ first feed chunk
         │
   User scrolls the feed, keeps (✓) or rejects (×) cards     [RunLogger] ← records search,
         │                                                      chunks, exports, chat
@@ -200,33 +200,34 @@ Rows are folded into `{field: [values]}` and then into `Artifact.from_values()`.
 
 ### 4. SelectionStrategy
 
-Picks which N items to show the user from the remaining pool, using feedback history. This is where the curator's feedback turns into recommendations; every strategy is one module behind the interface below.
+Picks which N items to show the user from the remaining pool, using feedback history. This is where the curator's feedback turns into recommendations; every strategy is one module behind the interface below. Since phase 1 every strategy runs inside `SurpriseMix` (`modules/selection/surprise_mix.py`), which first gives each slot of a chunk to a query group (the share *s* to the alternative queries) and then calls the strategy once per group with `among` (documentation/README.md §7.1).
 
 | | |
 |--|--|
-| **Input** | `pool: list[dict]` — all pool items (`id`, `title`, `score`, `properties`, optional `selection`) |
+| **Input** | `pool: list[dict]` — the working pool in sampled order (`id`, `title`, `score`, `properties`, `sampling`, optional `selection`) |
 | | `n: int` — number of items to return |
 | | `history: SelectionHistory` — `accepted` (ids of every kept item, also from earlier searches), `rejected` (ids explicitly marked not relevant, also from earlier searches), `seen` (every id shown in this search) |
-| **Output** | `list[dict]` — up to n items from pool, none of them in `history.seen` |
-| **Side effect** | May write `item["score"]` / `item["selection"]`; the changes travel with the pool into the next call |
+| | `among: set \| None` — pick only from these ids (SurpriseMix passes one query group at a time); the rest of the pool is context, e.g. kept objects from other groups still count |
+| **Output** | `list[dict]` — up to n items from pool, none of them in `history.seen` or `history.rejected` |
+| **Side effect** | May write `item["score"]` / `item["selection"]`; they are saved with the search session |
 
 ```python
 class SelectionStrategy(ABC):
     def prepare(self, pool: list[dict]) -> None: ...                                  # optional, once per /search
-    def select(self, pool: list[dict], n: int, history: SelectionHistory) -> list[dict]: ...
+    def select(self, pool: list[dict], n: int, history: SelectionHistory, among: set | None = None) -> list[dict]: ...
 ```
 
-**State lives on the items; the pool lives in the search session.** Since phase 1, `/search` keeps the pool (the *working pool*: the sampled objects the feed draws from) in a server-side search session (`modules/search_session.py`, documentation/README.md §9). `/feed/next` hands the strategy the session's working pool. The browser builds `history` from what it has shown: `seen` from its feed, `accepted` from its kept list, `rejected` from its negatives. A strategy that needs per-search data (clusters, scores) computes it in `prepare()` (called by `/search` on the fresh working pool, and again when the pool grows) and stores small, JSON-serialisable results in `item["selection"]`. These are saved with the session. Never store vectors there; they live in the Embedding module's cache (below). `item["sampling"] = {group, pi, tau, z, r}` is written by `/search` (the object's query group, its weight, the temperature and its relevance) and read by `SurpriseStrategy`; strategies must not overwrite it. Several tabs or curators can work side by side: each search has its own session.
+**State lives on the items; the pool lives in the search session.** Since phase 1, `/search` keeps the pool (the *working pool*: the sampled objects the feed draws from) in a server-side search session (`modules/search_session.py`, documentation/README.md §9). `/feed/next` hands the strategy the session's working pool. The browser builds `history` from what it has shown: `seen` from its feed, `accepted` from its kept list, `rejected` from its negatives. A strategy that needs per-search data (clusters, scores) computes it in `prepare()` (called by `/search` on the fresh working pool, and again when the pool grows) and stores small, JSON-serialisable results in `item["selection"]`. These are saved with the session. Never store vectors there; they live in the Embedding module's cache (below). `item["sampling"] = {group, pi, tau, z, r}` is written by `/search` (the object's query group, its weight, the temperature and its text score) and read by `SurpriseMix`; strategies must not overwrite it. Several tabs or curators can work side by side: each search has its own session.
 
 | Strategy | Key | How it works |
 |------|-----|--------------|
-| `SurpriseStrategy` | `surprise` (default) | The feed's chunk picker: the search's two-level sampling over the unseen objects, so the share *s* from the alternative queries holds in every chunk; the score moves from text relevance to feedback (Rocchio / kNN on the EMBEDDING vectors) as feedback accumulates; near-duplicates are replaced from the same query group. documentation/README.md §7.1. |
+| `SurpriseMix` | (always, around `SELECTION`) | Keeps the surprise share in every chunk: each slot draws a query group with probability π (1 − s for the main query, s for the alternatives), then the strategy fills each group's slots from that group's unseen objects. With one group it passes the call straight through. documentation/README.md §7.1. |
 
 **Reusable building blocks** for new strategies:
 
 | Piece | File | What it does |
 |-------|------|--------------|
-| `unseen(pool, history)` | `modules/selection/utils.py` | items not shown yet |
+| `unseen(pool, history, among)` | `modules/selection/utils.py` | items not shown yet (optionally only among some ids) |
 | `empty_streak(history, n)` | `modules/selection/utils.py` | batches in a row (latest first) without a keep |
 | `metadata_linearization(fields)` | `modules/selection/utils.py` | returns item → one text line from the given Artifact fields (validated at startup) |
 | `largest_remainder(weights, total)` | `modules/selection/utils.py` | splits a number of slots over keys proportionally, in whole numbers |
@@ -237,16 +238,16 @@ class SelectionStrategy(ABC):
 
 | Name | Key | How it works |
 |------|-----|--------------|
-| `RandomStrategy` | `random` | `random.sample` over unseen items; ignores feedback. The baseline. |
-| `ClusteringStrategy` | `clustering` | Clusters the pool on its vectors, shows one item per cluster first, then steers towards the clusters the user keeps from (below). |
-| `RerankStrategy` | `rerank` | Relevance feedback: re-ranks the unseen pool after every batch towards the kept items and away from the explicit negatives (below). |
+| `RerankStrategy` | `rerank` (default) | Follows the sampled order until there is feedback, then blends toward the kept items and away from the explicit negatives (below). |
+| `ClusteringStrategy` | `clustering` | Baseline. Clusters the pool on its vectors, shows one item per cluster first, then steers towards the clusters the user keeps from (below). Under SurpriseMix with s > 0 it is called per query group, so its empty-batch streak counts group-sized steps. |
+| `RandomStrategy` | `random` | Baseline. `random.sample` over unseen items; ignores feedback and the sampled order. |
 
 | | `EMBEDDING=metadata_text` (Artifact fields as text) | `EMBEDDING=multimodal` (image + metadata, EmbeddingGemma 2) |
 |--|--|--|
-| `clustering` | groups that read alike; ready at the first batch | groups that also look alike; first batch random while encoding (~30 s) |
 | `rerank` | fast, no 1.5 GB model | feedback on what objects look like, too |
+| `clustering` | groups that read alike; ready at the first batch | groups that also look alike; first batch random while encoding (~30 s) |
 
-Without `EMBEDDING`, `clustering` and `rerank` log a warning and select at random. What a strategy did in each batch (mode, and for `rerank` |P|, |N|, coverage, ranked and explored ids, scores) goes into the `selection_debug` field of the `search` and `next` log records.
+Without `EMBEDDING`, `rerank` keeps the sampled order and `clustering` selects at random; both log a warning. What the strategy did in each chunk (per query group: mode, and for `rerank` α, |P|, |N|, coverage, ranked and explored ids) goes into the `selection_debug` field of the `search` and `next` log records.
 
 #### ClusteringStrategy (`clustering`)
 
@@ -279,31 +280,31 @@ Simulated on the *masker* pool (95 objects, 18 clusters, `metadata_text`), a cur
 
 #### RerankStrategy (`rerank`)
 
-`RerankStrategy` re-ranks the unseen pool after every batch from the curator's feedback, using the Embedding module's vectors in the `EMBEDDING_VIEW` space; it only needs L2-normalised vectors, so it works with any embedding. Feedback accumulates over the query and comes with every `/next`:
+`RerankStrategy` decides which unseen object fills each slot. Without feedback it follows the sampled order (the working pool's order from `/search`). With feedback it blends toward the curator's feedback, using the Embedding module's vectors in the `EMBEDDING_VIEW` space; it only needs L2-normalised vectors, so it works with any embedding. Feedback accumulates over the query and comes with every `/feed/next`:
 
 - **Positives P**: `history.accepted` — every kept item, including one kept after going back to an earlier batch and ones kept under earlier searches. With `RERANK_CROSS_QUERY=false`, only kept items that are in the current pool count.
 - **Negatives N**: `history.rejected` minus P. These are the objects the curator explicitly marked not relevant with the × on a pool card. Being shown and not kept, or being removed from the selection, is not a negative. N weighs less than P (`RERANK_GAMMA=0.5` against `RERANK_BETA=1.0`). Negatives persist across searches, follow `RERANK_CROSS_QUERY` as positives do, and are never shown again.
 
-`/next` also receives the full kept and negative items (`feedback_items`), so their vectors are encoded first even when they come from an earlier search or the cache has dropped them.
+`/feed/next` also receives the full kept and negative items (`feedback_items`), so their vectors are encoded first even when they come from an earlier search or the cache has dropped them.
 
-In the browser, the × appears when the mouse is over a card that isn't kept. Clicking it again un-marks the card, and Keep on a negative moves it to the selection. The selection panel has two tabs, **Selection** and **Negatives**, and a negative can be removed from the second. Changes take effect on the next batch.
+In the browser, the × appears when the mouse is over a card that isn't kept. Clicking it again un-marks the card, and Keep on a negative moves it to the selection. The selection panel has two tabs, **Selection** and **Negatives**, and a negative can be removed from the second. Changes take effect on the next chunk.
 
-Each unseen candidate with a vector is scored:
+Each unseen candidate with a vector gets a feedback score *f*:
 
 | `RERANK_SCORING` | Score |
 |--|--|
 | `rocchio` (default) | `c · (β·centroid(P) − γ·centroid(N))` |
 | `knn` | `β · mean top-k sim(c, P) − γ · mean top-k sim(c, N)` (`RERANK_K`); better when the selection has several themes |
 
-A batch of n has `round(RERANK_EXPLORE·n)` random candidates (default 2 of 10), so feedback keeps coming from the rest of the pool. The other slots are picked greedily by MMR, `argmax λ·s(c) − (1−λ)·max sim(c, picked)` (`RERANK_MMR_LAMBDA=0.7`), so they are not near-duplicates. The batch is shuffled, so ranked and explored items cannot be told apart by position. Scores are written to `item["score"]`.
+The score that orders the candidates is `(1 − α) · z(prior) + α · z(f)` with `α = |F| / (|F| + RERANK_PRIOR_WEIGHT)` (default 3: one keep gives 0.25, three 0.5, nine 0.75), where *prior* is the candidate's place in the sampled order (earlier = higher) and *F* the encoded feedback objects. A chunk of n has `RERANK_EXPLORE·n` random candidates (default 0.1, rounded at random: one card in ten on average), so feedback keeps coming from the rest of the pool; the other slots get the highest scores. Near-duplicates (cosine above `RERANK_DUPLICATE_THRESHOLD=0.97`, or identical title, type, material, place, date and maker) are not shown in the same chunk; this replaced the earlier MMR step. The chunk is shuffled, so ranked and explored items cannot be told apart by position. Scores are written to `item["score"]`.
 
 Vectors are filled in the background, so the strategy:
-- ranks only the candidates that already have a vector and fills the free slots at random;
-- waits at most `RERANK_WAIT` seconds for the feedback items' own vectors, which are usually ready because `/search` and `/next` queue the batch on screen first.
+- gives candidates without a vector a feedback score of 0, so they keep their place in the sampled order;
+- waits at most `RERANK_WAIT` seconds for the feedback items' own vectors, which are usually ready because `/search` and `/feed/next` queue the chunk on screen first.
 
-Without feedback (the first batch of a query), without encoded feedback, or without `EMBEDDING`, it selects at random.
+Without feedback (the first chunk of a query), without encoded feedback, or without `EMBEDDING`, it follows the sampled order.
 
-To compare it offline with random selection, run `python -m modules.selection.rerank_strategy <pool.json | export.json | runs.log> --target <concept URI> [--neg-rate 0.3]` (uses the configured `EMBEDDING`, default `metadata_text`). A simulated curator keeps the objects that have the target type, material or place, and marks a share `--neg-rate` of the other objects shown as negatives. The command prints the acceptance rate, cumulative recall and batch diversity per batch. Without `--target`, it lists the most common concepts in the pool. Design notes from before it was built: `modules/selection/reranking_plan.md`.
+To compare it offline with the sampled order and with random selection, run `python -m modules.selection.rerank_strategy <pool.json | export.json | runs.log> --target <concept URI> [--neg-rate 0.3]` (uses the configured `EMBEDDING`, default `metadata_text`). A simulated curator keeps the objects that have the target type, material or place, and marks a share `--neg-rate` of the other objects shown as negatives. The command prints the acceptance rate, cumulative recall and batch diversity per batch. Without `--target`, it lists the most common concepts in the pool. Design notes from before it was built: `modules/selection/reranking_plan.md`.
 
 #### Embedding (`EMBEDDING`, optional)
 
@@ -353,7 +354,7 @@ The text is in the model's document format: `title: <title> | text: type: …; m
 
 *Cost (multimodal).* Images dominate: at the model's default 280 vision tokens per image, a fused vector takes ~0.3–0.8 s per object on Apple MPS (~3× slower on CPU), so a 100-object pool fills in ~30 s to ~1.5 min; text-only is ~100× cheaper. `EMBEDDING_IMAGE_TOKENS=140` (or `70`) is ~2× (~4×) faster, with vectors at cosine ~0.98 (~0.97) to the default ones. The worker fetches each batch's thumbnails 4 at a time.
 
-**EmbeddingService** (`service.py`) computes the vectors on one background thread, in batches (`EMBEDDING_BATCH_SIZE`), so `/search` is as fast as without the module, and caches them per object id (LRU, `EMBEDDING_CACHE_SIZE`), so objects returning in later queries are free. Requests are served by priority — the kept items and negatives sent with `/next`, then the batch on screen, then the rest of the pool, then demo preloading — and within a priority the newest request first: a new search is encoded before the leftovers of an older one, and a pool sent again with `/next` moves to the front again. A batch that fails is not cached, so the next request queues it again.
+**EmbeddingService** (`service.py`) computes the vectors on one background thread, in batches (`EMBEDDING_BATCH_SIZE`), so `/search` is as fast as without the module, and caches them per object id (LRU, `EMBEDDING_CACHE_SIZE`), so objects returning in later queries are free. Requests are served by priority — the kept items and negatives sent with `/feed/next`, then the chunk on screen, then the rest of the working pool, then demo preloading — and within a priority the newest request first: a new search is encoded before the leftovers of an older one, and objects queued again move to the front again. A batch that fails is not cached, so the next request queues it again.
 
 ```python
 emb = MODULES["embedding"]
@@ -533,7 +534,7 @@ Configuration lives in two files:
 QUERY_GENERATION=concept_query     # concept_query
 CONCEPT_MATCHER=thesaurus          # used by concept_query
 KNOWLEDGE_BASE=sparql_endpoint
-SELECTION=surprise                 # surprise | random | clustering | rerank
+SELECTION=rerank                   # rerank | clustering | random
 ALTERNATIVE_QUERIES=broader        # broader | blank = off
 EMBEDDING=                         # metadata_text | multimodal | blank = off
 EXPORTER=json
@@ -755,9 +756,10 @@ museum_curation/
 │   │   ├── _stub.py
 │   │   ├── utils.py                     # unseen(), largest_remainder(), metadata_linearization()
 │   │   ├── clustering.py                # Clusterer ABC + KMeansClusterer
-│   │   ├── random_strategy.py           # random.sample(unseen, n)
+│   │   ├── surprise_mix.py              # slots per query group by s, around any strategy
+│   │   ├── rerank_strategy.py           # sampled order, then feedback on the vectors (+ simulation CLI)
 │   │   ├── clustering_strategy.py       # cluster → one per cluster → steer to kept clusters
-│   │   ├── rerank_strategy.py           # relevance feedback on the vectors (+ simulation CLI)
+│   │   ├── random_strategy.py           # random.sample(unseen, n)
 │   │   └── reranking_plan.md            # design notes behind rerank_strategy.py
 │   ├── retrieval_evaluator/
 │   │   ├── _stub.py
@@ -800,7 +802,11 @@ museum_curation/
 ├── tests/                               # unit tests, no model needed: python -m tests.test_<name>
 │   ├── test_embedding_service.py        # queueing, priorities, two tabs, retries (fake encoder)
 │   ├── test_clustering_strategy.py      # clustered vs random first batch, steering
-│   └── test_rerank_strategy.py          # scoring, MMR, positives / negatives, fallbacks
+│   ├── test_rerank_strategy.py          # sampled order, feedback blend, duplicates, positives / negatives
+│   ├── test_surprise_mix.py             # the share s per chunk, around rerank and the baselines
+│   ├── test_sampling.py                 # two-level surprise sampling
+│   ├── test_alternative_queries.py      # broader alternatives on a fake thesaurus
+│   └── test_search_session.py           # session store: memory, disk, expiry
 ├── requirements.txt
 ├── .cache/thumbnails/                 # gitignored; written by ImageCache
 └── runs.log                             # gitignored; written by RunLogger

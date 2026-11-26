@@ -98,31 +98,39 @@ class KnowledgeBase(ABC):
 
 class SelectionStrategy(ABC):
     """
-    Decides which pool items the user sees, batch by batch.
+    Decides which objects of the working pool the feed shows next, chunk by
+    chunk. The pool comes from the search session (modules/search_session.py)
+    in the order the surprise sampling drew it; the browser sends the history
+    (seen, kept, not relevant) with every /feed/next.
 
-    The server keeps no state between requests: the pool travels to the
-    browser and back with every /next call. Anything a strategy needs to
-    remember about an item must therefore be stored *on the item*, as
-    JSON-serialisable data:
-      item["score"]      float, free to use for rankings
+    In the app every strategy runs inside SurpriseMix
+    (modules/selection/surprise_mix.py), which gives each slot of a chunk to a
+    query group and calls select() once per group with `among`.
+
+    Anything a strategy needs to remember about an item is stored *on the
+    item*, as JSON-serialisable data (saved with the session):
+      item["score"]      float, free to use for scores
       item["selection"]  dict, free-form annotations written by prepare()
+    item["sampling"] is written by /search and must not be overwritten.
     Keep annotations small (ids, labels, numbers) — never vectors.
     """
 
     def prepare(self, pool: list) -> None:
         """
-        Called once per /search on the freshly built pool, before the first
-        select(). Use it for per-search work such as embedding or clustering,
-        and store the results in item["selection"]. Default: nothing.
+        Called by /search on the fresh working pool, before the first
+        select(), and again when the pool grows. Use it for per-search work
+        such as clustering, and store the results in item["selection"].
+        Default: nothing.
         """
 
     @abstractmethod
-    def select(self, pool: list, n: int, history: SelectionHistory) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory, among=None) -> list:
         """
-        Pick n items to display from pool, excluding history.seen.
+        Pick up to n items to display from pool, excluding history.seen and
+        history.rejected; with `among` (a set of ids), only from those. The
+        rest of the pool stays context (e.g. for feedback).
         history.accepted / rejected hold the ids the user kept / passed over.
-        May mutate item["score"] / item["selection"]; the changes travel with
-        the pool into the next call.
+        May mutate item["score"] / item["selection"].
         """
 
 

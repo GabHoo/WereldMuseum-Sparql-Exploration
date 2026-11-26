@@ -1,16 +1,20 @@
 import random
 
 from modules.base import SelectionHistory, SelectionStrategy
+from modules.selection.utils import unseen
 
 
 class RandomStrategy(SelectionStrategy):
     """
     Baseline selection: pick n unseen items at random.
-    Ignores the curator's feedback; clustering and rerank are the strategies
-    that use it. No embedding needed.
+    Ignores the curator's feedback and the sampled order; rerank and
+    clustering are the strategies that use them. No embedding needed.
     """
 
-    def select(self, pool: list, n: int, history: SelectionHistory) -> list:
-        seen = set(history.seen)
-        unseen = [item for item in pool if item["id"] not in seen]
-        return random.sample(unseen, min(n, len(unseen)))
+    def __init__(self, rng: random.Random | None = None):
+        self._rng = rng or random.Random()
+
+    def select(self, pool: list, n: int, history: SelectionHistory, among=None) -> list:
+        rejected = set(history.rejected)
+        cands = [item for item in unseen(pool, history, among) if item["id"] not in rejected]
+        return self._rng.sample(cands, min(n, len(cands)))

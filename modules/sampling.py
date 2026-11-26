@@ -26,8 +26,11 @@ Gumbel-top-k over p_i = π_g · softmax_g(z/τ) would keep the share s only for
 the first draw: each group's mass sits on its few most relevant objects, so
 once those are drawn the mix drifts toward whichever group has more left.)
 
-The order is the order objects are shown in, so alternatives are spread
-through the feed instead of collecting at the bottom.
+This order is the working pool's order, and the feed shows it as drawn until
+the curator gives feedback, so alternatives are spread through the feed
+instead of collecting at the bottom. Each chunk keeps the share s through
+SurpriseMix (modules/selection/surprise_mix.py), which draws its slots with
+the same π.
 
 A group with weight 0 is not left out completely: it gets a tiny weight
 (_FLOOR), so its objects come only after every other group is exhausted.
@@ -74,16 +77,11 @@ def within_group_orders(scores: np.ndarray, groups: list, tau: float,
 
 
 def surprise_order(scores: np.ndarray, groups: list, weights: dict, tau: float,
-                   rng: np.random.Generator, n: int | None = None, accept=None) -> list:
+                   rng: np.random.Generator, n: int | None = None) -> list:
     """
     Indices of the objects in sampled order (all of them, or the first n):
     each position draws a group with probability π among the groups that
     still have objects, then takes that group's next object.
-
-    accept(index) -> bool, optional: when it refuses a group's next object
-    (e.g. a near-duplicate of one already picked), the same group's following
-    object is tried, so every position still comes from the group drawn and
-    the shares hold. Refused objects are appended last, only to fill up to n.
     """
     if not len(scores):
         return []
@@ -93,18 +91,13 @@ def surprise_order(scores: np.ndarray, groups: list, weights: dict, tau: float,
     left = np.array([len(orders[g]) for g in names])
     pos = np.zeros(len(names), dtype=int)
     total = len(scores) if n is None else min(n, len(scores))
-    out, refused = [], []
+    out = []
     while len(out) < total:
         active = left > pos
         if not active.any():
             break
         p = np.where(active, w, 0.0)
         k = int(rng.choice(len(names), p=p / p.sum()))
-        while pos[k] < left[k]:
-            index = orders[names[k]][pos[k]]
-            pos[k] += 1
-            if accept is None or accept(index):
-                out.append(index)
-                break
-            refused.append(index)
-    return out + refused[: total - len(out)]
+        out.append(orders[names[k]][pos[k]])
+        pos[k] += 1
+    return out
