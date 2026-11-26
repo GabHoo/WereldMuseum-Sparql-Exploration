@@ -81,7 +81,7 @@ Converts user input into a SPARQL **find** query for the target graph. This is t
 | | |
 |--|--|
 | **Input** | `nl_query: str` — the user's free-text input |
-| | `context: dict` — optional per-call overrides, e.g. `context["sparql_template"]` |
+| | `context: dict` — optional per-call data for implementations that need it (ConceptQuery ignores it) |
 | **Output** | `str` — a SPARQL `SELECT DISTINCT ?artifact` query; the `?artifact` column must hold artifact URIs, and `LIMIT` therefore counts artifacts |
 
 ```python
@@ -721,7 +721,7 @@ Infrastructure behind `/thumb`. On the first request for an image URL it downloa
 | Method | Path | Request body | Response |
 |--------|------|-------------|----------|
 | `GET` | `/` | — | Serves `index.html` |
-| `POST` | `/search` | `{ keywords: str, description?: str, surprise?: float, n?: int, seed?: int }` (`query` / `exhibition_theme` accepted as older names) | `{ search_id, seed, sparql, concepts: [{label, uri, feature}], sources: [{id, label, found, candidates, in_pool, …}], displayed: [...], pool_size, candidates, stats, metrics: {diversity, surprise} \| null, timings }` |
+| `POST` | `/search` | `{ keywords: str, description?: str, surprise?: float, n?: int, seed?: int }` (`query` / `exhibition_theme` accepted as older names) | `{ search_id, seed, sparql, concepts: [{label, uri, feature}], sources: [{id, label, found, candidates, in_pool, …}], displayed: [...], pool_size, candidates, stats, timings }` (the RetrievalEvaluator's `{diversity, surprise}` goes to the run log) |
 | `POST` | `/feed/next` | `{ search_id, n?: int, history: {seen, accepted, rejected}, feedback_items: [...] }` (`feedback_items` are the full kept and negative items) | `{ displayed: [...], pool_size, remaining, stats \| null, debug }`; `410 {expired: true}` when the session is gone (the page reruns the search with the same seed) |
 | `POST` | `/export` | `{ items: [...], meta: {...} }` | JSON file download |
 | `POST` | `/exhibition` | form field `export` = JSON `{ items, meta }` | HTML page from the ExhibitionBuilder |

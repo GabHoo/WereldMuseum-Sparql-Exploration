@@ -28,10 +28,6 @@ Configure via .env:
     QUERY_GENERATION=concept_query
     CONCEPT_MATCHER=thesaurus
     POOL_LIMIT=1000          # artifacts per find query
-
-context["sparql_template"] (optional) overrides the outer template at call
-time; it must use {required_pattern} as the placeholder and SELECT ?artifact
-({limit} is filled too, if present).
 """
 from modules.base import ConceptMatcher, QueryGeneration
 
@@ -90,9 +86,6 @@ _PATH_PATTERNS = {
     ),
 }
 
-FEATURES = tuple(_EXPANDED_PATTERNS)
-
-
 def by_feature(concepts: list) -> dict[str, list[str]]:
     """{feature: [concept URIs]} for the known features, in first-seen order."""
     out: dict[str, list[str]] = {}
@@ -150,10 +143,9 @@ class ConceptQuery(QueryGeneration):
                 f"No concepts matched {nl_query!r}. "
                 "Try different or simpler keywords."
             )
-        return self.query_for(by_feature(concepts), context.get("sparql_template"))
+        return self.query_for(by_feature(concepts))
 
-    def query_for(self, features: dict[str, list[str]], template: str | None = None,
-                  limit: int | None = None) -> str:
+    def query_for(self, features: dict[str, list[str]], limit: int | None = None) -> str:
         """
         The find query for {feature: [concept URIs]}: each concept matches
         itself and everything below it. With a hierarchy the concepts are
@@ -161,19 +153,18 @@ class ConceptQuery(QueryGeneration):
         """
         if self._hierarchy is None:
             parts = [_PATH_PATTERNS[f].format(uri_values=_values(uris)) for f, uris in features.items()]
-            return self._fill(parts, template, limit)
+            return self._fill(parts, limit)
         return self.query_for_expanded(
-            {f: self._hierarchy.expand(uris) for f, uris in features.items()}, template, limit)
+            {f: self._hierarchy.expand(uris) for f, uris in features.items()}, limit)
 
-    def query_for_expanded(self, features: dict[str, list[str]], template: str | None = None,
-                           limit: int | None = None) -> str:
+    def query_for_expanded(self, features: dict[str, list[str]], limit: int | None = None) -> str:
         """The find query for {feature: [every concept to match]}, nothing expanded."""
         parts = [_EXPANDED_PATTERNS[f].format(uri_values=_values(uris)) for f, uris in features.items()]
-        return self._fill(parts, template, limit)
+        return self._fill(parts, limit)
 
-    def _fill(self, parts: list[str], template: str | None, limit: int | None) -> str:
+    def _fill(self, parts: list[str], limit: int | None) -> str:
         # One required block per feature → AND semantics across features.
-        return (template or _SELECT_TEMPLATE).format(
+        return _SELECT_TEMPLATE.format(
             required_pattern="\n      ".join(parts),
             limit=limit if limit is not None else self.limit,
         )

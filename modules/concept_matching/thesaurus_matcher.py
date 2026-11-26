@@ -117,12 +117,6 @@ def _prompt_to_uris(prompt: str, thesaurus: dict) -> set:
     return overall
 
 
-def word_to_lemma(word):
-    # todo: not used yet. Meant to reduce a word to its base form before
-    # matching (e.g. "houten" → "hout", "maskers" → "masker").
-    return word
-
-
 class ThesaurusMatcher(ConceptMatcher):
     """Keyword → thesaurus concepts, by label substring match (see the module docstring)."""
 

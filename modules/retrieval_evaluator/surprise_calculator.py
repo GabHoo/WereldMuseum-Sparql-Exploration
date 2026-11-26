@@ -53,16 +53,6 @@ class ConceptSurpriseCalculator(SurpriseCalculator):
             total += d / k
         return round(total / len(pool), 6)
 
-    def deviating_features(self, item: dict, query: dict) -> list[str]:
-        """Searched features on which one item falls outside the searched concepts."""
-        props = item.get("properties", {})
-        out = []
-        for f, uris in query.items():
-            values = props.get(f"{f}_uris") or []
-            if uris and values and not any(v in self._expand(uris) for v in values):
-                out.append(f)
-        return out
-
     def _expand(self, uris: list[str]) -> frozenset:
         key = frozenset(uris)
         if key not in self._expanded:

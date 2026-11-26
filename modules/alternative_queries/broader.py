@@ -87,9 +87,11 @@ class BroaderAlternatives(AlternativeQueries):
             if len(new) >= self.min_new:
                 break
 
-        if best is None or best[4] == 0:
+        if best is None:
             return None
         level, parents, sparql, ids, n_new = best
+        if n_new == 0:
+            return None
         labels = [p["label"] or p["uri"].rsplit("/", 1)[-1] for p in parents]
         shown = ", ".join(labels[:3]) + (f" +{len(labels) - 3}" if len(labels) > 3 else "")
         return Source(

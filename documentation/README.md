@@ -354,7 +354,7 @@ Before phase 1 the server was stateless: the browser sent the whole pool, 100 ob
 
 | Method | Path | Request | Response |
 |---|---|---|---|
-| `POST` | `/search` | `{keywords, description?, surprise?, n?, seed?}` | `{search_id, seed, sparql, concepts, sources, displayed (first chunk), pool_size, candidates, stats, metrics, timings}` |
+| `POST` | `/search` | `{keywords, description?, surprise?, n?, seed?}` | `{search_id, seed, sparql, concepts, sources, displayed (first chunk), pool_size, candidates, stats, timings}` |
 | `POST` | `/feed/next` | `{search_id, n?, history, feedback_items}` | `{displayed, pool_size, remaining, stats (when the pool grew), debug}`; `410 {expired}` without the session |
 | `GET` | `/map/<search_id>` | — | *next phase:* `{points: [{id, x, y, cluster, source}], ready, total}`, polled until every vector is ready |
 | `POST` | `/query/add` | `{search_id, keywords}` | *next phase:* `{source, added}` |

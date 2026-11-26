@@ -43,6 +43,8 @@ from collections import OrderedDict
 log = logging.getLogger(__name__)
 
 _ID_RE = re.compile(r"^[0-9a-f]{32}$")
+_FIELDS = ("id", "inputs", "seed", "concepts", "sources", "items", "order", "n_working",
+           "sparql", "query_features", "created")   # what is saved to disk
 
 
 class SearchSession:
@@ -76,16 +78,11 @@ class SearchSession:
         return [self.items[i] for i in new_ids]
 
     def to_dict(self) -> dict:
-        return {"id": self.id, "inputs": self.inputs, "seed": self.seed, "concepts": self.concepts,
-                "sources": self.sources, "items": self.items, "order": self.order,
-                "n_working": self.n_working, "sparql": self.sparql,
-                "query_features": self.query_features, "created": self.created}
+        return {k: getattr(self, k) for k in _FIELDS}
 
     @classmethod
     def from_dict(cls, d: dict) -> "SearchSession":
-        return cls(**{k: d.get(k) for k in ("id", "inputs", "seed", "concepts", "sources", "items",
-                                             "order", "n_working", "sparql", "query_features",
-                                             "created")})
+        return cls(**{k: d.get(k) for k in _FIELDS})
 
 
 class SessionStore:

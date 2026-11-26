@@ -88,18 +88,17 @@ def search():
     Body: {keywords, description?, surprise?, n?, seed?}
     ("query" / "exhibition_theme" are accepted as older names of the first two).
 
-      1. keywords → concepts → main find query q0 (POOL_LIMIT objects; served
-         from the preload cache when warmed)
-      2. if surprise > 0: the alternative queries, in parallel with fetching
-         q0's metadata; then the metadata of the objects only they found
-      3. text relevance of every candidate to the description (or keywords)
-      4. surprise-aware sampling: all candidates in sampled order, the first
-         WORKING_POOL_SIZE form the working pool
-      5. the session is stored; the strategy picks the first chunk
+      1. _retrieve: the main query and, if surprise > 0, the alternative
+         queries; the candidates' metadata
+      2. _score_and_sample: the text score of every candidate, then all
+         candidates in sampled order; the first WORKING_POOL_SIZE form the
+         working pool
+      3. the session is stored; the strategy picks the first chunk; the
+         working pool's thumbnails and vectors are prepared in the background
 
     Returns {search_id, seed, sparql, concepts, sources, displayed, pool_size,
-    candidates, stats, metrics, timings}. The browser keeps search_id and
-    the cards; /feed/next serves the following chunks.
+    candidates, stats, timings}. The browser keeps search_id and the cards;
+    /feed/next serves the following chunks.
     """
     data = request.get_json(silent=True) or {}
     keywords = (data.get("keywords") or data.get("query") or "").strip()
@@ -122,59 +121,13 @@ def search():
     qg = MODULES["query_generation"]
     concepts       = qg.match_concepts(keywords)
     query_features = qg.get_query_features(keywords)
-    all_concepts   = qg.concepts(keywords) if hasattr(qg, "concepts") else []
-    fetcher        = MODULES["artifact_fetcher"]
-    alternatives   = MODULES.get("alternative_queries") if surprise > 0 else None
     try:
-        # 1. The main query. Preloaded demo queries come from disk.
-        sparql = qg.convert(keywords, {})
-        pool_cache = MODULES.get("pool_cache")
-        cached = pool_cache.get(sparql) if pool_cache else None
-        main_ids = [a.id for a in cached] if cached is not None else _find_ids(sparql)
-        lap("main_query")
-
-        # 2. Alternatives while q0's metadata is fetched.
-        with ThreadPoolExecutor(2, thread_name_prefix="search") as pool:
-            main_job = pool.submit(lambda: cached if cached is not None else fetcher.fetch(main_ids))
-            alt_job = (pool.submit(alternatives.generate, all_concepts, set(main_ids))
-                       if alternatives and all_concepts else None)
-            main_artifacts = main_job.result()
-            alt_sources = alt_job.result() if alt_job else []
-        lap("main_fetch_and_alternatives")
-        in_main = set(main_ids)
-        extra_ids = [i for src in alt_sources for i in src.ids if i not in in_main]
-        alt_artifacts = fetcher.fetch(extra_ids) if extra_ids else []
-        lap("alternative_fetch")
+        sparql, sources, artifacts = _retrieve(keywords, surprise, lap)
     except Exception as exc:
-        # Any issue in query generation, SPARQL execution, or artifact fetching is
-        # surfaced to the client while still returning the matched concepts.
+        # SPARQL or fetch errors are shown to the curator with the matched concepts.
         return jsonify({"error": str(exc), "concepts": concepts}), 500
-
-    # Every candidate, tagged with the sources that found it. Its group (for
-    # the sampling) is q0 when the main query found it, else its first source.
-    sources = [Source(id=MAIN, label="your search", sparql=sparql, ids=main_ids)] + alt_sources
-    found_by = defaultdict(list)
-    for src in sources:
-        for i in src.ids:
-            found_by[i].append(src.id)
-    items = _build_pool(main_artifacts + alt_artifacts)
-    for item in items:
-        item["sources"] = found_by.get(item["id"]) or [MAIN]
-    groups = [MAIN if MAIN in item["sources"] else item["sources"][0] for item in items]
-
-    # 3. Text relevance, 4. sampling.
-    relevance = MODULES.get("relevance")
-    if relevance and items:
-        r, z = relevance.scores(description or keywords, items)
-    else:
-        r = z = np.zeros(len(items), dtype=np.float32)
-    lap("relevance")
-    weights = group_weights(groups, surprise)
-    tau = temperature(surprise, config.SURPRISE_TAU_MIN, config.SURPRISE_TAU_MAX)
-    for item, g, ri, zi in zip(items, groups, r, z):
-        item["sampling"] = {"group": g, "pi": round(weights[g], 6), "tau": round(tau, 4),
-                            "z": round(float(zi), 4), "r": round(float(ri), 4)}
-    order = [items[i]["id"] for i in surprise_order(z, groups, weights, tau, np.random.default_rng(seed))]
+    items = _build_pool(artifacts)
+    order = _score_and_sample(items, sources, description or keywords, surprise, seed, lap)
 
     session = SearchSession(
         id=SESSIONS.new_id(),
@@ -186,7 +139,7 @@ def search():
     working = session.working()
     session.sources = _source_summaries(sources, items, working)
 
-    # 5. First chunk. The working pool is queued for encoding (images +
+    # First chunk. The working pool is queued for encoding (images +
     # multimodal vectors) in the background.
     embedding = MODULES.get("embedding")
     if embedding and working:
@@ -208,7 +161,7 @@ def search():
         keywords, sparql, working, displayed, query_features, description,
         selection_debug=getattr(MODULES["selection"], "last_debug", None),
         search_id=session.id, seed=seed, surprise=surprise, sources=session.sources,
-        n_candidates=session.n_candidates, timings=timings,
+        n_candidates=session.n_candidates, timings=timings, metrics=metrics,
     )
     return jsonify({
         "search_id":  session.id,
@@ -220,7 +173,6 @@ def search():
         "pool_size":  session.n_working,
         "candidates": session.n_candidates,
         "stats":      _feature_stats(working),
-        "metrics":    metrics,
         "timings":    timings,
     })
 
@@ -321,6 +273,71 @@ def _first_thumbnail(item: dict, generation: int) -> None:
 def _find_ids(sparql: str) -> list:
     rows = MODULES["knowledge_base"].execute(sparql)
     return [r["artifact"] for r in rows if r.get("artifact")]
+
+
+def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
+    """
+    The search's queries (documentation/README.md §4): the main find query
+    (served from the preload cache when warmed); when surprise > 0, the
+    alternative queries while the main query's metadata is fetched; then the
+    metadata of the objects only the alternatives found.
+    Returns (main query, sources with q0 first, fetched artifacts).
+    """
+    qg, fetcher = MODULES["query_generation"], MODULES["artifact_fetcher"]
+    alternatives = MODULES.get("alternative_queries") if surprise > 0 else None
+    concepts = qg.concepts(keywords) if alternatives and hasattr(qg, "concepts") else []
+
+    sparql = qg.convert(keywords, {})
+    pool_cache = MODULES.get("pool_cache")
+    cached = pool_cache.get(sparql) if pool_cache else None
+    main_ids = [a.id for a in cached] if cached is not None else _find_ids(sparql)
+    lap("main_query")
+
+    with ThreadPoolExecutor(2, thread_name_prefix="search") as pool:
+        main_job = pool.submit(lambda: cached if cached is not None else fetcher.fetch(main_ids))
+        alt_job = pool.submit(alternatives.generate, concepts, set(main_ids)) if concepts else None
+        artifacts = main_job.result()
+        alt_sources = alt_job.result() if alt_job else []
+    lap("main_fetch_and_alternatives")
+
+    in_main = set(main_ids)
+    extra_ids = [i for src in alt_sources for i in src.ids if i not in in_main]
+    if extra_ids:
+        artifacts = artifacts + fetcher.fetch(extra_ids)
+    lap("alternative_fetch")
+    sources = [Source(id=MAIN, label="your search", sparql=sparql, ids=main_ids)] + alt_sources
+    return sparql, sources, artifacts
+
+
+def _score_and_sample(items: list, sources: list, text: str, surprise: float, seed: int, lap) -> list:
+    """
+    All candidate ids in sampled order (documentation/README.md §5). Writes
+    on each item the sources that found it (item["sources"]) and
+    item["sampling"] = {group, pi, tau, z, r}: its group is q0 when the main
+    query found it, else the first source that did; r and z are its text
+    score against `text` (the description, or the keywords).
+    """
+    found_by = defaultdict(list)
+    for src in sources:
+        for i in src.ids:
+            found_by[i].append(src.id)
+    for item in items:
+        item["sources"] = found_by.get(item["id"]) or [MAIN]
+    groups = [MAIN if MAIN in item["sources"] else item["sources"][0] for item in items]
+
+    relevance = MODULES.get("relevance")
+    if relevance and items:
+        r, z = relevance.scores(text, items)
+    else:
+        r = z = np.zeros(len(items), dtype=np.float32)
+    lap("relevance")
+
+    weights = group_weights(groups, surprise)
+    tau = temperature(surprise, config.SURPRISE_TAU_MIN, config.SURPRISE_TAU_MAX)
+    for item, g, ri, zi in zip(items, groups, r, z):
+        item["sampling"] = {"group": g, "pi": round(weights[g], 6), "tau": round(tau, 4),
+                            "z": round(float(zi), 4), "r": round(float(ri), 4)}
+    return [items[i]["id"] for i in surprise_order(z, groups, weights, tau, np.random.default_rng(seed))]
 
 
 def _source_summaries(sources: list, items: list, working: list) -> list:
