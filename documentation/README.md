@@ -1,8 +1,16 @@
 # Exhibition Curation Tool — Documentation
 
-> **Status: draft for discussion, 25 November 2026.**
+> **Status: phase 1 implemented, 26 November 2026** (branch `hitl-exploration`).
 > Part I proposes the next version of the tool: human-in-the-loop, multimodal exploration with a surprise control. Part II describes the Wereld Museum dataset it runs on.
-> `DESIGN.md` still describes the code as it is today; the two will be merged once this design settles.
+> **Phase 1 is built:**
+> - keywords, description and a surprise slider;
+> - the main query plus adaptive broader alternative queries;
+> - text relevance and surprise-aware sampling into a working pool;
+> - a server-side search session;
+> - an infinite-scroll feed re-ranked by feedback.
+>
+> Sections marked **Implemented** describe the code. The rest is still a proposal.
+> `DESIGN.md` describes the parts of the tool that phase 1 did not change; the two will be merged once this design settles.
 > Choices still open are marked **Decision** and collected in §12.
 
 **Part I — Design**
@@ -64,11 +72,39 @@ Without a description, the keywords also serve as the description text.
 
 ## 4. Stage 1 — Retrieve candidates (text only)
 
-**Main query q₀.** This is today's `concept_query` find query with a much higher `LIMIT` (`POOL_LIMIT`, e.g. 5,000 instead of 100). A single concept already matches thousands of objects (§16): *maskers (kleding)* 2,148, costume by function 6,422, the place *Ivoorkust* 722.
+**Main query q₀** (**Implemented**). This is the `concept_query` find query with a much higher `LIMIT` (`POOL_LIMIT`, default 1,000 instead of 100). A single concept already matches thousands of objects (§16): *maskers (kleding)* 2,148, costume by function 6,422, the place *Ivoorkust* 722.
+
+The query no longer asks the endpoint to walk the thesaurus with `skos:narrower*`. Instead, each concept is expanded first with a separate, cached query (`modules/concept_hierarchy.py`), and the find query lists the concepts directly; long queries are sent as POST. The results are the same, but the speed is not:
+
+| Query form | "masker, Ivoorkust" | Its broader variants |
+|---|---|---|
+| `skos:narrower*` inside the query (before) | 26 s | timeouts (57 s) |
+| concepts expanded first | 0.2–1.3 s | 0.2–13 s |
+
+Searches with commas ("masker, Ivoorkust") used to lose the keyword before each comma in the thesaurus matcher; that is fixed too.
 
 `LIMIT` without `ORDER BY` returns rows in the store's internal order. That is not a random sample, and it may lean toward particular acquisitions. When q₀ has more matches than `POOL_LIMIT`, we should either order randomly (`ORDER BY RAND()`, cost to be measured) or page through every match. **Decision:** the value of `POOL_LIMIT`, and random order or paging.
 
-**Alternative queries q₁ … q_k** run only when s > 0, in parallel with q₀. Each one becomes a *source*, and every object remembers which sources found it. What these queries should retrieve is still open; the sampling in §5 works for any set of sources. Candidates, all cheap to build from the graph:
+**Alternative queries q₁ … q_k** run only when s > 0, in parallel with fetching q₀'s metadata. Each one becomes a *source*, and every object remembers which sources found it. The sampling in §5 works for any set of sources.
+
+**Implemented: one concept broader** (`ALTERNATIVE_QUERIES=broader`, `modules/alternative_queries/broader.py`). There is one alternative per feature the keywords searched on. That feature's concept is replaced by its broader concept, and the other features stay as searched. The alternative asks for the broader concept *minus* the original (the siblings and everything below them), so its `LIMIT` is spent on objects q₀ did not find.
+
+One level up can add almost nothing, so the alternative climbs one level at a time:
+- until it adds at least `ALTERNATIVE_MIN_NEW` (50) new objects;
+- for at most 3 levels;
+- never up to a top concept of the thesaurus, which would mean "any type".
+
+Measured for "masker, Ivoorkust" (q₀: 63 objects):
+
+| Alternative | Levels up | New objects |
+|---|---|---|
+| type: *kleding naar functie* ∧ Ivoorkust | 1 | 1 → keep climbing |
+| type: *kleding* ∧ Ivoorkust | 2 | 53 ✓ |
+| place: masks ∧ *Guinee-kust* | 1 | 91 ✓ |
+
+Unlike dropping a constraint, this also works for a single keyword: "Suriname" broadens to *Zuid-Amerika*.
+
+Other kinds for later, all cheap to build from the graph:
 
 | Kind | Example for "masker, Ivoorkust" | Graph route |
 |---|---|---|
@@ -80,21 +116,22 @@ Without a description, the keywords also serve as the description text.
 | Description-driven | concepts whose labels are close to the description | embed the thesaurus labels, take nearest neighbours |
 | Assistant-proposed | keywords the curator accepted in the chat (§8.2) | through the ConceptMatcher |
 
-A new pluggable module would produce them:
+They plug into the same module type (`modules/alternative_queries/`; copy `_stub.py`):
 
 ```python
 class AlternativeQueries(ABC):
-    def generate(self, concepts, keywords, description) -> list[Source]: ...
-# Source: id, label shown to the curator (e.g. "same collector: …"), find query (SPARQL)
+    def generate(self, concepts, main_ids) -> list[Source]: ...
+# Source: id, label shown to the curator (e.g. "broader place: Guinee-kust"),
+#         the find query (SPARQL), and the artifact URIs it found
 ```
 
-The label matters, because the UI can then show *why* an object is in the pool.
+The label matters: the page lists the queries above the feed, and each card from an alternative query carries its label, so the curator can see *why* an object is in the pool.
 
-**Fetch.** q₀ and the alternatives return URIs only. The ArtifactFetcher then fetches the objects' text metadata (no images) in parallel batches of 100. Measured: 1,000 objects in 3.9 s with 8 batches in parallel.
+**Fetch.** q₀ and the alternatives return URIs only. The ArtifactFetcher then fetches the objects' text metadata (no images) in parallel batches of 100 (`FETCH_WORKERS`). Measured: 1,000 objects in 3.9 s with 8 batches in parallel.
 
 ## 5. Stage 2 — Rank and sample N
 
-### 5.1 Text relevance
+### 5.1 Text relevance (Implemented: `modules/relevance.py`)
 
 Each candidate becomes one line of text, using the existing `metadata_linearization` (e.g. `title · type · material · place · intended use · description`). That line is embedded once and cached per object. The description is embedded as a query, and the relevance of object *i* is
 
@@ -116,39 +153,39 @@ $$z_i \leftarrow \lambda_i\, z_i, \qquad \lambda_i = \frac{\ell_i}{\ell_i + \ell
 
 where $\ell_i$ is the length of the text in tokens and $\ell_0 \approx 20$–$30$. At this stage such objects are then neither buried nor boosted. Their images give them a fairer score in stage 3.
 
-### 5.2 Surprise-aware sampling
+### 5.2 Surprise-aware sampling (Implemented: `modules/sampling.py`)
 
 Each object belongs to one *group*:
 - g = 0: every object that q₀ found, even if an alternative query found it too;
 - g = 1 … k: one group per alternative query. An object found only by alternatives goes to the first one that found it.
 
-Each object's sampling probability is
+The group weights and the temperature come from *s*:
 
-$$p_i \;=\; \pi_{g(i)} \cdot \frac{\exp(z_i/\tau)}{\sum_{j \in g(i)} \exp(z_j/\tau)}$$
-
-- **Group weights:** $\pi_0 = 1 - s$. The alternatives share $s$, either equally or in proportion to how well each matches the description (e.g. its mean top-10 relevance).
+- **Group weights:** $\pi_0 = 1 - s$. The alternatives share $s$ equally. Later they could instead be weighted by how well each matches the description (e.g. its mean top-10 relevance).
 - **Temperature:** $\tau(s) = \tau_{\min} + s\,(\tau_{\max} - \tau_{\min})$. At low surprise the sample stays at the top of the ranking; at high surprise relevance matters less.
-- **Group size doesn't matter.** Probabilities are normalised within each group, so 5,000 main-query objects don't drown 200 alternative ones. Adding a third alternative query also doesn't raise the total share of alternatives.
 
-To draw N objects without replacement, use the **Gumbel-top-k trick** (Kool et al. 2019):
-1. For each object, compute $\text{key}_i = \log p_i + G_i$, with $G_i \sim \text{Gumbel}(0,1)$ drawn independently.
-2. Take the N largest keys.
+Objects are then ordered in **two levels**:
 
-This gives exactly the same result as drawing one object at a time, without replacement, from *p*, and it is one vectorised line of numpy.
+1. **Within each group, by relevance.** Draw a sample without replacement from $\text{softmax}(z/\tau)$ over the group's objects, using the Gumbel-top-k trick (Kool et al. 2019): $\text{key}_i = z_i/\tau + G_i$ with $G_i \sim \text{Gumbel}(0,1)$, then sort by key.
+2. **Across groups, by π.** For every position, draw a group with probability π (renormalised over the groups that still have objects) and take that group's next object.
 
-| s | Resulting sample |
+Group size doesn't matter: 5,000 main-query objects don't drown 200 alternative ones, and a third alternative query doesn't raise the alternatives' total share.
+
+**Why two levels.** The first version (and the first draft of this document) drew everything with one Gumbel-top-k over $p_i = \pi_{g(i)} \cdot \text{softmax}_{g(i)}(z/\tau)$. That holds the share *s* only for the first draw. Each group's probability mass sits on its few most relevant objects; once those are drawn, the group's remaining mass shrinks, and the mix drifts toward whichever group has more left. In the browser test at s = 0.3, the main query's share fell from 70 % to about 40 % within the first chunks. The two-level order holds the share at every position.
+
+| s | Resulting order |
 |---|---|
-| 0 | only q₀ ($\log \pi_{\text{alt}} = -\infty$); with $\tau_{\min}$ this is effectively the top N by relevance |
-| 0.3 | ≈ 70 % from q₀, ≈ 30 % from alternatives, still fairly sharp |
-| 1 | only alternatives, almost flat within each |
+| 0 | q₀ only; alternatives (if any) come after every q₀ object. With $\tau_{\min}$ this is close to "by relevance" |
+| 0.3 | at every position: 70 % chance q₀, 30 % an alternative. Each group's objects are ranked fairly sharply |
+| 1 | alternatives only (q₀ after them), almost flat within each |
 
-With N in the hundreds the share is tight. At N = 300 and s = 0.3 you get 90 ± 8 alternative objects. If a group has fewer objects than its share, sampling without replacement moves the remaining slots to the other groups.
+At N = 300 and s = 0.3 you get 90 ± 8 alternative objects (checked in `tests/test_sampling.py`, also for positions 270–300). If a group runs out, its slots go to the other groups.
 
-**Order.** The working pool keeps the order of the keys, so alternative objects are spread through the feed from the very first chunk. Ordering by relevance instead would put them all at the bottom, where nobody scrolls, and the surprise would exist only on paper.
+**Order.** The working pool keeps this order, so alternative objects are spread through the feed from the very first chunk. Ordering by relevance instead would put them all at the bottom, where nobody scrolls, and the surprise would exist only on paper. The order of *all* candidates is stored: when the feed runs out, the working pool grows with the next N in the same order.
 
-Starting values to tune: $\tau_{\min} = 0.25$, $\tau_{\max} = 2$ (both in standard deviations of *z*), N = 300.
+Starting values to tune: $\tau_{\min} = 0.25$, $\tau_{\max} = 2$ (both in standard deviations of *z*), N = 300 (`SURPRISE_TAU_MIN`, `SURPRISE_TAU_MAX`, `WORKING_POOL_SIZE`).
 
-The feed (§7.1) reuses this formula, with the score updated by feedback, so the whole tool has one sampling rule.
+The feed (§7.1) reuses this rule, with the score updated by feedback, so the whole tool has one sampling rule.
 
 ## 6. Stage 3 — Multimodal enrichment
 
@@ -172,9 +209,9 @@ From here on this is the relevance the feed uses, and the image now speaks for o
 
 Two tabs show the same working pool and share one selection. Keeping or rejecting an object in one tab shows in the other.
 
-### 7.1 Feed
+### 7.1 Feed (Implemented: `SELECTION=surprise`, `modules/selection/surprise_strategy.py`)
 
-The feed is a vertical list that loads chunks of k objects (e.g. 12) as the curator nears the end. In practice this is `/next`, triggered by scrolling (an IntersectionObserver on a marker below the last card) instead of a button.
+The feed is a grid of cards in its own scroll area, so the selection and the chat below stay within reach. It loads chunks of k objects (`N_PER_BATCH`, default 9) as the curator nears the end, via `/feed/next`, triggered by scrolling (an IntersectionObserver on a marker below the last card) instead of a button.
 
 **Scrolling vs. re-ranking: only the future changes.** Cards already on screen stay where they are. Each new chunk is chosen from the unseen objects using the scores at that moment, so a keep influences the next chunk and never the cards the curator has already seen. This is also how batches work today, so `SelectionStrategy.select(pool, k, history)` keeps its interface.
 
@@ -185,11 +222,14 @@ $$\text{score}_i = (1-\alpha)\, z(r^{\text{mm}}_i) + \alpha\, z(f_i), \qquad \al
 - $f_i$ is the feedback score from the existing RerankStrategy: Rocchio or kNN on the fused vectors, where kept objects pull and rejected ones push.
 - *P* is the set of kept objects. α grows as the curator keeps more ($m \approx 3$).
 - The group weights π stay as set by *s*, so feedback does not erase the surprise. If the curator keeps only main-query objects, alternative objects still appear at rate *s*, ranked by similarity to what was kept.
-- MMR within each chunk still prevents near-duplicates, as now.
+- **Near-duplicates** (cosine above 0.97, or identical title, type, material, place, date and maker) are not shown in the same chunk. A refused object's slot goes to the next object of the *same group*, so the shares hold even when one query returns a long series of near-identical objects. This replaces the MMR step of the rerank strategy.
 
-**Making changes visible:**
-- a thin divider between chunks when feedback changed the ranking ("following your 3 keeps");
-- optionally, a small tag on each card naming its source ("same collector", "sibling type"), so the curator knows why it is there.
+Until phase 2 adds multimodal relevance, $r^{\text{mm}}$ is the text relevance *z* from stage 2. The feedback score uses whatever `EMBEDDING` computes (`metadata_text` or `multimodal`); without an embedding, feedback does not re-rank. The older strategies (`random`, `clustering`, `rerank`) still work in the feed and can serve as baselines.
+
+**Making changes visible** (Implemented):
+- a thin divider before the first chunk after feedback changed the ranking ("Re-ranked from your 2 kept");
+- a small tag on each card from an alternative query, naming it ("broader place: Guinee-kust");
+- a row of the search's queries above the feed, each with the number of its objects in the pool.
 
 A card counts as *seen* once it is rendered. Negatives stay explicit: the × on a card, as today.
 
@@ -248,24 +288,33 @@ The group weights π could learn from what the curator keeps, e.g. a Beta–Bern
 
 ## 9. State and API
 
-Today the server is stateless: the browser sends the whole pool, 100 objects, with every `/next`. With thousands of candidates that is no longer practical (several MB per request). Chat-added queries also need the candidate pool on the server.
+Before phase 1 the server was stateless: the browser sent the whole pool, 100 objects, with every `/next`. With thousands of candidates that is no longer practical (several MB per request). Chat-added queries also need the candidate pool on the server.
 
-**Proposal: a server-side search session.**
-- It is a cache keyed by `search_id` (LRU with a time limit), holding the candidate pool with sources and scores, and the working pool's ids in sampled order.
-- The browser keeps the history and the selection, as now, and sends the `search_id`.
-- If a session has expired (e.g. after a restart), the server answers `410`. The page then reruns the search with the same inputs; storing the random seed makes the result identical.
-- The server still keeps no curator decisions: what was kept, rejected or seen lives in the browser.
+**Implemented: a server-side search session** (`modules/search_session.py`).
 
-**Decision:** is this departure from the stateless server acceptable?
+| Server: the session | Browser |
+|---|---|
+| inputs, seed, matched concepts, sources | `search_id`, the inputs, the seed |
+| every candidate, with its sources, group and relevance | the cards shown so far |
+| the sampled order of all candidates | history: seen / kept / not relevant |
+| how many of them form the working pool | the selection (full kept objects) |
+
+- **Storage.** The 20 most recent sessions are kept in memory (`SESSION_MEMORY`), and every session is also written to disk (`.cache/sessions/<search_id>.json`, written atomically: a temp file, then a rename). A server restart therefore loses nothing. Files older than 7 days are deleted at startup.
+- **Curator decisions** never live on the server: what was kept, rejected or seen comes with every request, as before.
+- **Concurrency.** Different searches never share a session. Within one, each request holds the session's lock while it reads or changes it, which takes milliseconds. Scrolling only reads (the strategy writes a score on each item). The pool changes only when it grows. Slow work (SPARQL, encoding) happens before taking the lock. Loading a session from disk holds the store's lock, so two requests always get the same session object.
+- **Refresh.** The page saves `search_id`, the inputs, the cards, the history and the selection in `sessionStorage`, and redraws the feed from there without asking the server. If the server has lost the session anyway, `/feed/next` answers `410`. The page then reruns the search with the same inputs and seed, which gives the same pool, and continues; cards already shown never return.
+- **Ids** are random 32-character hex strings and are checked before use, so a crafted id can never become a file path.
 
 | Method | Path | Request | Response |
 |---|---|---|---|
-| `POST` | `/search` | `{keywords, description, surprise, n}` | `{search_id, sources, pool (N objects, sampled order), first chunk, concepts, metrics}` |
-| `POST` | `/feed/next` | `{search_id, k, history}` | `{chunk, selection_debug}` |
-| `GET` | `/map/<search_id>` | — | `{points: [{id, x, y, cluster, source}], ready, total}`, polled until every vector is ready |
-| `POST` | `/query/add` | `{search_id, keywords}` | `{source, added}` |
-| `POST` | `/description` | `{search_id, description}` | `{ok}` |
-| `POST` | `/api/chat` | `{message, search_id, items, …}` | `{reply, actions}` |
+| `POST` | `/search` | `{keywords, description?, surprise?, n?, seed?}` | `{search_id, seed, sparql, concepts, sources, displayed (first chunk), pool_size, candidates, stats, metrics, timings}` |
+| `POST` | `/feed/next` | `{search_id, n?, history, feedback_items}` | `{displayed, pool_size, remaining, stats (when the pool grew), debug}`; `410 {expired}` without the session |
+| `GET` | `/map/<search_id>` | — | *phase 2:* `{points: [{id, x, y, cluster, source}], ready, total}`, polled until every vector is ready |
+| `POST` | `/query/add` | `{search_id, keywords}` | *phase 3:* `{source, added}` |
+| `POST` | `/description` | `{search_id, description}` | *phase 3:* `{ok}` |
+| `POST` | `/api/chat` | `{message, search_id, items, …}` | *phase 3:* `{reply, actions}` |
+
+`/next` (the batch endpoint that received the whole pool) is gone. `/search` still accepts the old field names `query` and `exhibition_theme`.
 
 ## 10. Cost budget
 
@@ -285,20 +334,36 @@ A cold search with 5,000 candidates and N = 300 adds up as follows:
 - mpnet embeddings: ~14 s (less for objects already cached);
 - sampling: under 0.1 s.
 
-So the first feed chunk arrives after **~35 s**, and the fused vectors take another ~25–60 s in the background. That is too slow for a first impression. Mitigations:
-- **Progressive start:** score and show the first chunk from q₀'s first ~500 objects while the rest is fetched.
+So the first feed chunk would arrive after **~35 s**, and the fused vectors take another ~25–60 s in the background. That is too slow for a first impression. Mitigations:
+- **Progressive start** (not built yet): score and show the first chunk from q₀'s first ~500 objects while the rest is fetched.
 - **Caching:** objects already embedded by earlier searches are free.
 - **Preloading:** demo queries are already warmed up at startup (`PRELOAD_QUERIES`).
 
+**Measured with phase 1** (`POOL_LIMIT` = 1,000; alternatives up to 500 each):
+
+| Search | Candidates | Cold | Repeated |
+|---|---|---|---|
+| "masker, Ivoorkust", s = 0.3 (q₀ 63 + 2 alternatives) | 207 | 8.6–12.8 s | 1.6 s |
+| "Suriname", s = 0.4 (q₀ 1,000 + 1 alternative) | 1,494 | 12.8 s | — |
+
+- **Where the cold time goes:** mostly the alternative queries' SPARQL (climbing) and fetching their metadata.
+- **Model loading:** the relevance model loads in the background at startup, not during the first search.
+- **Thumbnails:** the working pool's thumbnails are prefetched on the server in feed order. Without that, each new card makes the server download a 0.5–3 MB original, and the browser queues the next feed request behind those images (2.7 s per chunk instead of ~50 ms).
+
 ## 11. Implementation phases
 
-1. **Inputs, stages 1–2 and the feed.**
-   - Add the description and surprise inputs.
-   - Run q₀ with `POOL_LIMIT`.
-   - Add one simple kind of alternative query (relaxation) to exercise the math.
-   - Rank with mpnet and sample with Gumbel-top-k.
-   - Add the search session.
-   - Build the infinite-scroll feed on the existing RerankStrategy, with group-aware chunks.
+1. **Inputs, stages 1–2 and the feed** — *done, 26 November 2026:*
+   - the description and surprise inputs (the former "Theme" field is now the description);
+   - q₀ with `POOL_LIMIT`, concepts expanded before querying;
+   - adaptive broader alternative queries;
+   - text relevance with mpnet, shrunk for short records;
+   - two-level surprise sampling;
+   - the search session;
+   - the infinite-scroll feed with group-aware chunks, feedback re-ranking, source tags and the re-ranked divider;
+   - thumbnail prefetch.
+
+   Tests: `tests/test_sampling.py`, `test_alternative_queries.py`, `test_search_session.py`, `test_surprise_strategy.py`.
+   Not done yet: the progressive first chunk.
 2. **Multimodal re-scoring and the map tab.**
 3. **Chat actions:** the JSON contract, chips, `/query/add`, `/description`.
 4. **Extensions and evaluation:** more kinds of alternative queries, adaptive source weights, and evaluation.
@@ -314,15 +379,16 @@ Reused as they are: ConceptMatcher, ConceptQuery (as q₀), ArtifactFetcher, Ima
 
 ## 12. Open decisions
 
-1. What the alternative queries retrieve (§4), and how many run per search.
-2. `POOL_LIMIT`; random order or paging when q₀ has more matches.
-3. N and the number of image tokens (the compute budget).
-4. The stage-2 text model: mpnet or EmbeddingGemma 2.
-5. τ_min and τ_max; an equal or relevance-weighted split of π among the alternatives.
+1. ~~What the alternative queries retrieve~~ → *decided:* one concept broader per searched feature, adaptive (§4). Later: more kinds (provenance, curated sets, description-driven).
+2. `POOL_LIMIT` (now 1,000); random order or paging when q₀ has more matches.
+3. N (now 300) and the number of image tokens (the compute budget).
+4. The stage-2 text model: mpnet (used now) or EmbeddingGemma 2.
+5. τ_min and τ_max (now 0.25 and 2); an equal (now) or relevance-weighted split of π among the alternatives.
 6. The map projection: t-SNE, UMAP or PCA.
-7. A server-side search session instead of a stateless server.
-8. The chunk size k, and whether cards show their source.
+7. ~~A server-side search session~~ → *decided and built* (§9).
+8. The chunk size k (now 9). Cards now show their source.
 9. Δ, the number of objects a chat-added query brings into the working pool.
+10. `ALTERNATIVE_MIN_NEW` (now 50) and `ALTERNATIVE_LIMIT` (now 500).
 
 ---
 

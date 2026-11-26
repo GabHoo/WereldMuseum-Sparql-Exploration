@@ -1,5 +1,14 @@
 # Exhibition Curation Tool — Design Document
 
+> **Since phase 1 (November 2026)** the search runs as a funnel:
+> 1. keywords, description and a surprise slider;
+> 2. the main query plus alternative queries;
+> 3. text relevance;
+> 4. surprise-aware sampling into a working pool held in a server-side search session;
+> 5. an infinite-scroll feed.
+>
+> That part is documented in [`documentation/README.md`](documentation/README.md) (Part I, the sections marked *Implemented*), together with a description of the dataset (Part II). This file still describes the modules phase 1 did not change; the sections it changed are corrected below or point there.
+
 ## Vision
 
 A modular, graph-agnostic tool that helps museum curators build exhibitions by querying a collection in natural language, exploring results interactively, and exporting a curated set of artifacts. Every processing step is a **pluggable module** behind a stable interface — implementations can be swapped without touching anything else.
@@ -9,32 +18,39 @@ A modular, graph-agnostic tool that helps museum curators build exhibitions by q
 ## User Flow
 
 ```
-User types a keyword query, optionally an exhibition theme
+User types keywords, a description and sets surprise s (0 … 1)
         │
         ▼
-  [QueryGeneration] ──converts──▶ FIND query (SELECT DISTINCT ?artifact … LIMIT 100)
-        │   concept_query only:              │
-        │   [ConceptMatcher] text ──▶ concepts {uri, label, feature}
-        │                                    ▼
-        │                        [KnowledgeBase] ──executes──▶ artifact URIs
-        │                                    │
-        │                                    ▼
-        │                        [ArtifactFetcher] ──FETCH query──▶ Artifact objects ──▶ pool
-        │                                    │      (same fields for every object, lists for multi-values)
-        └─ query features ─▶ [RetrievalEvaluator] ◀── pool   (optional: diversity / surprise)
-                                             │
-                         pool ─▶ [Embedding] ─▶ vectors per object   (optional, background, cached:
-                                                                      metadata_text | multimodal)
-                                             ▼
-                       [SelectionStrategy] ──picks N (~10)──▶ items shown to user
-                                             │
-             User reviews cards (Yes / No)   │      [RunLogger] ← records query,
-                     │                               features, pool, history, exports
-                     ├─ "Next batch" ──▶ SelectionStrategy picks next N (seen items never return)
-                     │
-                     └─ enough Yes ─┬─▶ [Exporter] ──▶ JSON download
-                                    ├─▶ [ExhibitionBuilder] ──▶ exhibition page (← back to selection)
-                                    └─▶ [CurationAssistant → ChatModel] ──▶ chat about the selection
+  [QueryGeneration] ──▶ main find query q0 (SELECT DISTINCT ?artifact … LIMIT POOL_LIMIT)
+        │   concept_query: [ConceptMatcher] text ──▶ concepts {uri, label, feature},
+        │                  each expanded below itself first ([ConceptHierarchy], cached)
+        │
+        ├─ s > 0: [AlternativeQueries] ──▶ q1 … qk (broader: one per searched feature,
+        │          the broader concept minus the original, climbing until it adds new objects)
+        ▼
+  [KnowledgeBase] ──▶ artifact URIs per query ──▶ [ArtifactFetcher] (parallel batches)
+        ──▶ candidate pool: Artifact objects, each tagged with the queries that found it
+        │
+        ▼
+  [TextRelevance] description ⋅ metadata text ──▶ z per candidate (short records shrunk)
+        │
+        ▼
+  surprise sampling: share s from the alternatives at every position, by relevance
+  at temperature τ(s) within each query ──▶ working pool (WORKING_POOL_SIZE, sampled order)
+        │                                      held in a [SearchSession] on the server
+        ├─▶ [Embedding] vectors per object (optional, background, cached)
+        ├─▶ [RetrievalEvaluator] diversity / surprise of the working pool (optional)
+        ▼
+  [SelectionStrategy] (surprise) ──picks N──▶ first feed chunk
+        │
+  User scrolls the feed, keeps (✓) or rejects (×) cards     [RunLogger] ← records search,
+        │                                                      chunks, exports, chat
+        ├─ near the end ──▶ /feed/next: the strategy picks the next N unseen objects,
+        │                  re-ranked by the feedback so far (cards shown never change)
+        │
+        └─ enough kept ─┬─▶ [Exporter] ──▶ JSON download
+                        ├─▶ [ExhibitionBuilder] ──▶ exhibition page (← back to selection)
+                        └─▶ [CurationAssistant → ChatModel] ──▶ chat about the selection
 ```
 
 ---
@@ -200,7 +216,11 @@ class SelectionStrategy(ABC):
     def select(self, pool: list[dict], n: int, history: SelectionHistory) -> list[dict]: ...
 ```
 
-**State lives on the items and in the browser.** The server keeps nothing per curator between requests: the pool goes to the browser and comes back with every `/next` (the browser stores the returned pool, so annotations persist), and the browser builds `history` from what is on screen — `accepted` from its kept list, `rejected` from its negatives. A strategy that needs per-search data (clusters, scores) computes it in `prepare()` — called by `/search` on the fresh pool, before the first `select()` — and stores small, JSON-serialisable results in `item["selection"]`. Never store vectors there (100 × 768 floats would add >1 MB per request); they live in the Embedding module's cache (below). So several tabs or curators can work side by side.
+**State lives on the items; the pool lives in the search session.** Since phase 1, `/search` keeps the pool (the *working pool*: the sampled objects the feed draws from) in a server-side search session (`modules/search_session.py`, documentation/README.md §9). `/feed/next` hands the strategy the session's working pool. The browser builds `history` from what it has shown: `seen` from its feed, `accepted` from its kept list, `rejected` from its negatives. A strategy that needs per-search data (clusters, scores) computes it in `prepare()` (called by `/search` on the fresh working pool, and again when the pool grows) and stores small, JSON-serialisable results in `item["selection"]`. These are saved with the session. Never store vectors there; they live in the Embedding module's cache (below). `item["sampling"] = {group, pi, tau, z, r}` is written by `/search` (the object's query group, its weight, the temperature and its relevance) and read by `SurpriseStrategy`; strategies must not overwrite it. Several tabs or curators can work side by side: each search has its own session.
+
+| Strategy | Key | How it works |
+|------|-----|--------------|
+| `SurpriseStrategy` | `surprise` (default) | The feed's chunk picker: the search's two-level sampling over the unseen objects, so the share *s* from the alternative queries holds in every chunk; the score moves from text relevance to feedback (Rocchio / kNN on the EMBEDDING vectors) as feedback accumulates; near-duplicates are replaced from the same query group. documentation/README.md §7.1. |
 
 **Reusable building blocks** for new strategies:
 
@@ -513,7 +533,8 @@ Configuration lives in two files:
 QUERY_GENERATION=concept_query     # concept_query
 CONCEPT_MATCHER=thesaurus          # used by concept_query
 KNOWLEDGE_BASE=sparql_endpoint
-SELECTION=random                   # random | clustering | rerank
+SELECTION=surprise                 # surprise | random | clustering | rerank
+ALTERNATIVE_QUERIES=broader        # broader | blank = off
 EMBEDDING=                         # metadata_text | multimodal | blank = off
 EXPORTER=json
 EXHIBITION_BUILDER=digital_wall
@@ -675,13 +696,13 @@ A single page; all state (pool, history, selection) lives in the browser. On lea
 
 - A feature the query **searched on** (some concept in `/search`'s `concepts` has that `feature`) shows the searched labels as fixed chips marked *searched*.
 - Every **other** feature is a collapsible list: the summary shows the most common value and the number of distinct values; expanded, it lists every value with its count and a bar, most common first, plus *not recorded* for objects without that field.
-- Counts are computed in the browser from the pool's Artifact dicts: each object counts **once per distinct value**, so an object with two materials counts for both and totals can exceed the pool size. Counts cover the **whole pool**, not the visible batch, so they don't change when paging.
+- Counts are computed by the server (`/search`, and `/feed/next` when the pool grows) over the working pool's Artifact dicts: each object counts **once per distinct value**, so an object with two materials counts for both and totals can exceed the pool size. Counts cover the **whole working pool**, not the cards shown. A searched feature shows its distribution too, since alternative queries may have broadened it.
 
-**Batching.** `/search` returns the first `N` cards (`N_PER_BATCH`, default 9); *Next batch* asks `/next` for `N` unseen ones (pure in-memory selection, ~1 ms — no SPARQL). The bottom-left indicator shows `Batch i / ⌈pool / N⌉`. *Previous* / *Forward* re-show earlier batches from browser history without calling the server.
+**Feed** (since phase 1; replaces the batches with Previous / Next). The query bar has Keywords, Description (formerly "Theme") and a Surprise slider. `/search` returns the first `N` cards (`N_PER_BATCH`, default 9); the feed asks `/feed/next` for `N` more whenever its end comes within 400 px of view, in its own scroll area, so the selection and chat below stay within reach. Cards are only appended. Feedback changes the cards that come next, and a divider marks where re-ranking started. Cards from alternative queries carry the query's label, and the queries are listed above the feed. Details: documentation/README.md §7.1 and §9.
 
-**Card grid.** `layoutGrid()` picks the column count so a batch fills balanced rows: all `N` cards in one row when the grid is wide enough (cards ≥ 96 px), otherwise the fewest rows with near-equal columns (9 → 5 + 4, or 3 × 3). It re-runs on resize.
+**Card grid.** CSS `auto-fill` columns of at least 140 px.
 
-**Images: thumbnails, placeholders, preloading.** The museum's image proxy only serves full-size originals (often 0.5–3 MB, no resize parameters), which made paging slow. Cards therefore load `/thumb?url=<original>` instead (see *ImageCache* below), ~20–40 KB each. After the first batch renders, the page preloads the thumbnails of the whole pool in the background (4 at a time; a new search cancels the previous preload), so every later batch shows instantly. If an image is the collection's "image not available" placeholder, `/thumb` answers 404 and the card falls through to the object's next image; only when every image is a placeholder does it show a neutral *no image* box.
+**Images: thumbnails, placeholders, prefetch.** The museum's image proxy only serves full-size originals (often 0.5–3 MB, no resize parameters). Cards therefore load `/thumb?url=<original>` instead (see *ImageCache* below), ~20–40 KB each, lazily. After a search, the server prefetches the first real thumbnail of every working-pool object in feed order, 4 at a time (a newer search supersedes the queue), so `/thumb` answers from disk. Without that, the browser would queue `/feed/next` behind slow image requests. If an image is the collection's "image not available" placeholder, `/thumb` answers 404 and the card falls through to the object's next image; only when every image is a placeholder does it show a neutral *no image* box.
 
 ---
 
@@ -691,15 +712,15 @@ Infrastructure behind `/thumb`. On the first request for an image URL it downloa
 
 ---
 
-## Flask API (stateless server)
+## Flask API
 
-**State lives entirely in the browser** (pool, history, current display). The server is a pure function: same inputs → same outputs. The server's only memory is caches that are the same for every user — thumbnails, and the Embedding module's vectors (§4) — so several tabs or curators can work side by side.
+**The curator's state lives in the browser; each search's pool lives on the server** (since phase 1). The browser keeps the cards it has shown, the history (seen, kept, not relevant) and the selection, and sends them with every request. The server keeps each search's candidates and working pool in a search session (`modules/search_session.py`: in memory and on disk, see documentation/README.md §9). Besides that, it only has caches that are the same for every user: thumbnails, text relevance vectors and the Embedding module's vectors (§4). Several tabs or curators can work side by side.
 
 | Method | Path | Request body | Response |
 |--------|------|-------------|----------|
 | `GET` | `/` | — | Serves `index.html` |
-| `POST` | `/search` | `{ query: str, n: int, exhibition_theme: str }` | `{ sparql: str, pool: [...], displayed: [...], concepts: [{label, uri, feature}], metrics: {diversity, surprise} \| null }` |
-| `POST` | `/next` | `{ pool: [...], n: int, history: {seen, accepted, rejected}, feedback_items: [...] }` — `feedback_items` are the full kept and negative items | `{ displayed: [...], pool: [...] }` (the browser keeps the returned pool) |
+| `POST` | `/search` | `{ keywords: str, description?: str, surprise?: float, n?: int, seed?: int }` (`query` / `exhibition_theme` accepted as older names) | `{ search_id, seed, sparql, concepts: [{label, uri, feature}], sources: [{id, label, found, candidates, in_pool, …}], displayed: [...], pool_size, candidates, stats, metrics: {diversity, surprise} \| null, timings }` |
+| `POST` | `/feed/next` | `{ search_id, n?: int, history: {seen, accepted, rejected}, feedback_items: [...] }` (`feedback_items` are the full kept and negative items) | `{ displayed: [...], pool_size, remaining, stats \| null, debug }`; `410 {expired: true}` when the session is gone (the page reruns the search with the same seed) |
 | `POST` | `/export` | `{ items: [...], meta: {...} }` | JSON file download |
 | `POST` | `/exhibition` | form field `export` = JSON `{ items, meta }` | HTML page from the ExhibitionBuilder |
 | `POST` | `/exhibition/render` | multipart: `scene` (PNG), `description`, `variation` | Rendered PNG; `501` if the builder doesn't render, `500` with `{error}` on failure |
