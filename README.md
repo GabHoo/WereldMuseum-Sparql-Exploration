@@ -29,10 +29,9 @@ All module selection is done via `.env`. Copy `.env.example` to `.env` and set:
 QUERY_GENERATION=concept_query    # concept_query
 CONCEPT_MATCHER=thesaurus         # thesaurus (used by concept_query)
 KNOWLEDGE_BASE=sparql_endpoint    # sparql_endpoint | rdf_file
-SELECTION=random                  # random | clustering | rerank (clustering and rerank need EMBEDDING)
+SELECTION=rerank                  # random | clustering | rerank (clustering and rerank need EMBEDDING)
 EXPORTER=json                     # json
 EXHIBITION_BUILDER=digital_wall   # digital_wall
-RETRIEVAL_EVALUATOR=              # diversity | blank = off
 CHAT_MODEL=local_hf               # local_hf | nebula | blank = off (curation assistant)
 EMBEDDING=                        # metadata_text | multimodal | blank = off (vectors for clustering / rerank)
 ```
@@ -135,7 +134,7 @@ modules/
   knowledge_base/   SPARQL execution backends
   selection/        Selection strategies (random, clustering, rerank) + shared helpers
   embedding/        Object embeddings for selection (metadata_text, multimodal) + EmbeddingService
-  retrieval_evaluator/ Optional pool diversity / surprise metrics
+  retrieval_evaluator/ Pool diversity / surprise metrics (offline CLI; not called by the app)
   exporter/         Export formats
   chat_model/       Chat models for the curation assistant (local_hf, nebula)
   curation_assistant.py  Chat prompt + selection context sent to the chat model

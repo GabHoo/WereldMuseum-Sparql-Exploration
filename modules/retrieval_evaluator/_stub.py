@@ -35,10 +35,9 @@ class MySurpriseCalculator(SurpriseCalculator):
 
 class MyRetrievalEvaluator(RetrievalEvaluator):
     """
-    Stub — copy this file, wire your parts, implement score(), then:
-      1. Add an entry to REGISTRY["retrieval_evaluator"] in config.py
-      2. Add a branch in _build_retrieval_evaluator() in config.py
-      3. Set RETRIEVAL_EVALUATOR=<your-key> in .env
+    Stub — copy this file, wire your parts, implement score(). The app does
+    not call evaluators (DESIGN.md §5): run yours offline on an export, like
+    the CLI in diversity_evaluator.py.
     """
 
     def __init__(self):

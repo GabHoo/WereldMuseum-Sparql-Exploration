@@ -427,7 +427,7 @@ Evaluation measures:
 - the share of kept objects per source;
 - how well documented the kept objects are.
 
-The existing RetrievalEvaluator already computes surprise, but today it is 0 by construction because every object matches the query (`DESIGN.md` §5). With alternative sources it becomes meaningful, and comparing it with *s* is a natural first experiment.
+The RetrievalEvaluator computes surprise: 0 for the main query by construction, meaningful once alternative sources add objects (`DESIGN.md` §5). The app no longer calls it; it runs offline on an export, and comparing it with *s* is a natural first experiment.
 
 Reused as they are: ConceptMatcher, ConceptQuery (as q₀), ArtifactFetcher, ImageCache, EmbeddingService, RerankStrategy (extended with the sampled-order prior), the cluster labels from ClusteringStrategy, CurationAssistant and RunLogger.
 

@@ -42,9 +42,6 @@ REGISTRY = {
     "exporter": {
         "json": "modules.exporter.json_exporter.JSONExporter",
     },
-    "retrieval_evaluator": {
-        "diversity": "modules.retrieval_evaluator.diversity_evaluator.DiversityEvaluator",
-    },
     "chat_model": {
         "local_hf": "modules.chat_model.local_hf.LocalHFChatModel",
         "nebula":   "modules.chat_model.nebula.NebulaChatModel",
@@ -229,15 +226,6 @@ def _build_image_cache():
     )
 
 
-def _build_retrieval_evaluator(key: str, knowledge_base):
-    # Imports are inside the function so sentence-transformers is not loaded
-    # unless RETRIEVAL_EVALUATOR is explicitly set in .env.
-    if key == "diversity":
-        from modules.retrieval_evaluator.diversity_evaluator import build_default
-        return build_default(knowledge_base)
-    raise ValueError(f"Unknown retrieval_evaluator key: {key!r}")
-
-
 def _build_chat_model(key: str):
     cls = _load_class("chat_model", key)
     if key == "local_hf":
@@ -325,8 +313,9 @@ def build_modules() -> dict:
     image_cache, exporter, exhibition_builder, logger, selection, sessions.
     Only when configured: alternative_queries (ALTERNATIVE_QUERIES, default
     broader), relevance (RELEVANCE_MODEL, default on), pool_cache
-    (PRELOAD_QUERIES), retrieval_evaluator (RETRIEVAL_EVALUATOR), embedding
-    (EMBEDDING), curation_assistant and chat_model_key (CHAT_MODEL).
+    (PRELOAD_QUERIES), embedding (EMBEDDING), curation_assistant and
+    chat_model_key (CHAT_MODEL). The RetrievalEvaluator is not built: it is
+    run offline (python -m modules.retrieval_evaluator.diversity_evaluator).
     """
     qg_key  = os.getenv("QUERY_GENERATION", "concept_query")
     kb_key  = os.getenv("KNOWLEDGE_BASE", "sparql_endpoint")
@@ -335,7 +324,6 @@ def build_modules() -> dict:
         sel_key = "rerank"
     exp_key = os.getenv("EXPORTER", "json")
     eb_key  = os.getenv("EXHIBITION_BUILDER", "digital_wall")
-    re_key  = os.getenv("RETRIEVAL_EVALUATOR", "").strip()
     chat_key = os.getenv("CHAT_MODEL", "local_hf").strip()
     emb_key  = os.getenv("EMBEDDING", "").strip()
     alt_key  = os.getenv("ALTERNATIVE_QUERIES", "broader").strip()
@@ -363,8 +351,6 @@ def build_modules() -> dict:
     if os.getenv("PRELOAD_QUERIES", "").strip():
         from modules.preload import PoolCache
         modules["pool_cache"] = PoolCache(os.getenv("POOL_CACHE_DIR", ".cache/pools"))
-    if re_key:
-        modules["retrieval_evaluator"] = _build_retrieval_evaluator(re_key, knowledge_base)
     if emb_key:
         modules["embedding"] = build_embedding(emb_key, modules["image_cache"])
     # After the embedding: embedding-based strategies get it injected. Every

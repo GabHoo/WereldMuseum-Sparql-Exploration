@@ -151,8 +151,6 @@ def search():
             embedding.ensure(displayed, DISPLAYED)   # feedback on these comes next
     # The chunk on screen first, then the rest of the working pool in feed order.
     _prefetch_thumbnails(displayed + working)
-    evaluator = MODULES.get("retrieval_evaluator")
-    metrics = evaluator.score(working, query_features) if evaluator and working else None
     SESSIONS.put(session)
     lap("total")
 
@@ -160,7 +158,7 @@ def search():
         keywords, sparql, working, displayed, query_features, description,
         selection_debug=getattr(MODULES["selection"], "last_debug", None),
         search_id=session.id, seed=seed, surprise=surprise, sources=session.sources,
-        n_candidates=session.n_candidates, timings=timings, metrics=metrics,
+        n_candidates=session.n_candidates, timings=timings,
     )
     return jsonify({
         "search_id":  session.id,

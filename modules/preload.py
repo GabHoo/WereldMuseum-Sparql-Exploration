@@ -11,9 +11,7 @@ thread:
     then, for the first max_objects artifacts only (PRELOAD_MAX_OBJECTS,
     default WORKING_POOL_SIZE; a query returns up to POOL_LIMIT):
     3. download each artifact's first thumbnail (ImageCache, on disk);
-    4. score them with the RetrievalEvaluator, if any, to warm its
-       in-memory caches (otherwise the first /search pays ~10 s);
-    5. queue them for encoding into the Embedding module's vector cache
+    4. queue them for encoding into the Embedding module's vector cache
        (in memory, lowest priority: live searches go first).
 
 The pool cache is keyed by the generated SPARQL, so any wording that yields
@@ -118,11 +116,6 @@ class Preloader:
             list(pool.map(lambda a: self._first_thumbnail(images, a), head))
 
         pool = self._build_pool(head)   # after the thumbnails: drops placeholder-only artifacts
-        # Score once as /search does: fills the evaluator's in-memory caches
-        # (text embeddings, concept expansions), ~10 s per pool when cold.
-        evaluator = self._modules.get("retrieval_evaluator")
-        if evaluator and pool:
-            evaluator.score(pool, self._modules["query_generation"].get_query_features(query))
         embedding = self._modules.get("embedding")
         if embedding:
             embedding.preload(pool)

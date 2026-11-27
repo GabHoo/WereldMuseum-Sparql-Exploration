@@ -39,7 +39,6 @@ User types keywords, a description and sets surprise s (0 … 1)
   at temperature τ(s) within each query ──▶ working pool (WORKING_POOL_SIZE, sampled order)
         │                                      held in a [SearchSession] on the server
         ├─▶ [Embedding] vectors per object (optional, background, cached)
-        ├─▶ [RetrievalEvaluator] diversity / surprise of the working pool (optional)
         ▼
   [SurpriseMix: slots per query by s] → [SelectionStrategy] (rerank) fills them ──▶ first feed chunk
         │
@@ -64,7 +63,7 @@ User types keywords, a description and sets surprise s (0 … 1)
 | 3 | KnowledgeBase | `KNOWLEDGE_BASE` | `execute(sparql) -> list[dict]` |
 | — | ArtifactFetcher | `ARTIFACT_FIELDS_FILE` | `fetch(ids) -> list[Artifact]` (infrastructure, configured per graph) |
 | 4 | SelectionStrategy | `SELECTION` | `select(pool, n, history) -> list[dict]` (`random` \| `clustering` \| `rerank`) |
-| 5 | RetrievalEvaluator | `RETRIEVAL_EVALUATOR` | `score(pool, query_features) -> dict` (optional) |
+| 5 | RetrievalEvaluator | — | `score(pool, query_features) -> dict` (offline CLI only; the app does not call it) |
 | 6 | Exporter | `EXPORTER` | `export(items, meta) -> bytes` |
 | 7 | RunLogger | `LOG_FILE`, `LOG_CONSOLE` | infrastructure, not pluggable |
 | 8 | ExhibitionBuilder | `EXHIBITION_BUILDER` | `build(export_data) -> str` (HTML page), optional `render(...)` |
@@ -371,9 +370,15 @@ CLI check, without the app: `python -m modules.embedding.service export.json [--
 
 ---
 
-### 5. RetrievalEvaluator (optional)
+### 5. RetrievalEvaluator (offline)
 
-Scores the whole retrieved pool on two separate axes. Enabled by setting `RETRIEVAL_EVALUATOR`; when unset, `/search` returns `metrics: null` and the embedding model is never loaded.
+Scores the whole retrieved pool on two separate axes. The app does not call it (switched off after phase 1, when the page stopped showing the numbers); the code is kept for evaluation. Run it on an export or pool file:
+
+```
+python -m modules.retrieval_evaluator.diversity_evaluator export.json [--pinned type=<concept URI> ...]
+```
+
+or call `build_default(knowledge_base).score(pool, query_features)` from `diversity_evaluator.py`.
 
 | | |
 |--|--|
@@ -386,7 +391,7 @@ class RetrievalEvaluator(ABC):
     def score(self, pool: list[dict], query: dict) -> dict: ...
 ```
 
-`DiversityEvaluator` (key `diversity`) is composed of three sub-modules (interfaces in `modules/retrieval_evaluator/base.py`):
+`DiversityEvaluator` is composed of three sub-modules (interfaces in `modules/retrieval_evaluator/base.py`):
 
 - `FeatureEncoder` — `MultilingualFeatureEncoder` turns feature values into vectors.
 - `MetricsCalculator` — `PairwiseDiversityCalculator` turns those vectors into **diversity**.
@@ -539,7 +544,6 @@ ALTERNATIVE_QUERIES=broader        # broader | blank = off
 EMBEDDING=                         # metadata_text | multimodal | blank = off
 EXPORTER=json
 EXHIBITION_BUILDER=digital_wall
-RETRIEVAL_EVALUATOR=               # diversity | blank = off
 EMBEDDING_TEXT_FIELDS=title        # used by EMBEDDING=metadata_text
 CLUSTERING_STEERING_WEIGHT=0.6     # used by SELECTION=clustering
 CLUSTERING_SHUFFLE_STEP=0.25
@@ -574,9 +578,6 @@ REGISTRY = {
     "exporter": {
         "json": "modules.exporter.json_exporter.JSONExporter",
     },
-    "retrieval_evaluator": {
-        "diversity": "modules.retrieval_evaluator.diversity_evaluator.DiversityEvaluator",
-    },
     "exhibition_builder": {
         "digital_wall": "modules.exhibition_builder.digital_wall.DigitalWall",
     },
@@ -587,7 +588,7 @@ REGISTRY = {
 }
 ```
 
-Each module type has a `_build_<type>()` function in `config.py` that passes constructor arguments from `.env`. `build_modules()` also builds the `ArtifactFetcher` around the chosen KnowledgeBase. Composition happens there too: `_build_query_generation("concept_query")` calls `_build_concept_matcher(CONCEPT_MATCHER)` and injects the result, and `_build_retrieval_evaluator` assembles encoder + calculator; `build_embedding` wraps the encoder (`_build_encoder`) in an `EmbeddingService` with the shared ImageCache, and `_build_selection` injects that service and `EMBEDDING_VIEW` into `clustering` and `rerank`.
+Each module type has a `_build_<type>()` function in `config.py` that passes constructor arguments from `.env`. `build_modules()` also builds the `ArtifactFetcher` around the chosen KnowledgeBase. Composition happens there too: `_build_query_generation("concept_query")` calls `_build_concept_matcher(CONCEPT_MATCHER)` and injects the result; `build_embedding` wraps the encoder (`_build_encoder`) in an `EmbeddingService` with the shared ImageCache, and `_build_selection` injects that service and `EMBEDDING_VIEW` into `clustering` and `rerank`.
 
 Adding a new implementation = add one registry entry + set the env var (plus a `_build_*` branch if it needs constructor args). No other files change.
 
@@ -692,7 +693,7 @@ A single page. The pool lives in the server's search session; the curator's stat
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The RetrievalEvaluator's diversity and surprise are not shown on the page (removed in phase 1); with `RETRIEVAL_EVALUATOR` set they are still computed and logged with each search.
+The RetrievalEvaluator's diversity and surprise are not shown on the page and not computed by the app any more (switched off after phase 1); run it offline on an export (§5).
 
 **Feature sidebar ("In this pool").** One block per main feature — `type`, `material`, `place` (the shared feature schema; `MAIN_FEATURES` in the page script):
 
@@ -721,7 +722,7 @@ Infrastructure behind `/thumb`. On the first request for an image URL it downloa
 | Method | Path | Request body | Response |
 |--------|------|-------------|----------|
 | `GET` | `/` | — | Serves `index.html` |
-| `POST` | `/search` | `{ keywords: str, description?: str, surprise?: float, n?: int, seed?: int }` (`query` / `exhibition_theme` accepted as older names) | `{ search_id, seed, sparql, concepts: [{label, uri, feature}], sources: [{id, label, found, candidates, in_pool, …}], displayed: [...], pool_size, candidates, stats, timings }` (the RetrievalEvaluator's `{diversity, surprise}` goes to the run log) |
+| `POST` | `/search` | `{ keywords: str, description?: str, surprise?: float, n?: int, seed?: int }` | `{ search_id, seed, sparql, concepts: [{label, uri, feature}], sources: [{id, label, found, candidates, in_pool, …}], displayed: [...], pool_size, candidates, stats, timings }` |
 | `POST` | `/feed/next` | `{ search_id, n?: int, history: {seen, accepted, rejected}, feedback_items: [...] }` (`feedback_items` are the full kept and negative items) | `{ displayed: [...], pool_size, remaining, stats \| null, debug }`; `410 {expired: true}` when the session is gone (the page reruns the search with the same seed) |
 | `POST` | `/export` | `{ items: [...], meta: {...} }` | JSON file download |
 | `POST` | `/exhibition` | form field `export` = JSON `{ items, meta }` | HTML page from the ExhibitionBuilder |
@@ -762,7 +763,7 @@ museum_curation/
 │   │   ├── clustering_strategy.py       # cluster → one per cluster → steer to kept clusters
 │   │   ├── random_strategy.py           # random.sample(unseen, n)
 │   │   └── reranking_plan.md            # design notes behind rerank_strategy.py
-│   ├── retrieval_evaluator/
+│   ├── retrieval_evaluator/             # offline only: not called by the app
 │   │   ├── _stub.py
 │   │   ├── base.py                      # FeatureEncoder, MetricsCalculator, SurpriseCalculator ABCs
 │   │   ├── diversity_evaluator.py       # DiversityEvaluator (+ CLI)

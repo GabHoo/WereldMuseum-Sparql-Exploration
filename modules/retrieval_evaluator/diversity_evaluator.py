@@ -1,6 +1,10 @@
 """
 Diversity-aware retrieval evaluator.
 
+Not called by the app (switched off after phase 1: the page no longer shows
+the numbers). Run it offline with the CLI below on an export, or call
+build_default(knowledge_base).score(pool, query_features) where needed.
+
 Each pool item's properties dict is used directly as its feature dict.
 Non-semantic fields (URIs, internal identifiers) are stripped before encoding.
 Features are matched across items by key name — no schema declaration needed.

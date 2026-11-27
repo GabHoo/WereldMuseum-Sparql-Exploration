@@ -6,7 +6,7 @@ Pipeline (/search):
     QueryGeneration ──▶ KnowledgeBase ──▶ ArtifactFetcher ──▶ SelectionStrategy
       │  (finds ?artifact URIs)            (URIs → Artifact objects, modules/artifact.py)
       │  (concept_query delegates text → concepts to a ConceptMatcher)
-      └─ query features ──▶ RetrievalEvaluator (optional)
+      └─ query features ──▶ RetrievalEvaluator (offline only: not called by the app)
 Then /next re-runs SelectionStrategy, /export runs Exporter, /exhibition
 runs ExhibitionBuilder and /api/chat runs a ChatModel (through
 modules/curation_assistant.py).

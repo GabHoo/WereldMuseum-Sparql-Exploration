@@ -127,7 +127,7 @@ class ConceptQuery(QueryGeneration):
         ]
 
     def get_query_features(self, nl_query: str) -> dict:
-        """{feature: [concept URIs]}, for the RetrievalEvaluator and the run log."""
+        """{feature: [concept URIs]}, for the run log (and the offline RetrievalEvaluator)."""
         # All matched URIs, including unlabelled ancestors: they are part of
         # what the find query searched for.
         features: dict[str, list[str]] = {}
