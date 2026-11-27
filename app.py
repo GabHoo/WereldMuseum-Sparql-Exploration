@@ -86,7 +86,6 @@ def search():
     """
     A new search (documentation/README.md §4–5, the funnel in Figure 1).
     Body: {keywords, description?, surprise?, n?, seed?}
-    ("query" / "exhibition_theme" are accepted as older names of the first two).
 
       1. _retrieve: the main query and, if surprise > 0, the alternative
          queries; the candidates' metadata
@@ -101,8 +100,8 @@ def search():
     /feed/next serves the following chunks.
     """
     data = request.get_json(silent=True) or {}
-    keywords = (data.get("keywords") or data.get("query") or "").strip()
-    description = (data.get("description") or data.get("exhibition_theme") or "").strip()
+    keywords = (data.get("keywords") or "").strip()
+    description = (data.get("description") or "").strip()
     try:
         surprise = min(max(float(data.get("surprise", config.DEFAULT_SURPRISE)), 0.0), 1.0)
         n = int(data.get("n", config.N_PER_BATCH))
@@ -223,7 +222,7 @@ def feed_next():
         stats = _feature_stats(working) if grown else None
     if grown:
         SESSIONS.save(session)
-        _prefetch_thumbnails(grown, new_search=False)
+        _prefetch_thumbnails(grown)
         if embedding:
             embedding.ensure(grown, POOL)
     if embedding:
@@ -251,9 +250,7 @@ def _cancel_prefetch() -> None:
     _prefetch_generation[0] += 1
 
 
-def _prefetch_thumbnails(items: list, new_search: bool = True) -> None:
-    if new_search:
-        _cancel_prefetch()
+def _prefetch_thumbnails(items: list) -> None:
     generation = _prefetch_generation[0]
     for item in items:
         _THUMB_PREFETCH.submit(_first_thumbnail, item, generation)

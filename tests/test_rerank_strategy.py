@@ -274,6 +274,17 @@ def test_duplicates_fill_up_when_nothing_else_is_left():
     assert len(batch) == 3
 
 
+def test_explored_cards_skip_duplicates_too():
+    base = _spread(["base"])["base"]
+    vecs = {f"dup{i}": base.copy() for i in range(6)}
+    vecs.update(_spread([f"x{i}" for i in range(10)]))
+    history = SelectionHistory(seen=["x0"], accepted=["x0"])
+    strategy = _strategy(FakeEmbedding(vecs), duplicate_threshold=0.97, explore=1.0)
+    batch = strategy.select(_pool(vecs), 8, history)   # every card explored
+    assert len(batch) == 8
+    assert sum(i.startswith("dup") for i in _ids(batch)) <= 1
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
     for name, fn in tests:

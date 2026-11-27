@@ -155,7 +155,8 @@ class RerankStrategy(SelectionStrategy):
         ranked = self._take(np.argsort(-score, kind="stable"), n - n_explore, accept, refused)
         taken = set(ranked)
         rest = [i for i in range(len(cands)) if i not in taken]
-        explored = self._rng.sample(rest, min(n_explore, len(rest)))
+        self._rng.shuffle(rest)
+        explored = self._take(rest, n_explore, accept, rest)   # random, also without duplicates
 
         self.last_debug = {
             "mode":         "feedback",
@@ -220,9 +221,10 @@ class RerankStrategy(SelectionStrategy):
         return np.stack(vecs) if vecs else np.zeros((0, 0), dtype=np.float32)
 
     @staticmethod
-    def _take(order, n: int, accept, refused: list) -> list:
-        """The first n indices of `order` that accept() lets through; refused
-        ones (near-duplicates) fill up only when `order` runs out."""
+    def _take(order, n: int, accept, fallback: list) -> list:
+        """The first n indices of `order` that accept() lets through; when
+        `order` runs out, filled up from `fallback` (e.g. the refused
+        near-duplicates)."""
         picked = []
         for i in order:
             if len(picked) >= n:
@@ -230,7 +232,7 @@ class RerankStrategy(SelectionStrategy):
             if accept(int(i)):
                 picked.append(int(i))
         if len(picked) < n:
-            picked += [i for i in refused if i not in picked][: n - len(picked)]
+            picked += [i for i in fallback if i not in picked][: n - len(picked)]
         return picked
 
     def _duplicate_filter(self, cands: list) -> tuple:
