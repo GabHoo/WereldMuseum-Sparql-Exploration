@@ -165,11 +165,13 @@ If the curator changes the description later, only that one sentence is embedded
 
 Recommendation: mpnet for stage 2, and EmbeddingGemma 2 from stage 3 on, where relevance is computed again anyway.
 
-**Thinly documented objects.** An object described only as "kokosnoot · Liberia" gets a less reliable score than one with a page of description. Sampling by raw relevance would push such objects down, which reproduces the documentation gap this design is meant to counter. Proposed fix: shrink short texts' scores toward the pool mean,
+**Thinly documented objects.** An object described only as "kokosnoot · Liberia" gets a less reliable score than one with a page of description. Sampling by raw relevance would push such objects down, which reproduces the documentation gap this design is meant to counter. The fix (Implemented): shrink short texts' scores toward the pool mean,
 
 $$z_i \leftarrow \lambda_i\, z_i, \qquad \lambda_i = \frac{\ell_i}{\ell_i + \ell_0}$$
 
-where $\ell_i$ is the length of the text in tokens and $\ell_0 \approx 20$–$30$. At this stage such objects are then neither buried nor boosted. Their images give them a fairer score in stage 3.
+where $\ell_i$ is the length of the text in tokens and $\ell_0 \approx 20$–$30$. At this stage such objects are then neither buried nor boosted.
+
+**Limitation.** Not buried is not the same as not penalised. The shrinkage keeps a short record at the pool mean, but the sampling still favours high scores. At the default surprise (τ ≈ 0.69), a well-matching long record (z ≈ 2) is about 18× more likely per draw than a short record at the mean. So at low surprise, short records enter the working pool, and the feed, after the well-documented matches; for masks that is the 43 % of records without a description (§15). Images cannot correct this here, because this stage runs over thousands of candidates. They count only later, once the curator gives feedback on the working pool's image + text vectors (§7.1). A higher *s* flattens the temperature and gives short records more room. Considered and not built: scoring each record only against records of similar length, treating short records' scores as uncertain, and adding broader thesaurus labels to short texts.
 
 ### 5.2 Surprise-aware sampling (Implemented: `modules/sampling.py`)
 
@@ -413,7 +415,6 @@ So the first feed chunk would arrive after **~35 s**, and the fused vectors take
    Not done yet: the progressive first chunk.
 2. **Next phase** — everything below is designed (or discussed) but not built yet:
    - **The map tab** (§7.2): "Feed | Map" inside the pool panel, a 2D projection of the working pool's vectors with thumbnails, coloured by query, click to keep or reject, positions fixed per pool. Decision: the projection (§12).
-   - **Short records** (§5.1, decision 11): stop penalising thinly documented objects in the text stage, where they compete for a place in the working pool.
    - **Progressive first chunk** (§10): show the main query's first chunk while the alternative queries still run; cold searches take 10–60 s, mostly the alternatives.
    - **Chat actions** (§8.2): the assistant proposes a new search or a sharper description as buttons; nothing happens until the curator clicks. Its suggestions must be mapped to thesaurus terms (today it suggests free words the keyword box may not match). `/query/add`, `/description`. A chat-added query becomes one more query group in SurpriseMix.
    - **Description vs. image** before the first keep (§6, decision 12): maybe.
@@ -442,7 +443,7 @@ Reused as they are: ConceptMatcher, ConceptQuery (as q₀), ArtifactFetcher, Ima
 8. The chunk size k (now 9). Cards now show their source.
 9. Δ, the number of objects a chat-added query brings into the working pool.
 10. `ALTERNATIVE_MIN_NEW` (now 50) and `ALTERNATIVE_LIMIT` (now 500).
-11. How to keep short records from being penalised in the text stage (§5.1). The shrinkage keeps them at the pool mean, but at low surprise every well-matching long record still comes before them.
+11. ~~How to keep short records from being penalised in the text stage~~ → *decided:* no separate scoring; accepted and documented as a limitation (§5.1).
 12. Description vs. image before the first keep (§6): maybe in the next phase, maybe not.
 
 ---
