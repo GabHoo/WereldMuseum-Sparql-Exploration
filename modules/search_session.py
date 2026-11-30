@@ -13,6 +13,7 @@ here under a random search_id and the browser only receives what it shows:
     the sampled order of all candidates   the selection (full kept items)
     n_working: how many of them form
       the working pool
+    layout: the map's positions
 
 What the curator decided never lives here: it comes with every request, as
 before. The session is only read while scrolling (the strategy writes a score
@@ -44,13 +45,14 @@ log = logging.getLogger(__name__)
 
 _ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _FIELDS = ("id", "inputs", "seed", "concepts", "sources", "items", "order", "n_working",
-           "sparql", "query_features", "created")   # what is saved to disk
+           "sparql", "query_features", "created", "layout")   # what is saved to disk
 
 
 class SearchSession:
     def __init__(self, id: str, inputs: dict, seed: int, concepts: list, sources: list,
                  items: dict, order: list, n_working: int, sparql: str = "",
-                 query_features: dict | None = None, created: float | None = None):
+                 query_features: dict | None = None, created: float | None = None,
+                 layout: dict | None = None):
         self.id = id
         self.inputs = inputs              # {keywords, description, surprise}
         self.seed = seed
@@ -62,6 +64,7 @@ class SearchSession:
         self.sparql = sparql              # the main query q0
         self.query_features = query_features or {}
         self.created = created or time.time()
+        self.layout = layout or {}        # the map: {id: [x, y]}, in the order placed (modules/map_layout.py)
         self.lock = threading.RLock()
 
     def working(self) -> list:

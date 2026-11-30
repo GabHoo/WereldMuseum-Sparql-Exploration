@@ -490,6 +490,100 @@
 
     .keep-btn.on:hover { background: #3d6b3d; border-color: #3d6b3d; }
 
+    /* ── Feed | Map: two views of the same working pool ─────────────────── */
+    #pool-tabs { display: flex; gap: 16px; margin-bottom: 10px; }
+    .pool-tab {
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 0 0 3px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .pool-tab:hover  { color: var(--accent); }
+    .pool-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    /* ── Map: thumbnails at 2D positions of their object vectors. The layer's
+       --k (px per map unit) and --tx/--ty (the centre) place every point, so
+       zoom and pan only set those; thumbnails grow slower than the map. ── */
+    #map-view[hidden] { display: none; }
+    #map-box {
+      position: relative;
+      height: 72vh;
+      overflow: hidden;
+      background: rgba(250, 247, 242, 0.55);
+      border: 1px solid #d4c8aa;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    #map-box.dragging { cursor: grabbing; }
+    #map-box.dragging .map-pt { pointer-events: none; }
+    #map-layer { position: absolute; inset: 0; --k: 0; --tx: 0; --ty: 0; --size: 26; --hs: 2.5; }
+    .map-pt {
+      position: absolute;
+      left: calc(var(--tx) * 1px + var(--x) * var(--k) * 1px);
+      top:  calc(var(--ty) * 1px + var(--y) * var(--k) * 1px);
+      width:  calc(var(--size) * 1px);
+      height: calc(var(--size) * 1px);
+      transform: translate(-50%, -50%);
+      object-fit: cover;
+      background: #d6cfbe;
+      border: 1px solid var(--card-border);
+      transition: transform 0.12s;
+    }
+    .map-pt.words { border: 2px solid #9cc4ab; }
+    .map-pt.alt   { border: 2px solid #a898c4; }
+    .map-pt.kept  { box-shadow: 0 0 0 2px #2a4e2a; }
+    .map-pt.negative { opacity: 0.3; }
+    .map-pt.active {
+      transform: translate(-50%, -50%) scale(var(--hs));
+      z-index: 2;
+      opacity: 1;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+    .map-pt.kept.active { box-shadow: 0 0 0 2px #2a4e2a, 0 2px 10px rgba(0, 0, 0, 0.35); }
+    #map-card {
+      position: absolute;
+      z-index: 3;
+      width: 180px;
+      cursor: default;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    }
+    #map-card[hidden] { display: none; }
+    #map-empty {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.7rem;
+      pointer-events: none;
+    }
+    #map-empty[hidden] { display: none; }
+    #map-tools {
+      position: absolute;
+      top: 8px; right: 8px;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    #map-tools button {
+      min-width: 30px;
+      padding: 3px 6px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      color: var(--text-on-dark);
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      cursor: pointer;
+    }
+    #map-tools button:hover { background: var(--selected-bg); }
+
     /* ── Controls bar ───────────────────────────────────────────────────── */
     #controls-bar {
       display: flex;
@@ -499,7 +593,7 @@
       border-top: 1px solid #c8bfaf;
     }
 
-    #status-msg {
+    #status-msg, #map-status {
       font-size: 0.65rem;
       color: var(--text-muted);
       letter-spacing: 0.06em;
@@ -734,12 +828,30 @@
     <div id="pool-body">
       <aside id="feature-stats" hidden></aside>
       <div id="pool-main">
+        <div id="pool-tabs">
+          <button type="button" class="pool-tab section-label active" data-view="feed">Feed</button>
+          <button type="button" class="pool-tab section-label" data-view="map"
+                  title="The same objects, placed by similarity of their vectors (image + text)">Map</button>
+        </div>
         <div id="feed-scroll">
           <div id="pool-grid"></div>
           <div id="feed-sentinel"></div>
         </div>
+        <div id="map-view" hidden>
+          <div id="map-box">
+            <div id="map-layer"></div>
+            <div id="map-empty"></div>
+            <div id="map-card" hidden></div>
+            <div id="map-tools">
+              <button type="button" data-zoom="in" title="Zoom in">+</button>
+              <button type="button" data-zoom="out" title="Zoom out">−</button>
+              <button type="button" data-zoom="fit" title="Show the whole map">fit</button>
+            </div>
+          </div>
+        </div>
         <div id="controls-bar">
           <span id="status-msg"></span>
+          <span id="map-status" hidden></span>
         </div>
       </div>
     </div>
@@ -851,7 +963,8 @@
       .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
   function imagesOf(item) { return item.properties?.images || []; }
-  function thumbUrl(url)   { return '/thumb?url=' + encodeURIComponent(url); }
+  // size: only the map's MAP_THUMB; without it the card's 480 px thumbnail.
+  function thumbUrl(url, size) { return '/thumb?url=' + encodeURIComponent(url) + (size ? '&size=' + size : ''); }
 
   // <img> for an item: shows a cached thumbnail of its first image; if that is
   // the collection's placeholder (/thumb answers 404) or fails, it tries the
@@ -931,13 +1044,29 @@
     // One node per entry, in order.
     [...tpl.content.children].forEach((node, i) => {
       const item = entries[i].item;
-      if (item) {
-        node.querySelector('.keep-btn').addEventListener('click', () =>
-          isKept(item.id) ? removeItem(item.id) : keepItem(item));
-        node.querySelector('.neg-btn').addEventListener('click', () => toggleNegative(item));
-      }
+      if (item) wireCard(node, item);
       poolGrid.appendChild(node);
     });
+  }
+
+  // The keep (✓) and not relevant (×) buttons of a card from cardHTML, in the
+  // feed or on the map. On the map a click also marks the object seen, so
+  // the feed does not show it later (hovering alone does not).
+  function wireCard(node, item, onMap = false) {
+    node.querySelector('.keep-btn').addEventListener('click', () => {
+      if (onMap) markSeen(item.id);
+      isKept(item.id) ? removeItem(item.id) : keepItem(item);
+    });
+    node.querySelector('.neg-btn').addEventListener('click', () => {
+      if (onMap) markSeen(item.id);
+      toggleNegative(item);
+    });
+  }
+
+  function markSeen(itemId) {
+    if (seenIds.includes(itemId)) return;
+    seenIds.push(itemId);
+    updateStatus();
   }
 
   function renderFeed() {
@@ -1038,8 +1167,10 @@
   }
 
   // Keep loading while the end of the feed is (nearly) in view, e.g. on a
-  // tall screen where one chunk does not fill the scroll area.
+  // tall screen where one chunk does not fill the scroll area. Not while
+  // the map tab hides the feed (its height is 0 then).
   function maybeLoadMore() {
+    if (feedScroll.hidden) return;
     const gap = feedScroll.scrollHeight - feedScroll.scrollTop - feedScroll.clientHeight;
     if (gap < 400) loadMore();
   }
@@ -1086,17 +1217,19 @@
     return entropies.length ? entropies.reduce((sum, value) => sum + value, 0) / entropies.length : 0;
   }
 
-  // Bring a feed card (if shown) in line with the kept / negative state.
+  // Bring an item's cards (the feed's, the map's hover card) and its map
+  // point in line with the kept / negative state.
   function refreshCard(itemId) {
-    const card = poolGrid.querySelector(`[data-id="${CSS.escape(itemId)}"]`);
-    if (!card) return;
     const kept = isKept(itemId);
-    card.classList.toggle('kept', kept);
-    card.classList.toggle('negative', isNegative(itemId));
-    const btn = card.querySelector('.keep-btn');
-    btn.classList.toggle('on', kept);
-    btn.textContent = kept ? '✓ Kept' : 'Keep';
-    btn.title       = kept ? 'Click to unkeep' : 'Keep';
+    for (const card of document.querySelectorAll(`.artifact-card[data-id="${CSS.escape(itemId)}"]`)) {
+      card.classList.toggle('kept', kept);
+      card.classList.toggle('negative', isNegative(itemId));
+      const btn = card.querySelector('.keep-btn');
+      btn.classList.toggle('on', kept);
+      btn.textContent = kept ? '✓ Kept' : 'Keep';
+      btn.title       = kept ? 'Click to unkeep' : 'Keep';
+    }
+    refreshMapPoint(itemId);
   }
 
   /* ── Render selected / negatives ────────────────────────────────────── */
@@ -1329,6 +1462,7 @@
       renderFeed();
       renderSelected();
       renderFeatureStats(poolStats, currentConcepts, poolSize);
+      if (poolView === 'map') openMap();   // the new search's map
     } catch (e) {
       showErr(e.message);
       // Hide any leftover loading animation (renderConcepts already called on HTTP errors)
@@ -1423,6 +1557,269 @@
     form.remove();
   }
 
+  /* ── Map ────────────────────────────────────────────────────────────── */
+  // The same working pool as small thumbnails, placed by their object
+  // vectors (GET /map/<search_id>, documentation/README.md §7.2). Positions
+  // never move; the page asks for new points every few seconds until every
+  // object has one. Wheel or pinch zooms, dragging pans. Hovering a thumbnail
+  // enlarges it and shows its feed card (cardHTML), whose ✓ and × work as in
+  // the feed.
+  const MAP_THUMB = 128;          // px: /thumb?size=128
+  const MAP_POLL_MS = 3000;
+  const MAP_MAX_STALLS = 20;      // polls in a row without progress before it stops asking (~1 min)
+  const mapView   = document.getElementById('map-view');
+  const mapBox    = document.getElementById('map-box');
+  const mapLayer  = document.getElementById('map-layer');
+  const mapCard   = document.getElementById('map-card');
+  const mapEmpty  = document.getElementById('map-empty');
+  const mapStatus = document.getElementById('map-status');
+  let poolView  = 'feed';         // 'feed' | 'map'
+  let mapFor    = null;           // the searchId the points belong to
+  let mapPoints = new Map();      // id → {item, x, y, el}
+  let mapTimer = null, mapBusy = false, mapStalls = 0, mapLastReady = -1;
+  let mapActive = null, mapHideTimer = null;   // the point whose card is shown
+  let mapDrag = null, mapGesture = null;
+  // On screen, a point at (x, y) ∈ [-1, 1]² sits at (tx + x·k, ty + y·k); fit: k when it all fits.
+  const mapViewport = { k: 0, tx: 0, ty: 0, fit: 0, size: 26, hs: 2.5 };
+
+  function showPoolView(v) {
+    poolView = v;
+    document.querySelectorAll('.pool-tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
+    feedScroll.hidden = v !== 'feed';
+    statusMsg.hidden  = v !== 'feed';
+    mapView.hidden    = v !== 'map';
+    mapStatus.hidden  = v !== 'map';
+    if (v === 'map') {
+      openMap();
+    } else {
+      clearTimeout(mapTimer);
+      hideMapCard();
+      maybeLoadMore();
+    }
+  }
+
+  function openMap() {
+    if (mapFor !== searchId) resetMap();
+    if (!mapViewport.fit) fitMap();
+    mapStalls = 0;
+    pollMap();
+  }
+
+  function resetMap() {
+    clearTimeout(mapTimer);
+    hideMapCard();
+    mapLayer.innerHTML = '';
+    mapPoints = new Map();
+    mapFor = searchId;
+    mapStalls = 0;
+    mapLastReady = -1;
+    mapViewport.fit = 0;
+    setMapStatus('Loading the map…');
+  }
+
+  async function pollMap() {
+    clearTimeout(mapTimer);
+    if (poolView !== 'map' || !searchId || mapBusy) return;
+    if (mapFor !== searchId) resetMap();
+    if (!mapViewport.fit) fitMap();
+    mapBusy = true;
+    const forId = searchId;
+    let next = 0;   // ms until the next request; 0: none
+    try {
+      const r = await fetch(`/map/${encodeURIComponent(forId)}?from=${mapPoints.size}`);
+      const d = await r.json();
+      if (forId !== searchId) { next = 1; return; }                       // a newer search: start over
+      if (r.status === 410 && await rerunSearch()) { next = 1; return; }   // as the feed does
+      if (!r.ok) throw new Error(d.error || 'Could not load the map');
+      addMapPoints(d.points);
+      mapStalls = d.points.length || d.ready !== mapLastReady ? 0 : mapStalls + 1;
+      mapLastReady = d.ready;
+      if (d.placed < d.total && mapStalls < MAP_MAX_STALLS) next = MAP_POLL_MS;
+      setMapStatus(mapStatusText(d, next > 0));
+    } catch (e) {
+      setMapStatus(e.message);
+    } finally {
+      mapBusy = false;
+      if (next && poolView === 'map') mapTimer = setTimeout(pollMap, next);
+    }
+  }
+
+  function mapStatusText(d, waiting) {
+    if (!d.total) return 'The pool is empty.';
+    const stopped = waiting ? '' : ' Stopped waiting; open the map again to check.';
+    if (!d.placed) return `Computing object vectors: ${d.ready} of ${d.total} ready. `
+      + 'The map is drawn once about half are; with images that takes a minute or two.' + stopped;
+    if (d.placed < d.total) return `${d.placed} of ${d.total} objects on the map; `
+      + 'the others are added as their vectors are ready.' + stopped;
+    return `${d.total} objects, placed by similarity. Scroll to zoom, drag to move, hover for the card.`;
+  }
+
+  function setMapStatus(text) {
+    mapStatus.textContent = text;
+    mapEmpty.textContent = text;
+    mapEmpty.hidden = mapPoints.size > 0;
+  }
+
+  function addMapPoints(points) {
+    for (const p of points) {
+      const item = p.item;
+      if (mapPoints.has(item.id)) continue;
+      const src = sourceOf(item);
+      const el = document.createElement('img');
+      el.className = 'map-pt' + (src ? (src.side === 'main' ? ' words' : ' alt') : '');
+      el.alt = '';
+      el.draggable = false;
+      el.style.setProperty('--x', p.x);
+      el.style.setProperty('--y', p.y);
+      // A placeholder image (404) falls through to the object's next image, then to an empty square.
+      const imgs = imagesOf(item);
+      let idx = 0;
+      el.onerror = () => {
+        if (++idx < imgs.length) el.src = thumbUrl(imgs[idx], MAP_THUMB);
+        else { el.onerror = null; el.removeAttribute('src'); }
+      };
+      if (imgs.length) el.src = thumbUrl(imgs[0], MAP_THUMB);
+      el.addEventListener('mouseenter', () => showMapCard(item.id));
+      el.addEventListener('mouseleave', scheduleHideMapCard);
+      mapPoints.set(item.id, { item, x: p.x, y: p.y, el });
+      refreshMapPoint(item.id);
+      mapLayer.appendChild(el);
+    }
+  }
+
+  function refreshMapPoint(itemId) {
+    const p = mapPoints.get(itemId);
+    if (!p) return;
+    p.el.classList.toggle('kept', isKept(itemId));
+    p.el.classList.toggle('negative', isNegative(itemId));
+  }
+
+  // Zoom and pan only change the layer's variables; the CSS places the points.
+  // Thumbnails grow with the square root of the zoom, so zooming in spreads them out.
+  function applyMapView() {
+    const v = mapViewport, s = mapLayer.style;
+    v.size = Math.min(26 * Math.sqrt(v.k / v.fit), 96);
+    v.hs = Math.max(1.4, 72 / v.size);   // hover: at least ~72 px
+    s.setProperty('--k', v.k);
+    s.setProperty('--tx', v.tx);
+    s.setProperty('--ty', v.ty);
+    s.setProperty('--size', v.size.toFixed(1));
+    s.setProperty('--hs', v.hs.toFixed(2));
+  }
+
+  function fitMap() {
+    const w = mapBox.clientWidth, h = mapBox.clientHeight;
+    if (!w || !h) return;   // not visible yet
+    Object.assign(mapViewport, { k: 0.45 * Math.min(w, h), tx: w / 2, ty: h / 2 });
+    mapViewport.fit = mapViewport.k;
+    hideMapCard();
+    applyMapView();
+  }
+
+  // Zoom by factor f around (mx, my), in px from the map's top left.
+  function zoomMap(f, mx = mapBox.clientWidth / 2, my = mapBox.clientHeight / 2) {
+    const v = mapViewport;
+    if (!v.fit) return;
+    const k = Math.min(Math.max(v.k * f, v.fit * 0.5), v.fit * 30);
+    v.tx = mx - (mx - v.tx) * (k / v.k);
+    v.ty = my - (my - v.ty) * (k / v.k);
+    v.k = k;
+    hideMapCard();
+    applyMapView();
+  }
+
+  function showMapCard(itemId) {
+    if (mapDrag?.moved) return;
+    clearTimeout(mapHideTimer);
+    const p = mapPoints.get(itemId);
+    if (!p) return;
+    if (mapActive !== itemId) {
+      if (mapActive) mapPoints.get(mapActive)?.el.classList.remove('active');
+      mapActive = itemId;
+      p.el.classList.add('active');
+      mapCard.innerHTML = cardHTML(p.item);
+      wireCard(mapCard.firstElementChild, p.item, true);
+      mapCard.hidden = false;
+    }
+    // Beside the enlarged thumbnail, touching it, so the pointer can move onto the card.
+    const v = mapViewport;
+    const px = v.tx + p.x * v.k, py = v.ty + p.y * v.k, half = v.size * v.hs / 2;
+    const w = mapBox.clientWidth, h = mapBox.clientHeight;
+    const cw = mapCard.offsetWidth, ch = mapCard.offsetHeight;
+    let left = px + half - 2;
+    if (left + cw > w - 4) left = px - half + 2 - cw;
+    mapCard.style.left = Math.max(4, left) + 'px';
+    mapCard.style.top  = Math.max(4, Math.min(py - ch / 2, h - ch - 4)) + 'px';
+  }
+
+  // A short delay, so the pointer can cross from the thumbnail to its card.
+  function scheduleHideMapCard() {
+    clearTimeout(mapHideTimer);
+    mapHideTimer = setTimeout(hideMapCard, 250);
+  }
+
+  function hideMapCard() {
+    clearTimeout(mapHideTimer);
+    if (mapActive) mapPoints.get(mapActive)?.el.classList.remove('active');
+    mapActive = null;
+    mapCard.hidden = true;
+    mapCard.innerHTML = '';
+  }
+
+  function endMapDrag() {
+    mapDrag = null;
+    mapBox.classList.remove('dragging');
+  }
+
+  mapCard.addEventListener('mouseenter', () => clearTimeout(mapHideTimer));
+  mapCard.addEventListener('mouseleave', scheduleHideMapCard);
+
+  // Mouse wheel, two-finger scroll and (Chrome, Firefox: ctrl + wheel) pinch zoom.
+  mapBox.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (mapGesture) return;
+    const r = mapBox.getBoundingClientRect();
+    const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    zoomMap(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.002)), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  // Safari reports a trackpad pinch as gesture events.
+  mapBox.addEventListener('gesturestart', e => { e.preventDefault(); mapGesture = { k: mapViewport.k }; });
+  mapBox.addEventListener('gesturechange', e => {
+    e.preventDefault();
+    if (!mapGesture) return;
+    const r = mapBox.getBoundingClientRect();
+    zoomMap(mapGesture.k * e.scale / mapViewport.k, e.clientX - r.left, e.clientY - r.top);
+  });
+  mapBox.addEventListener('gestureend', e => { e.preventDefault(); mapGesture = null; });
+
+  // Drag to pan (from anywhere on the map but the card and the buttons).
+  mapBox.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('#map-card, #map-tools')) return;
+    mapDrag = { x: e.clientX, y: e.clientY, tx: mapViewport.tx, ty: mapViewport.ty, moved: false };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!mapDrag) return;
+    const dx = e.clientX - mapDrag.x, dy = e.clientY - mapDrag.y;
+    if (!mapDrag.moved) {
+      if (Math.hypot(dx, dy) < 4) return;
+      mapDrag.moved = true;
+      mapBox.classList.add('dragging');
+      hideMapCard();
+    }
+    mapViewport.tx = mapDrag.tx + dx;
+    mapViewport.ty = mapDrag.ty + dy;
+    applyMapView();
+  });
+  window.addEventListener('pointerup', endMapDrag);
+  window.addEventListener('pointercancel', endMapDrag);
+
+  document.querySelectorAll('#map-tools button').forEach(btn => btn.addEventListener('click', () => {
+    if (btn.dataset.zoom === 'fit') fitMap();
+    else zoomMap(btn.dataset.zoom === 'in' ? 1.5 : 1 / 1.5);
+  }));
+  document.querySelectorAll('.pool-tab').forEach(tab =>
+    tab.addEventListener('click', () => showPoolView(tab.dataset.view)));
+
   /* ── Session state ──────────────────────────────────────────────────── */
   // The page state lives in sessionStorage (this tab only, gone when the tab
   // closes), so going to the exhibition canvas and back, or reloading, returns
@@ -1439,7 +1836,7 @@
     const state = {
       searchId, searchSeed, searchInputs, feed, seenIds, sources, poolSize, candidateCount,
       exhausted, poolStats, feedbackAtLastChunk, selected, negatives,
-      currentConcepts, meta,
+      currentConcepts, meta, poolView,
       keyword: keywordInput.value,
       theme: themeInput.value,
       surprise: surpriseInput.value,
@@ -1484,6 +1881,7 @@
       renderSources();
       renderFeed();
       renderFeatureStats(poolStats, currentConcepts, poolSize);
+      if (state.poolView === 'map') showPoolView('map');   // the map comes from the server again
     }
   }
 

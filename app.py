@@ -12,6 +12,7 @@ import numpy as np
 from flask import Flask, Response, abort, jsonify, render_template, request, send_file
 
 import config
+from modules import map_layout
 from modules.alternative_queries.base import MAIN, MAIN_SIDE, Source
 from modules.artifact import Artifact
 from modules.base import ChatModelError, SelectionHistory
@@ -65,17 +66,24 @@ def index():
     )
 
 
+MAP_THUMB_SIZE = 128   # px, the map's points (/thumb?size=128)
+
+
 @app.route("/thumb")
 def thumb():
     """
-    Small cached thumbnail of a collection image: ?url=<original image URL>.
+    Small cached thumbnail of a collection image: ?url=<original image URL>,
+    optionally &size=128 for the map's smaller copy.
     404 when the image is the collection's "not available" placeholder (the
     card then tries the artifact's next image), 502 when it can't be fetched.
     """
     url = request.args.get("url", "")
     if not IMAGES.is_allowed(url):
         abort(403)
-    path, is_placeholder = IMAGES.thumbnail(url)
+    size = request.args.get("size", type=int)
+    if size is not None and size != MAP_THUMB_SIZE:
+        abort(400)
+    path, is_placeholder = IMAGES.small(url, size) if size else IMAGES.thumbnail(url)
     if path is None:
         abort(404 if is_placeholder else 502)
     return send_file(path, mimetype="image/jpeg", max_age=7 * 24 * 3600)
@@ -236,6 +244,48 @@ def feed_next():
     summary = {k: debug[k] for k in ("mode", "n_pos", "n_neg") if debug and k in debug}
     return jsonify({"displayed": displayed, "pool_size": session.n_working, "remaining": remaining,
                     "stats": stats, "debug": summary})
+
+
+_MAP_LOCK = threading.Lock()   # one layout computation at a time: positions are only ever added
+
+
+@app.route("/map/<search_id>")
+def map_points(search_id):
+    """
+    The map tab (documentation/README.md §7.2): the working pool as 2D
+    positions of its object vectors (modules/map_layout.py). ?from=k returns
+    only the points after the first k, so the page asks for what is new.
+
+    Positions never move once placed: the first layout waits until about
+    half the working pool has vectors, later objects are placed near their
+    most similar placed ones. The page polls until placed == total.
+
+    Returns {points: [{x, y, item}], placed, ready, total} (x, y in [-1, 1];
+    ready: working-pool objects with a vector); 410 {expired: true} when the
+    session is gone; 503 without EMBEDDING.
+    """
+    session = SESSIONS.get(search_id)
+    if session is None:
+        return jsonify({"error": "This search has expired.", "expired": True}), 410
+    embedding = MODULES.get("embedding")
+    if embedding is None:
+        return jsonify({"error": "The map needs object vectors: set EMBEDDING in .env."}), 503
+    start = max(request.args.get("from", 0, type=int), 0)
+
+    with session.lock:
+        working = session.working()
+    embedding.ensure(working, POOL)   # cached ones are skipped; queues any the cache lost (e.g. after a restart)
+    ids, vectors = embedding.matrix([item["id"] for item in working], embedding.encoder.views[0])
+    with _MAP_LOCK:
+        new = map_layout.extend(session.layout, ids, vectors, len(working), seed=session.seed)
+        if new:
+            with session.lock:
+                session.layout.update(new)
+            SESSIONS.save(session)
+    with session.lock:
+        placed = list(session.layout.items())
+        points = [{"x": xy[0], "y": xy[1], "item": session.items[i]} for i, xy in placed[start:]]
+    return jsonify({"points": points, "placed": len(placed), "ready": len(ids), "total": len(working)})
 
 
 # Thumbnail prefetch: the first real thumbnail of each working-pool object,

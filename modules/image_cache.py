@@ -10,6 +10,7 @@ skipped in favour of an artifact's next image.
 
 Cache layout (persists across restarts):
     <cache_dir>/<sha1(url)>.jpg           thumbnail
+    <cache_dir>/<sha1(url)>-128.jpg       a smaller copy, for the map (small())
     <cache_dir>/<sha1(url)>.placeholder   marker: this URL is a placeholder
 
 Only URLs on allowed hosts are fetched, so /thumb cannot be used as an open proxy.
@@ -99,6 +100,30 @@ class ImageCache:
             img.save(tmp, "JPEG", quality=82, optimize=True)
             tmp.replace(thumb)  # atomic: readers never see a half-written file
             return thumb, False
+
+    def small(self, url: str, size: int) -> tuple[pathlib.Path | None, bool]:
+        """
+        Like thumbnail(), at most `size` px on the longest side (the map's
+        128 px points). Made once from the cached thumbnail and stored next
+        to it as <sha1(url)>-<size>.jpg.
+        """
+        if size >= self._size:
+            return self.thumbnail(url)
+        small = self._dir / f"{self._key(url)}-{size}.jpg"
+        if small.exists():
+            return small, False
+        thumb, is_placeholder = self.thumbnail(url)
+        if thumb is None:
+            return None, is_placeholder
+        try:
+            img = Image.open(thumb)
+            img.thumbnail((size, size))
+            tmp = small.with_suffix(f".{threading.get_ident()}.tmp")
+            img.save(tmp, "JPEG", quality=82, optimize=True)
+            tmp.replace(small)
+        except Exception:
+            return thumb, False   # the full thumbnail will do
+        return small, False
 
     # ── Private ──────────────────────────────────────────────────────────────
 

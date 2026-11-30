@@ -30,6 +30,15 @@ def test_store_survives_a_restart(tmp_path):
     assert again.inputs["keywords"] == "masker"
 
 
+def test_map_layout_is_saved_in_placing_order(tmp_path):
+    store = SessionStore(str(tmp_path))
+    s = _session(store)
+    s.layout.update({"o3": [0.5, -0.5], "o1": [0.0, 1.0]})
+    store.put(s)
+    again = SessionStore(str(tmp_path)).get(s.id)
+    assert list(again.layout.items()) == [("o3", [0.5, -0.5]), ("o1", [0.0, 1.0])]
+
+
 def test_evicted_sessions_come_back_from_disk_as_one_object(tmp_path):
     store = SessionStore(str(tmp_path), max_in_memory=1)
     first, second = _session(store), _session(store)
