@@ -35,8 +35,8 @@ User types keywords, a description and sets surprise s (0 … 1)
   [TextRelevance] description ⋅ metadata text ──▶ z per candidate (short records shrunk)
         │
         ▼
-  sampling (SAMPLING): pooled = every candidate by text score at temperature τ(s);
-  by_query = share s per query, each query best first ──▶ working pool (WORKING_POOL_SIZE,
+  sampling (SAMPLING): by_query = share s per query, each query best first;
+  pooled = every candidate by text score at temperature τ(s) ──▶ working pool (WORKING_POOL_SIZE,
         │                                      sampled order), held in a [SearchSession]
         ├─▶ [Embedding] vectors per object (optional, background, cached)
         ▼

@@ -40,9 +40,9 @@
 <text x="535.0" y="361.0" text-anchor="middle" font-size="11" fill="#4A5368">item: metadata in one line</text>
 <rect x="640" y="295" width="170" height="90" rx="7" fill="#FFFFFF" stroke="#5B6B8C" stroke-width="1.3"/>
 <text x="725.0" y="322.2" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Surprise-aware sampling</text>
-<text x="725.0" y="339.2" text-anchor="middle" font-size="11" fill="#4A5368">all candidates together,</text>
-<text x="725.0" y="353.8" text-anchor="middle" font-size="11" fill="#4A5368">by softmax(z/τ);</text>
-<text x="725.0" y="368.2" text-anchor="middle" font-size="11" fill="#4A5368">s flattens τ (1: random)</text>
+<text x="725.0" y="339.2" text-anchor="middle" font-size="11" fill="#4A5368">per position: a query,</text>
+<text x="725.0" y="353.8" text-anchor="middle" font-size="11" fill="#4A5368">alternatives with prob. s;</text>
+<text x="725.0" y="368.2" text-anchor="middle" font-size="11" fill="#4A5368">then its most relevant</text>
 <rect x="640" y="425" width="170" height="90" rx="7" fill="#FFF4CC" stroke="#C9A227" stroke-width="1.3"/>
 <text x="725.0" y="459.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">Working pool</text>
 <text x="725.0" y="476.5" text-anchor="middle" font-size="11" fill="#5C4A12">N ≈ a few hundred</text>
@@ -93,7 +93,7 @@
 <path d="M620,340 L640,340" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
 <path d="M325,62 L325.0,54.0 Q325,47 332.0,47.0 L718.0,47.0 Q725,47 725.0,54.0 L725,295" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
 <rect x="444.8" y="38.5" width="88.4" height="17" rx="3" fill="#FFFFFF" fill-opacity="0.92"/>
-<text x="489.0" y="50.5" text-anchor="middle" font-size="10.5" font-style="italic" fill="#3B4252">s sets τ</text>
+<text x="489.0" y="50.5" text-anchor="middle" font-size="10.5" font-style="italic" fill="#3B4252">s sets π</text>
 <path d="M725,385 L725,425" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
 <path d="M810,470 L860,470" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>
 <path d="M945,425 L945,286" fill="none" stroke="#3B4252" stroke-width="1.3" marker-end="url(#arr)"/>

@@ -171,7 +171,7 @@ $$z_i \leftarrow \lambda_i\, z_i, \qquad \lambda_i = \frac{\ell_i}{\ell_i + \ell
 
 where $\ell_i$ is the length of the text in tokens and $\ell_0 \approx 20$–$30$. At this stage such objects are then neither buried nor boosted.
 
-**Limitation.** Not buried is not the same as not penalised. The shrinkage keeps a short record at the pool mean, but the sampling still favours high scores. At the default surprise (s = 0.25, τ = 1/3 with `pooled` sampling, §5.2), a well-matching long record (z ≈ 2) is about 400× more likely per draw than a short record at the mean; at s = 0.5 (τ = 1), about 7×. So at low surprise, short records enter the working pool, and the feed, after the well-documented matches; for masks that is the 43 % of records without a description (§15). Images cannot correct this here, because this stage runs over thousands of candidates. They count only later, once the curator gives feedback on the working pool's image + text vectors (§7.1). A higher *s* flattens the temperature and gives short records more room. Considered and not built: scoring each record only against records of similar length, treating short records' scores as uncertain, and adding broader thesaurus labels to short texts.
+**Limitation.** Not buried is not the same as not penalised. The shrinkage keeps a short record at the pool mean, but the sampling still favours high scores. With `by_query` (§5.2) each query shows its objects strictly by score, so a short record at the mean comes after every better-scoring record of its query. With `pooled` at s = 0.25 (τ = 1/3), a well-matching long record (z ≈ 2) is about 400× more likely per draw than a short record at the mean; at s = 0.5 (τ = 1), about 7×. So at low surprise, short records enter the working pool, and the feed, after the well-documented matches; for masks that is the 43 % of records without a description (§15). Images cannot correct this here, because this stage runs over thousands of candidates. They count only later, once the curator gives feedback on the working pool's image + text vectors (§7.1). With `pooled`, a higher *s* flattens the temperature and gives short records more room; with `by_query`, it only moves cards between queries. Considered and not built: scoring each record only against records of similar length, treating short records' scores as uncertain, and adding broader thesaurus labels to short texts.
 
 ### 5.2 Surprise-aware sampling (Implemented: `modules/sampling.py`)
 
@@ -181,7 +181,11 @@ Each object belongs to one *group*:
 
 The group gives the tag on the card (§7.1). Whether it also steers the sampling depends on the method. There are two methods, switched with `SAMPLING` in `.env`, and both put *all* candidates in one order.
 
-**`pooled` (default): one pool, by relevance.** All candidates are sampled together, whichever query found them. The sample is drawn without replacement from $\text{softmax}(z/\tau)$, using the Gumbel-top-k trick (Kool et al. 2019): $\text{key}_i = z_i/\tau + G_i$ with $G_i \sim \text{Gumbel}(0,1)$, then sort by key. Surprise flattens the distribution:
+**`by_query` (default): a share s per query.** Every position first draws a query: q₀ with probability $\pi_0 = 1 - s$, while the alternatives share $s$ equally (renormalised over the queries that still have objects). It then takes *that query's most relevant object not drawn yet*. The share holds at every position, whatever the queries' sizes: 5,000 main-query objects don't drown 200 alternative ones, and a third alternative query doesn't raise the alternatives' total share. At N = 300 and s = 0.3 there are 90 ± 8 alternative objects (checked in `tests/test_sampling.py`, also for positions 270–300). No temperature is involved: within a query, the order is by relevance.
+
+The first version of `by_query` also sampled *within* each query, at a temperature rising from 0.25 to 2 with *s*. That randomness buried the alternatives' best objects. In the Winti search ("amuletten, Suriname", below), the broader type query held 10 Winti objects among its 12 most relevant, and the sampling spread them as deep as position 205. A single Gumbel-top-k over $\pi_g \cdot \text{softmax}_g(z/\tau)$ does not work either: it holds the share *s* only for the first draws, then drifts toward the larger group.
+
+**`pooled`: one pool, by relevance.** All candidates are sampled together, whichever query found them. The sample is drawn without replacement from $\text{softmax}(z/\tau)$, using the Gumbel-top-k trick (Kool et al. 2019): $\text{key}_i = z_i/\tau + G_i$ with $G_i \sim \text{Gumbel}(0,1)$, then sort by key. Surprise flattens the distribution:
 
 $$\tau(s) = \tau_{½}\,\frac{s}{1-s}$$
 
@@ -195,30 +199,28 @@ $$\tau(s) = \tau_{½}\,\frac{s}{1-s}$$
 
 The alternatives get no fixed share. They come in as far as their relevance and their number allow.
 
-**`by_query`: a share s per query.** Every position first draws a query: q₀ with probability $\pi_0 = 1 - s$, while the alternatives share $s$ equally (renormalised over the queries that still have objects). It then takes *that query's most relevant object not drawn yet*. The share holds at every position, whatever the queries' sizes: 5,000 main-query objects don't drown 200 alternative ones, and a third alternative query doesn't raise the alternatives' total share. At N = 300 and s = 0.3 there are 90 ± 8 alternative objects (checked in `tests/test_sampling.py`, also for positions 270–300). No temperature is involved: within a query, the order is by relevance.
-
-The first version of `by_query` also sampled *within* each query, at a temperature rising from 0.25 to 2 with *s*. That randomness buried the alternatives' best objects. In the Winti search ("amuletten, Suriname", below), the broader type query held 10 Winti objects among its 12 most relevant, and the sampling spread them as deep as position 205. A single Gumbel-top-k over $\pi_g \cdot \text{softmax}_g(z/\tau)$ does not work either: it holds the share *s* only for the first draws, then drifts toward the larger group.
-
 **What the choice changes.** The table below is a replay on the saved candidates of two searches (40 seeds; the first 30 cards). "Winti" counts the alternative objects whose record mentions Winti.
 
-| s | `pooled`: alternatives / Winti | `by_query`: alternatives / Winti |
+| s | `by_query`: alternatives / Winti | `pooled`: alternatives / Winti |
 |---|---|---|
 | "amuletten, Suriname" (q₀ 40, alternatives 370) | | |
-| 0.25 | 69 % / 2.7 | 26 % / 3.0 |
-| 0.5 | 84 % / 1.4 | 51 % / 5.0 |
-| 1 | 90 % / 0.5 | 100 % / 6.0 |
+| 0.25 | 26 % / 3.0 | 69 % / 2.7 |
+| 0.5 | 51 % / 5.0 | 84 % / 1.4 |
+| 1 | 100 % / 6.0 | 90 % / 0.5 |
 | "Africa" (q₀ 18, alternatives 416) | | |
-| 0.25 | 89 % | 40 % (q₀ runs out after 18) |
-| 1 | 95 % | 100 % |
+| 0.25 | 40 % (q₀ runs out after 18) | 89 % |
+| 1 | 100 % | 95 % |
 
-- With `pooled`, *s* acts only through the temperature. The alternatives' share follows their size: a large alternative fills most of the feed at any s > 0. Relevant alternative objects come early at low *s* and are diluted as *s* rises.
 - With `by_query`, *s* sets the alternatives' share directly, and each query shows its best objects first, so the relevant alternatives come at s ≈ 0.5.
+- With `pooled`, *s* acts only through the temperature. The alternatives' share follows their size: a large alternative fills most of the feed at any s > 0. Relevant alternative objects come early at low *s* and are diluted as *s* rises.
+
+The evaluation of 30 November (three searches with abstract themes, first 30 cards, judged against a rubric written beforehand) points the same way. At s = 0.5, `by_query` showed 22, 7 and 12 on-theme cards from the searched place; `pooled` showed 8, 6 and 7. `by_query` keeps the main query in view (about half the cards) and puts each alternative's best objects first. It costs a little diversity: a Shannon index of 1.87 against 2.18 in the Winti search. Hence the default.
 
 At s = 0 the two agree: no alternative queries run, and q₀ is sorted by relevance.
 
 **Order.** The working pool keeps this order. The order of *all* candidates is stored: when the feed runs out, the working pool grows with the next N in the same order.
 
-Starting values to tune: `SAMPLING=pooled`, $\tau_{½} = 1$ (in standard deviations of *z*; `SURPRISE_TAU`), N = 300 (`WORKING_POOL_SIZE`).
+Starting values to tune: `SAMPLING=by_query`, N = 300 (`WORKING_POOL_SIZE`); for `pooled`, $\tau_{½} = 1$ (in standard deviations of *z*; `SURPRISE_TAU`).
 
 The feed (§7.1) shows this order until the curator gives feedback. After that, a share *s* of every chunk keeps following it.
 
@@ -276,10 +278,10 @@ shown shuffled together
 | s | Before feedback | After feedback |
 |---|---|---|
 | 0 | by relevance | ranked by the feedback score; no surprise cards |
-| 0.5 | sampled at τ = 1 | half ranked, half surprise cards |
-| 1 | uniform random (`pooled`) | only surprise cards: feedback has no effect, every chunk is random |
+| 0.5 | half from q₀, half from the alternatives, each by relevance | half ranked, half surprise cards |
+| 1 | only the alternatives (`pooled`: uniform random) | only surprise cards: feedback has no effect (`pooled`: every chunk is random) |
 
-An earlier version gave each slot of a chunk to a query (q₀ with 1 − s, the alternatives with *s*; `SurpriseMix`), so that the alternatives kept their share after feedback. The surprise cards replace it. With `SAMPLING=by_query` they still bring the alternatives at a share *s*.
+An earlier version gave each slot of a chunk to a query (q₀ with 1 − s, the alternatives with *s*; `SurpriseMix`), so that the alternatives kept their share after feedback. The surprise cards replace it. With `SAMPLING=by_query` (the default) they still bring the alternatives at a share *s*.
 
 **Rerank's score:**
 
@@ -429,7 +431,7 @@ So the first feed chunk would arrive after **~35 s**, and the fused vectors take
    - q₀ with `POOL_LIMIT`, concepts expanded before querying;
    - adaptive broader alternative queries;
    - the text score with mpnet, shrunk for short records;
-   - surprise sampling (`pooled`, or `by_query`);
+   - surprise sampling (`by_query`, or `pooled`);
    - the search session;
    - the infinite-scroll feed: rerank with a share *s* of surprise cards per chunk, source tags and the re-ranked divider;
    - thumbnail prefetch.
@@ -460,7 +462,7 @@ Reused as they are: ConceptMatcher, ConceptQuery (as q₀), ArtifactFetcher, Ima
 2. `POOL_LIMIT` (now 1,000); random order or paging when q₀ has more matches.
 3. N (now 300) and the number of image tokens (the compute budget).
 4. The stage-2 text model: mpnet (used now) or EmbeddingGemma 2.
-5. The sampling method (now `pooled`; `by_query` is one setting away) and τ½ (now 1). With `by_query`: an equal (now) or relevance-weighted split of π among the alternatives.
+5. The sampling method (now `by_query`; `pooled` is one setting away, with τ½ = 1). With `by_query`: an equal (now) or relevance-weighted split of π among the alternatives.
 6. The map projection: t-SNE, UMAP or PCA.
 7. ~~A server-side search session~~ → *decided and built* (§9).
 8. The chunk size k (now 9). Cards now show their source.

@@ -71,7 +71,7 @@ N_PER_BATCH = int(os.getenv("N_PER_BATCH", "9"))   # cards per feed chunk
 POOL_LIMIT        = int(os.getenv("POOL_LIMIT", "1000"))          # objects from the main query
 WORKING_POOL_SIZE = int(os.getenv("WORKING_POOL_SIZE", "300"))    # N: objects sampled for the feed
 DEFAULT_SURPRISE  = float(os.getenv("DEFAULT_SURPRISE", "0.25"))  # the slider's starting value
-SAMPLING          = os.getenv("SAMPLING", "pooled").strip() or "pooled"   # pooled | by_query (modules/sampling.py)
+SAMPLING          = os.getenv("SAMPLING", "by_query").strip() or "by_query"   # by_query | pooled (modules/sampling.py)
 SURPRISE_TAU      = float(os.getenv("SURPRISE_TAU", "1.0"))       # pooled: temperature at s = ½ (std. dev. of z)
 SPARQL_TIMEOUT    = float(os.getenv("SPARQL_TIMEOUT", "60"))      # seconds without an answer per query
 

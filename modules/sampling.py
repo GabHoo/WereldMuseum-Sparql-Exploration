@@ -7,7 +7,16 @@ standardised, §5.1) and a group: the curator's own query (q0) or the
 alternative query that found it. SAMPLING in .env picks one of two methods;
 both return the indices of all candidates in sampled order.
 
-pooled (default)
+by_query (default)
+    Every position first draws a query: q0 with probability 1 − s, the
+    alternatives share s equally (renormalised over the queries that still
+    have objects). It then takes that query's most relevant object not drawn
+    yet. The share s holds at every position whatever the queries' sizes, so
+    thousands of main-query objects do not drown a few hundred alternative
+    ones. A query with weight 0 gets a tiny weight (_FLOOR): its objects
+    come only after every other query is exhausted.
+
+pooled
     All candidates in one pool: a sample without replacement from
     softmax(z / τ(s)), drawn with the Gumbel-top-k trick (Kool et al. 2019):
 
@@ -20,15 +29,6 @@ pooled (default)
     plays no part: the alternatives come in as far as their relevance (and
     their number) lets them.
 
-by_query
-    Every position first draws a query: q0 with probability 1 − s, the
-    alternatives share s equally (renormalised over the queries that still
-    have objects). It then takes that query's most relevant object not drawn
-    yet. The share s holds at every position whatever the queries' sizes, so
-    thousands of main-query objects do not drown a few hundred alternative
-    ones. A query with weight 0 gets a tiny weight (_FLOOR): its objects
-    come only after every other query is exhausted.
-
 The first WORKING_POOL_SIZE objects of the order form the working pool, and
 the feed shows them in this order until the curator gives feedback
 (modules/selection/rerank_strategy.py).
@@ -37,7 +37,7 @@ import numpy as np
 
 from modules.alternative_queries.base import MAIN
 
-METHODS = ("pooled", "by_query")
+METHODS = ("by_query", "pooled")
 _FLOOR = 1e-12
 
 
