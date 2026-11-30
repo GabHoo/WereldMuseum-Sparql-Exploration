@@ -14,7 +14,9 @@ class RandomStrategy(SelectionStrategy):
     def __init__(self, rng: random.Random | None = None):
         self._rng = rng or random.Random()
 
-    def select(self, pool: list, n: int, history: SelectionHistory, among=None) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory, among=None,
+               seed: int | None = None) -> list:
+        rng = random.Random(seed) if seed is not None else self._rng
         rejected = set(history.rejected)
         cands = [item for item in unseen(pool, history, among) if item["id"] not in rejected]
-        return self._rng.sample(cands, min(n, len(cands)))
+        return rng.sample(cands, min(n, len(cands)))

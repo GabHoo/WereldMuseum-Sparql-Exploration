@@ -207,6 +207,7 @@ Picks which N items to show the user from the remaining pool, using feedback his
 | | `n: int` — number of items to return |
 | | `history: SelectionHistory` — `accepted` (ids of every kept item, also from earlier searches), `rejected` (ids explicitly marked not relevant, also from earlier searches), `seen` (every id shown in this search) |
 | | `among: set \| None` — pick only from these ids (SurpriseMix passes one query group at a time); the rest of the pool is context, e.g. kept objects from other groups still count |
+| | `seed: int \| None` — when given, every random choice of the call comes from it. `app.py` derives one per chunk from the search seed and the number of cards seen, so the same search with the same keeps and rejections gives the same feed |
 | **Output** | `list[dict]` — up to n items from pool, none of them in `history.seen` or `history.rejected` |
 | **Side effect** | May write `item["score"]` / `item["selection"]`; they are saved with the search session |
 

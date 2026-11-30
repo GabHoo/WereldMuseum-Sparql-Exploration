@@ -73,6 +73,7 @@ WORKING_POOL_SIZE = int(os.getenv("WORKING_POOL_SIZE", "300"))    # N: objects s
 DEFAULT_SURPRISE  = float(os.getenv("DEFAULT_SURPRISE", "0.25"))  # the slider's starting value
 SURPRISE_TAU_MIN  = float(os.getenv("SURPRISE_TAU_MIN", "0.25"))  # temperature at s = 0 …
 SURPRISE_TAU_MAX  = float(os.getenv("SURPRISE_TAU_MAX", "2.0"))   # … and at s = 1 (in std. dev. of z)
+SPARQL_TIMEOUT    = float(os.getenv("SPARQL_TIMEOUT", "60"))      # seconds without an answer per query
 
 
 # ── Module builders ───────────────────────────────────────────────────────────
@@ -133,6 +134,7 @@ def _build_concept_matcher(key: str):
         return cls(
             thesaurus_files=files,
             sparql_endpoint_url=os.getenv("SPARQL_ENDPOINT_URL", ""),
+            timeout=SPARQL_TIMEOUT,
         )
     return cls()
 
@@ -140,7 +142,7 @@ def _build_concept_matcher(key: str):
 def _build_knowledge_base(key: str):
     cls = _load_class("knowledge_base", key)
     if key == "sparql_endpoint":
-        return cls(endpoint_url=os.getenv("SPARQL_ENDPOINT_URL", ""))
+        return cls(endpoint_url=os.getenv("SPARQL_ENDPOINT_URL", ""), timeout=SPARQL_TIMEOUT)
     if key == "rdf_file":
         return cls(file_path=os.getenv("RDF_FILE_PATH", ""))
     return cls()

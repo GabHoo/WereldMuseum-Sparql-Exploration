@@ -148,3 +148,16 @@ def test_works_around_the_baselines():
             assert len(chunk) == 10, name
             counts.update(i["sampling"]["group"] for i in chunk)
         assert abs(counts["alt"] / 200 - 0.3) < 0.08, name
+
+
+def test_same_seed_same_chunk():
+    vecs = _clusters({"a": 60, "b": 60, "c": 60})
+    pool = _pool(vecs, s=0.4)
+    history = SelectionHistory(seen=["a0", "b0"], accepted=["a0"], rejected=["b1"])
+
+    def chunk(instance_seed, call_seed):   # instance_seed: the strategies' own generators
+        mix = _mix(_rerank(FakeEmbedding(vecs), seed=instance_seed, explore=0.3), seed=instance_seed)
+        return [i["id"] for i in mix.select(pool, 10, history, seed=call_seed)]
+
+    assert chunk(1, 42) == chunk(2, 42)
+    assert chunk(1, 42) != chunk(1, 43)

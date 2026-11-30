@@ -21,6 +21,10 @@ the alternatives would sink out of view.
 With a single group (s = 0, no alternative found anything, or a pool without
 item["sampling"]) the call goes straight to the strategy.
 
+With a seed, the slot draw and the seeds of the strategy's calls all come
+from it: the same search at the same place in the feed, with the same keeps
+and rejections, gives the same chunk.
+
 Note for strategies that count batches (clustering's empty streak): they see
 group-sized calls, not whole chunks.
 """
@@ -43,7 +47,8 @@ class SurpriseMix(SelectionStrategy):
     def prepare(self, pool: list) -> None:
         self.strategy.prepare(pool)
 
-    def select(self, pool: list, n: int, history: SelectionHistory, among=None) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory, among=None,
+               seed: int | None = None) -> list:
         excluded = set(history.seen) | set(history.rejected)
         groups: dict = {}    # group → unseen ids, in pool order
         weights: dict = {}
@@ -60,15 +65,17 @@ class SurpriseMix(SelectionStrategy):
             return []
 
         if len(groups) == 1:
-            chunk = self.strategy.select(pool, n, history, among=among)
+            chunk = self.strategy.select(pool, n, history, among=among, seed=seed)
             inner = dict(getattr(self.strategy, "last_debug", None) or {})
             self.last_debug = {**inner, "groups": {next(iter(groups)): len(chunk)}}
             return chunk
 
-        slots = self._slots(groups, weights, total)
+        rng = np.random.default_rng(seed) if seed is not None else self._rng
+        sub_seed = (lambda: int(rng.integers(2 ** 32))) if seed is not None else (lambda: None)
+        slots = self._slots(groups, weights, total, rng)
         picks, inner = {}, {}
         for g, k in Counter(slots).items():
-            picks[g] = list(self.strategy.select(pool, k, history, among=set(groups[g])))
+            picks[g] = list(self.strategy.select(pool, k, history, among=set(groups[g]), seed=sub_seed()))
             inner[g] = dict(getattr(self.strategy, "last_debug", None) or {})
         chunk = [picks[g].pop(0) for g in slots if picks[g]]
 
@@ -76,7 +83,7 @@ class SurpriseMix(SelectionStrategy):
         if missing > 0:   # a strategy returned fewer than asked: top up from any group
             shown = {item["id"] for item in chunk}
             rest = {i for ids in groups.values() for i in ids if i not in shown}
-            chunk += self.strategy.select(pool, missing, history, among=rest)
+            chunk += self.strategy.select(pool, missing, history, among=rest, seed=sub_seed())
 
         modes = [d.get("mode") for d in inner.values()]
         self.last_debug = {
@@ -88,7 +95,8 @@ class SurpriseMix(SelectionStrategy):
         }
         return chunk
 
-    def _slots(self, groups: dict, weights: dict, total: int) -> list:
+    @staticmethod
+    def _slots(groups: dict, weights: dict, total: int, rng: np.random.Generator) -> list:
         """The group of each slot, drawn by π among the groups with unseen objects left."""
         names = list(groups)
         w = np.array([max(weights.get(g, 0.0), _FLOOR) for g in names], dtype=np.float64)
@@ -96,7 +104,7 @@ class SurpriseMix(SelectionStrategy):
         slots = []
         for _ in range(total):
             p = np.where(left > 0, w, 0.0)
-            k = int(self._rng.choice(len(names), p=p / p.sum()))
+            k = int(rng.choice(len(names), p=p / p.sum()))
             slots.append(names[k])
             left[k] -= 1
         return slots

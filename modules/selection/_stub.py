@@ -26,7 +26,8 @@ class MySelectionStrategy(SelectionStrategy):
         Never store vectors.
         """
 
-    def select(self, pool: list, n: int, history: SelectionHistory, among=None) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory, among=None,
+               seed: int | None = None) -> list:
         """
         pool    : the working pool, in sampled order: items {id, title, score,
                   properties, sampling, selection?}; properties is the
@@ -39,6 +40,8 @@ class MySelectionStrategy(SelectionStrategy):
         among   : None, or a set of ids: pick only from these. SurpriseMix
                   passes one query group's ids at a time; the rest of the pool
                   is context (e.g. kept objects from other groups still count).
+        seed    : None, or an int: take every random choice of this call from
+                  random.Random(seed), so the same call draws the same.
 
         Return up to n items from unseen(pool, history, among).
         """

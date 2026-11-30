@@ -146,7 +146,7 @@ def search():
     displayed = []
     if working:
         MODULES["selection"].prepare(working)   # per-search work, e.g. clustering
-        displayed = MODULES["selection"].select(working, n, SelectionHistory())
+        displayed = MODULES["selection"].select(working, n, SelectionHistory(), seed=_chunk_seed(seed, 0))
         if embedding:
             embedding.ensure(displayed, DISPLAYED)   # feedback on these comes next
     # The chunk on screen first, then the rest of the working pool in feed order.
@@ -213,7 +213,7 @@ def feed_next():
             grown = session.grow(config.WORKING_POOL_SIZE)
             selection.prepare(session.working())
         working = session.working()
-        displayed = selection.select(working, n, history)
+        displayed = selection.select(working, n, history, seed=_chunk_seed(session.seed, len(history.seen)))
         debug = getattr(selection, "last_debug", None)
         shown = excluded | {item["id"] for item in displayed}
         remaining = sum(1 for i in session.order if i not in shown)
@@ -333,6 +333,13 @@ def _score_and_sample(items: list, sources: list, text: str, surprise: float, se
         item["sampling"] = {"group": g, "pi": round(weights[g], 6), "tau": round(tau, 4),
                             "z": round(float(zi), 4), "r": round(float(ri), 4)}
     return [items[i]["id"] for i in surprise_order(z, groups, weights, tau, np.random.default_rng(seed))]
+
+
+def _chunk_seed(search_seed: int, n_seen: int) -> int:
+    """The selection's seed for one feed chunk: the same search at the same
+    place in the feed (n_seen cards shown) draws the same chunk, given the
+    same keeps and rejections."""
+    return int(np.random.SeedSequence([search_seed, n_seen]).generate_state(1)[0])
 
 
 def _source_summaries(sources: list, items: list, working: list) -> list:

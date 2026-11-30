@@ -120,9 +120,10 @@ def _prompt_to_uris(prompt: str, thesaurus: dict) -> set:
 class ThesaurusMatcher(ConceptMatcher):
     """Keyword → thesaurus concepts, by label substring match (see the module docstring)."""
 
-    def __init__(self, thesaurus_files: list = None, sparql_endpoint_url: str = ""):
+    def __init__(self, thesaurus_files: list = None, sparql_endpoint_url: str = "", timeout: float = 60):
         self._thesaurus = _load_thesaurus(*(thesaurus_files or []))
         self._endpoint_url = sparql_endpoint_url
+        self._timeout = timeout
         self._feature_cache: dict[str, str] = {}
 
     def match(self, nl_query: str) -> list:
@@ -147,6 +148,7 @@ class ThesaurusMatcher(ConceptMatcher):
                 sparql = SPARQLWrapper(self._endpoint_url)
                 sparql.setQuery(_ANCESTOR_QUERY.format(uri=uri))
                 sparql.setReturnFormat(JSON)
+                sparql.setTimeout(self._timeout)
                 results = sparql.query().convert()
                 # One row per ancestor label. The first label that names a
                 # top-level category decides; the for/else breaks out of both
@@ -161,7 +163,7 @@ class ThesaurusMatcher(ConceptMatcher):
                         continue
                     break
             except Exception:
-                pass   # endpoint unreachable: keep _DEFAULT_FEATURE
+                return key   # endpoint unreachable or too slow: _DEFAULT_FEATURE, not cached, so the next search asks again
         self._feature_cache[uri] = key
         return key
 

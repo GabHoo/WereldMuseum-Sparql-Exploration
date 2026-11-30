@@ -352,6 +352,7 @@ Before phase 1 the server was stateless: the browser sent the whole pool, 100 ob
 - **Curator decisions** never live on the server: what was kept, rejected or seen comes with every request, as before.
 - **Concurrency.** Different searches never share a session. Within one, each request holds the session's lock while it reads or changes it, which takes milliseconds. Scrolling only reads (the strategy writes a score on each item). The pool changes only when it grows. Slow work (SPARQL, encoding) happens before taking the lock. Loading a session from disk holds the store's lock, so two requests always get the same session object.
 - **Refresh.** The page saves `search_id`, the inputs, the cards, the history and the selection in `sessionStorage`, and redraws the feed from there without asking the server. If the server has lost the session anyway, `/feed/next` answers `410`. The page then reruns the search with the same inputs and seed, which gives the same pool, and continues; cards already shown never return.
+- **Repeatable.** The seed fixes the pool and also the feed: each chunk's random choices (which query fills each slot, rerank's exploration and shuffle) come from the search seed and the number of cards seen. The same inputs, seed, keeps and rejections give the same cards, which makes demos and evaluation runs repeatable.
 - **Ids** are random 32-character hex strings and are checked before use, so a crafted id can never become a file path.
 
 | Method | Path | Request | Response |

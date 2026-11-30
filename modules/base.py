@@ -124,12 +124,16 @@ class SelectionStrategy(ABC):
         """
 
     @abstractmethod
-    def select(self, pool: list, n: int, history: SelectionHistory, among=None) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory, among=None,
+               seed: int | None = None) -> list:
         """
         Pick up to n items to display from pool, excluding history.seen and
         history.rejected; with `among` (a set of ids), only from those. The
         rest of the pool stays context (e.g. for feedback).
         history.accepted / rejected hold the ids the user kept / passed over.
+        seed: when given, every random choice of this call comes from it, so
+        the same call draws the same (app.py derives it from the search seed
+        and the number of cards seen); None = the strategy's own generator.
         May mutate item["score"] / item["selection"].
         """
 

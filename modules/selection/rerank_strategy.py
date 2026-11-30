@@ -128,7 +128,9 @@ class RerankStrategy(SelectionStrategy):
         self._rng = rng or random.Random()
         self.last_debug: dict = {}   # what the last select() did, for the run log
 
-    def select(self, pool: list, n: int, history: SelectionHistory, among=None) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory, among=None,
+               seed: int | None = None) -> list:
+        rng = random.Random(seed) if seed is not None else self._rng
         excluded = set(history.seen) | set(history.rejected)
         cands = [item for item in pool
                  if item["id"] not in excluded and (among is None or item["id"] in among)]
@@ -151,11 +153,11 @@ class RerankStrategy(SelectionStrategy):
             item["score"] = round(float(value), 4)
 
         x = self.explore * n
-        n_explore = min(n, int(x) + (self._rng.random() < x - int(x)))
+        n_explore = min(n, int(x) + (rng.random() < x - int(x)))
         ranked = self._take(np.argsort(-score, kind="stable"), n - n_explore, accept, refused)
         taken = set(ranked)
         rest = [i for i in range(len(cands)) if i not in taken]
-        self._rng.shuffle(rest)
+        rng.shuffle(rest)
         explored = self._take(rest, n_explore, accept, rest)   # random, also without duplicates
 
         self.last_debug = {
@@ -170,7 +172,7 @@ class RerankStrategy(SelectionStrategy):
             "score_range":  [round(float(score.min()), 4), round(float(score.max()), 4)],
         }
         chunk = [cands[i] for i in ranked + explored]
-        self._rng.shuffle(chunk)
+        rng.shuffle(chunk)
         return chunk
 
     # ── Private ───────────────────────────────────────────────────────────────
