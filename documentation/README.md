@@ -47,7 +47,12 @@ The design responds on three fronts:
 
 *Figure 1. The pipeline. Dashed: runs only when s > 0, or proposed by the assistant and applied only after the curator confirms. To edit the figure, open [`figures/pipeline.drawio`](figures/pipeline.drawio) in draw.io: the desktop app, [app.diagrams.net](https://app.diagrams.net) (Open from → Device), or the VS Code extension "Draw.io Integration". Then export it as SVG over `pipeline.svg`. For PowerPoint, insert the SVG and use Convert to Shape to get editable boxes.*
 
-The stages form a funnel from cheap to expensive:
+The stages form a funnel from cheap to expensive. Each step narrows the pool through another modality, steered by another input of the curator: keywords narrow by metadata (thesaurus concepts and words in the records), the description by text, and keeps and rejections by image and text. Surprise *s* lets some objects in from beside the funnel at each step (Figure 2).
+
+![The funnel: each step narrows the pool through another modality](figures/funnel.svg)
+
+*Figure 2. The funnel. To edit it, open [`figures/funnel.drawio`](figures/funnel.drawio) in draw.io and export it as SVG over `funnel.svg`, as for Figure 1.*
+
 
 | Stage | Works on | Modality | Cost per object (§10) |
 |---|---|---|---|
@@ -654,7 +659,7 @@ Within one search result (1,000 masks that have an image link), the share of obj
 | Objecttrefwoord (`conceptscheme2`) | 6,065 | object type → `type` |
 | Cultuur (`conceptscheme3`) | 3,288 | cultural attribution; the ThesaurusMatcher also maps it to `place` |
 | Materiaal en techniek (`conceptscheme5`) | 1,378 | `material` |
-| Functie en techniek (`conceptscheme4`) | 1,291 | not used yet |
+| Functie en Context (`conceptscheme4`) | 1,291 | themes such as *begrafenis* → `context`: not an object's type, so the find queries leave them out; the text query looks them up as words |
 
 **Curated sets.** There are 277 `la:Set` nodes; 196 of them have members, 51,124 objects in total (via `la:member_of`). They are thematic groupings with titles such as "Asmat houtsnijwerk", "Marrons en religie" and "Kralenkleed Moçambique".
 
