@@ -1,13 +1,16 @@
 """
 ThesaurusMatcher — maps free-text keywords to thesaurus concept URIs.
 
-Algorithm (unchanged from the original KeywordMatching):
-  1. Split the prompt into words, drop filler words.
-  2. For each word, collect every concept whose labels contain it (substring).
+Algorithm (from the original KeywordMatching; see README.md in this folder):
+  1. Split the prompt into words, drop filler words (modules/words.py).
+  2. For each word, collect every concept with a label that contains it: a
+     word of 5+ letters anywhere in the label, a shorter word only at the
+     start of a word in it (so "rouw" no longer matches "vrouwen").
   3. Collapse each word's matches to a coherent superconcept by walking the
      `broad` column upward while two or more matches share a parent.
   4. Classify each resulting URI into a feature dimension by walking
-     skos:broader* on the live endpoint to its top-level category.
+     skos:broader* on the live endpoint to its top-level category: type,
+     place, material, or context (themes; not used by the find queries).
 
 Configure via .env:
     CONCEPT_MATCHER=thesaurus
@@ -19,11 +22,10 @@ concept, prefLabel, broad, altLabels (altLabels separated by " | ").
 """
 import csv
 import pathlib
-import re
 
 from modules.base import ConceptMatcher
+from modules.words import split_words, word_matcher
 
-_FILLER_WORDS = {"and", "the", "a", "an", "of", "in", "to", "with", "for", "from"}
 
 _ANCESTOR_QUERY = """
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
@@ -40,6 +42,10 @@ _CATEGORY_FEATURE_MAP = {
     "culturele herkomst":    "place",
     "geografische herkomst": "place",
     "materiaal en techniek": "material",
+    # Themes such as begrafenis, rouwritueel, familie. Objects never have them
+    # as their type (only as what they depict, crm:P138_represents), so the
+    # find queries ignore them and the text query looks them up as words.
+    "functie en context":    "context",
 }
 
 _DEFAULT_FEATURE = "type"  # when the endpoint is unset or the lookup fails
@@ -96,20 +102,17 @@ def _prompt_to_uris(prompt: str, thesaurus: dict) -> set:
     labels, and return a set of concept URIs — collapsed to coherent superconcepts
     where possible.
 
-    A word matches a label that *contains* it, not the other way round, and
-    words are not lemmatised: "houten" (wooden) matches labels containing
-    "houten", not the material "hout".
+    A word matches a label that *contains* it (modules/words.py: anywhere
+    for 5+ letters, at a word start for shorter words), not the other way
+    round, and words are not lemmatised: "houten" (wooden) matches labels
+    containing "houten", not the material "hout".
     """
-    # Split on whitespace and list punctuation, so "masker, Ivoorkust" gives
-    # "masker" and not "masker," (which matches no label).
-    words = [w.lower() for w in re.split(r'[\s,;:/]+', prompt.strip()) if w]
-    words = [w for w in words if w not in _FILLER_WORDS]
-
     overall: set = set()
-    for word in words:
+    for word in split_words(prompt):
+        found = word_matcher(word)
         matches = [
             uri for uri, entry in thesaurus.items()
-            if any(word in label.lower() for label in entry["labels"])
+            if any(found(label) for label in entry["labels"])
         ]
         if matches:
             coherent = _get_coherent_superconcept(matches, thesaurus)

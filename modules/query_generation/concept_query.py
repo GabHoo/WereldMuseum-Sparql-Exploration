@@ -86,6 +86,12 @@ _PATH_PATTERNS = {
     ),
 }
 
+def feature_blocks(features: dict[str, list[str]]) -> list[str]:
+    """One required graph pattern per feature, for {feature: [every concept
+    to match]} (already expanded). Also used by the text query."""
+    return [_EXPANDED_PATTERNS[f].format(uri_values=_values(uris)) for f, uris in features.items()]
+
+
 def by_feature(concepts: list) -> dict[str, list[str]]:
     """{feature: [concept URIs]} for the known features, in first-seen order."""
     out: dict[str, list[str]] = {}
@@ -143,7 +149,14 @@ class ConceptQuery(QueryGeneration):
                 f"No concepts matched {nl_query!r}. "
                 "Try different or simpler keywords."
             )
-        return self.query_for(by_feature(concepts))
+        features = by_feature(concepts)
+        if not features:
+            raise ValueError(
+                f"{nl_query!r} matched only themes (such as funerals or family), "
+                "no object type, material or place. Add a place or type: the "
+                "themes are then looked up as words in the records."
+            )
+        return self.query_for(features)
 
     def query_for(self, features: dict[str, list[str]], limit: int | None = None) -> str:
         """
@@ -159,8 +172,7 @@ class ConceptQuery(QueryGeneration):
 
     def query_for_expanded(self, features: dict[str, list[str]], limit: int | None = None) -> str:
         """The find query for {feature: [every concept to match]}, nothing expanded."""
-        parts = [_EXPANDED_PATTERNS[f].format(uri_values=_values(uris)) for f, uris in features.items()]
-        return self._fill(parts, limit)
+        return self._fill(feature_blocks(features), limit)
 
     def _fill(self, parts: list[str], limit: int | None) -> str:
         # One required block per feature → AND semantics across features.

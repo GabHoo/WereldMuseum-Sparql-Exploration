@@ -3,14 +3,20 @@ AlternativeQueries — the parallel queries a search runs when surprise s > 0.
 
 Each one is a *source*: a find query next to the curator's own (q0), with a
 label the page shows so the curator can see why an object is in the pool.
-The sampling (modules/sampling.py) gives the alternative sources together a
-share s of the working pool, whatever they retrieve, so implementations only
-decide *what* to look for. See documentation/README.md §4.
+Every source is on one of two *sides* (Source.side):
+  main      the curator's own query q0 and the text query (modules/text_query/):
+            together they get the share 1 − s of the feed
+  surprise  the alternative queries made here: together they get the share s
+The sampling (modules/sampling.py) splits each side's share equally over its
+sources, whatever they retrieve, so implementations only decide *what* to
+look for. See README.md in this folder and documentation/README.md §4.
 """
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
-MAIN = "q0"   # source id of the curator's own query
+MAIN = "q0"           # source id of the curator's own query
+MAIN_SIDE = "main"    # Source.side of q0 and the text query
+SURPRISE_SIDE = "surprise"
 
 
 @dataclass
@@ -22,10 +28,11 @@ class Source:
     feature: str | None = None                # the feature this source varies, if any
     concepts: list = field(default_factory=list)   # [{uri, label}] it searched on instead
     detail: dict = field(default_factory=dict)     # anything else worth logging
+    side: str = SURPRISE_SIDE                      # MAIN_SIDE or SURPRISE_SIDE (module docstring)
 
     def summary(self) -> dict:
         """JSON-safe description without the id list, for the page and the run log."""
-        return {"id": self.id, "label": self.label, "feature": self.feature,
+        return {"id": self.id, "label": self.label, "side": self.side, "feature": self.feature,
                 "concepts": self.concepts, "found": len(self.ids), **self.detail}
 
 

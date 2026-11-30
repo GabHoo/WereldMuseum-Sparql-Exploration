@@ -340,6 +340,12 @@
       background: rgba(160, 120, 40, 0.1);
       color: var(--accent);
     }
+    /* The text query: your keywords as words in the records (main side, green) */
+    .source-chip.words {
+      border-color: rgba(47, 110, 74, 0.4);
+      background: rgba(47, 110, 74, 0.08);
+      color: #2f6e4a;
+    }
 
     /* ── Feed: cards load in chunks as you scroll (its own scroll area, so the
        selection and chat below stay within reach) ─────────────────────── */
@@ -368,9 +374,11 @@
       text-transform: uppercase;
     }
 
-    /* Card found by an alternative query: which one. The whole label is
-       shown, wrapped over as many lines as it needs (never cut off). */
+    /* Card found by another query than "your search": which one. Purple: an
+       alternative query (surprise); green: your words in the records. The
+       whole label is shown, wrapped over as many lines as it needs. */
     .artifact-card.alt { border-color: #a898c4; }
+    .artifact-card.words { border-color: #9cc4ab; }
     .card-source {
       align-self: flex-start;
       max-width: 100%;
@@ -382,6 +390,11 @@
       line-height: 1.3;
       padding: 1px 6px;
       overflow-wrap: anywhere;
+    }
+    .card-source.words {
+      border-color: rgba(47, 110, 74, 0.35);
+      background: rgba(47, 110, 74, 0.07);
+      color: #2f6e4a;
     }
 
     .artifact-card {
@@ -688,8 +701,8 @@
   <form id="kw-form">
     <div class="qfield">
       <label for="keyword-input">Keywords</label>
-      <input id="keyword-input" type="text" placeholder="e.g. masker, Ivoorkust" autocomplete="off"
-             title="Matched to the museum's thesaurus: decides what is fetched">
+      <input id="keyword-input" type="text" placeholder="e.g. masker, Ivoorkust or Ghana, begrafenis, rouw" autocomplete="off"
+             title="Matched to the museum's thesaurus: decides what is fetched. Keywords that are not a place or material are also looked for as words in the objects' titles and descriptions, within the places and materials you gave (the records are Dutch: Dutch words find most)">
     </div>
     <div class="qfield grow">
       <label for="theme-input">Description</label>
@@ -700,7 +713,7 @@
     <div class="qfield">
       <label for="surprise-input">Surprise <output id="surprise-value" for="surprise-input"></output></label>
       <input id="surprise-input" type="range" min="0" max="1" step="0.05" value="{{ default_surprise }}"
-             title="Share of the pool taken from alternative queries (broader concepts)">
+             title="Share of the feed taken from alternative queries (one concept broader), and of every chunk that ignores your keeps">
       <div class="surprise-scale"><span>stay on the query</span><span>wander off</span></div>
     </div>
     <button class="search-btn" type="submit">Search</button>
@@ -880,7 +893,8 @@
   // Cards are only ever appended: a keep or a × changes which cards come
   // next, never the ones already shown.
 
-  // The alternative query that brought an item in, or null for the curator's own query.
+  // The query that brought an item in (the text query or an alternative), or
+  // null for the curator's own query. Its side: 'main' (the text query) or 'surprise'.
   function sourceOf(item) {
     const group = item.sampling?.group;
     return group && group !== 'q0' ? sources.find(s => s.id === group) || null : null;
@@ -890,9 +904,12 @@
     const kept = isKept(item.id);
     const neg  = isNegative(item.id);
     const src  = sourceOf(item);
-    const tag  = src ? `<div class="card-source" title="Found by an alternative query: ${esc(src.label)}">${esc(src.label)}</div>` : '';
+    const words = src?.side === 'main';
+    const why  = words ? 'Found by your keywords in its title or description' : 'Found by an alternative query';
+    const tag  = src ? `<div class="card-source${words ? ' words' : ''}" title="${why}: ${esc(src.label)}">${esc(src.label)}</div>` : '';
+    const kind = src ? (words ? ' words' : ' alt') : '';
     return `
-      <div class="artifact-card${kept ? ' kept' : ''}${neg ? ' negative' : ''}${src ? ' alt' : ''}" data-id="${esc(item.id)}">
+      <div class="artifact-card${kept ? ' kept' : ''}${neg ? ' negative' : ''}${kind}" data-id="${esc(item.id)}">
         <button class="sel-remove neg-btn" title="Not relevant">×</button>
         ${imgTag(item, 'card-img', 'card-no-img', 'no image')}
         <div class="card-body">
@@ -944,7 +961,8 @@
     if (!sources.length) { sourceTags.hidden = true; return; }
     sourceTags.appendChild(el('span', 'concept-prefix', 'Queries:'));
     for (const s of sources) {
-      const chip = el('span', 'source-chip' + (s.id === 'q0' ? ' main' : ''), `${s.label} · ${s.in_pool}`);
+      const kind = s.id === 'q0' ? ' main' : (s.side === 'main' ? ' words' : '');
+      const chip = el('span', 'source-chip' + kind, `${s.label} · ${s.in_pool} in pool`);
       chip.title = `${s.found} found · ${s.candidates} candidates · ${s.in_pool} in the pool`;
       sourceTags.appendChild(chip);
     }

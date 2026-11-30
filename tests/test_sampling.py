@@ -142,3 +142,30 @@ def test_exhausted_group_hands_its_slots_on():
     scores, groups = _pools(100, 5)
     order = by_query_order(scores, groups, 0.5, np.random.default_rng(0))[:60]
     assert sum(groups[i] == "alt" for i in order) == 5   # all of them, then main fills up
+
+
+# ── Two sides: q0 and the text query share 1 − s ─────────────────────────────
+
+MAIN_SIDE = ("q0", "text")
+
+
+def test_main_side_shares_one_minus_s():
+    w = group_weights(["q0", "text", "a", "b"], 0.5, MAIN_SIDE)
+    assert w == {"q0": 0.25, "text": 0.25, "a": 0.25, "b": 0.25}
+    assert group_weights(["q0", "text"], 0.0, MAIN_SIDE) == {"q0": 0.5, "text": 0.5}
+    w = group_weights(["q0", "text", "a"], 0.2, MAIN_SIDE)
+    assert abs(w["q0"] - 0.4) < 1e-12 and abs(w["text"] - 0.4) < 1e-12 and abs(w["a"] - 0.2) < 1e-12
+
+
+def test_text_query_takes_over_when_q0_runs_out():
+    """Ghana: q0 has 3 objects. After them, the main side's share goes to the text query."""
+    rng = np.random.default_rng(0)
+    groups = ["q0"] * 3 + ["text"] * 200 + ["alt"] * 200
+    scores = rng.normal(size=len(groups))
+    shares = []
+    for seed in range(20):
+        order = sample_order("by_query", scores, groups, 0.3, np.random.default_rng(seed), main_side=MAIN_SIDE)
+        first = [groups[i] for i in order[:100]]
+        assert first.count("q0") == 3
+        shares.append(first.count("alt") / 100)
+    assert abs(np.mean(shares) - 0.3) < 0.05

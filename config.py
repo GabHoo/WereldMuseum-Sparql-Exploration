@@ -39,6 +39,9 @@ REGISTRY = {
     "alternative_queries": {
         "broader": "modules.alternative_queries.broader.BroaderAlternatives",
     },
+    "text_query": {
+        "words": "modules.text_query.words_in_records.WordsInRecords",
+    },
     "exporter": {
         "json": "modules.exporter.json_exporter.JSONExporter",
     },
@@ -78,11 +81,26 @@ SPARQL_TIMEOUT    = float(os.getenv("SPARQL_TIMEOUT", "60"))      # seconds with
 
 # ── Module builders ───────────────────────────────────────────────────────────
 
-def _build_query_generation(key: str, hierarchy=None):
+def _build_query_generation(key: str, hierarchy=None, matcher=None):
     cls = _load_class("query_generation", key)
     if key in ("concept_query", "keyword_matching"):
-        return cls(matcher=_build_concept_matcher(os.getenv("CONCEPT_MATCHER", "thesaurus")),
-                   hierarchy=hierarchy, limit=POOL_LIMIT)
+        matcher = matcher or _build_concept_matcher(os.getenv("CONCEPT_MATCHER", "thesaurus"))
+        return cls(matcher=matcher, hierarchy=hierarchy, limit=POOL_LIMIT)
+    return cls()
+
+
+def _build_text_query(key: str, matcher, hierarchy, knowledge_base):
+    cls = _load_class("text_query", key)
+    if key == "words":
+        fields = os.getenv("TEXT_QUERY_FIELDS", "").strip() or "title,description"
+        return cls(
+            matcher=matcher,
+            hierarchy=hierarchy,
+            knowledge_base=knowledge_base,
+            fields_file=os.getenv("ARTIFACT_FIELDS_FILE", "collections/wereld_museum/artifact_fields.json"),
+            fields=tuple(f.strip() for f in fields.split(",") if f.strip()),
+            limit=int(os.getenv("TEXT_QUERY_LIMIT", str(POOL_LIMIT))),
+        )
     return cls()
 
 
@@ -314,7 +332,8 @@ def build_modules() -> dict:
     Always present: query_generation, knowledge_base, artifact_fetcher,
     image_cache, exporter, exhibition_builder, logger, selection, sessions.
     Only when configured: alternative_queries (ALTERNATIVE_QUERIES, default
-    broader), relevance (RELEVANCE_MODEL, default on), pool_cache
+    broader), text_query (TEXT_QUERY, default words), relevance
+    (RELEVANCE_MODEL, default on), pool_cache
     (PRELOAD_QUERIES), embedding (EMBEDDING), curation_assistant and
     chat_model_key (CHAT_MODEL). The RetrievalEvaluator is not built: it is
     run offline (python -m modules.retrieval_evaluator.diversity_evaluator).
@@ -332,11 +351,13 @@ def build_modules() -> dict:
     chat_key = os.getenv("CHAT_MODEL", "local_hf").strip()
     emb_key  = os.getenv("EMBEDDING", "").strip()
     alt_key  = os.getenv("ALTERNATIVE_QUERIES", "broader").strip()
+    text_key = os.getenv("TEXT_QUERY", "words").strip()
 
     from modules.concept_hierarchy import ConceptHierarchy
     knowledge_base = _build_knowledge_base(kb_key)
     hierarchy = ConceptHierarchy(knowledge_base)
-    query_generation = _build_query_generation(qg_key, hierarchy)
+    matcher = _build_concept_matcher(os.getenv("CONCEPT_MATCHER", "thesaurus"))   # shared by q0 and the text query
+    query_generation = _build_query_generation(qg_key, hierarchy, matcher)
     modules = {
         "query_generation":     query_generation,
         "knowledge_base":       knowledge_base,
@@ -350,6 +371,8 @@ def build_modules() -> dict:
     if alt_key:
         modules["alternative_queries"] = _build_alternative_queries(alt_key, query_generation, hierarchy,
                                                                     knowledge_base)
+    if text_key:
+        modules["text_query"] = _build_text_query(text_key, matcher, hierarchy, knowledge_base)
     relevance = _build_relevance()
     if relevance:
         modules["relevance"] = relevance

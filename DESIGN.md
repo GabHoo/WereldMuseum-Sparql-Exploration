@@ -25,6 +25,8 @@ User types keywords, a description and sets surprise s (0 … 1)
         │   concept_query: [ConceptMatcher] text ──▶ concepts {uri, label, feature},
         │                  each expanded below itself first ([ConceptHierarchy], cached)
         │
+        ├─ always: [TextQuery] ──▶ the keywords as words in titles and descriptions, within the
+        │          searched places and materials (words: every keyword but places and materials)
         ├─ s > 0: [AlternativeQueries] ──▶ q1 … qk (broader: one per searched feature,
         │          the broader concept minus the original, climbing until it adds new objects)
         ▼
@@ -62,6 +64,8 @@ User types keywords, a description and sets surprise s (0 … 1)
 | 1 | QueryGeneration | `QUERY_GENERATION` | `convert(nl_query, context) -> str` |
 | 2 | ConceptMatcher | `CONCEPT_MATCHER` | `match(nl_query) -> list[dict]` (used inside `concept_query`) |
 | 3 | KnowledgeBase | `KNOWLEDGE_BASE` | `execute(sparql) -> list[dict]` |
+| — | TextQuery | `TEXT_QUERY` | `generate(keywords) -> Source \| None`: the keywords as words in the records, the second query on the main side (`modules/text_query/README.md`) |
+| — | AlternativeQueries | `ALTERNATIVE_QUERIES` | `generate(concepts, main_ids) -> list[Source]`: the surprise side, only when s > 0 (`modules/alternative_queries/README.md`) |
 | — | ArtifactFetcher | `ARTIFACT_FIELDS_FILE` | `fetch(ids) -> list[Artifact]` (infrastructure, configured per graph) |
 | 4 | SelectionStrategy | `SELECTION` | `select(pool, n, history) -> list[dict]` (`random` \| `clustering` \| `rerank`) |
 | 5 | RetrievalEvaluator | — | `score(pool, query_features) -> dict` (offline CLI only; the app does not call it) |
@@ -108,6 +112,7 @@ Feature names are **Artifact field names**. A ConceptMatcher tags each concept w
 | `type` | `?artifact crm:P2_has_type` | `type`, `type_uris` |
 | `material` | `?artifact crm:P45_consists_of` | `material`, `material_uris` |
 | `place` | `?artifact crm:P108i_was_produced_by/crm:P7_took_place_at` | `place`, `place_uris` |
+| `context` | none: themes (*Functie en Context*, e.g. *begrafenis*) are never an object's type, so find queries leave them out; the text query looks them up as words | — |
 
 `get_query_features()` returns the searched **concept URIs** per feature, e.g. `{"type": ["https://hdl.handle.net/…/termmaster10069604"]}`, which compare directly with `properties["type_uris"]` of every item — this is how the `RetrievalEvaluator` measures surprise, without any key translation or label matching.
 
@@ -137,7 +142,7 @@ class ConceptMatcher(ABC):
 
 | Name | Key | How it works |
 |------|-----|-------------|
-| `ThesaurusMatcher` | `thesaurus` | Words (minus filler words) are substring-matched against thesaurus labels (CSV: concept, prefLabel, broad, altLabels; files via `KEYWORD_MATCHING_THESAURUS_FILES`). Each word's matches are collapsed to coherent superconcepts by walking the `broad` column up while two or more matches share a parent. Each concept's top-level `skos:broader*` ancestor, looked up on `SPARQL_ENDPOINT_URL` and cached, names its feature: `Objecttrefwoord` → `type`, `Culturele Herkomst` / `Geografische Herkomst` → `place`, `Materiaal en techniek` → `material`. Without an endpoint every concept falls back to `type`. |
+| `ThesaurusMatcher` | `thesaurus` | Words (minus filler words) are matched against thesaurus labels (CSV: concept, prefLabel, broad, altLabels; files via `KEYWORD_MATCHING_THESAURUS_FILES`): a word of 5+ letters anywhere in a label, a shorter word only at the start of a word (`modules/words.py`, shared with the text query; `modules/concept_matching/README.md`). Each word's matches are collapsed to coherent superconcepts by walking the `broad` column up while two or more matches share a parent. Each concept's top-level `skos:broader*` ancestor, looked up on `SPARQL_ENDPOINT_URL` and cached, names its feature: `Objecttrefwoord` → `type`, `Culturele Herkomst` / `Geografische Herkomst` → `place`, `Materiaal en techniek` → `material`, `Functie en Context` → `context`. Without an endpoint every concept falls back to `type`. |
 
 Known limitations of `thesaurus` (to fix inside the matcher): substring matching is noisy (`houten` hits unrelated tool concepts), matches whose parent is not shared are dropped during collapsing, and collapsing can climb close to a tree root.
 
@@ -574,6 +579,12 @@ REGISTRY = {
         "clustering":                  "modules.selection.clustering_strategy.ClusteringStrategy",
         "rerank":                      "modules.selection.rerank_strategy.RerankStrategy",
     },
+    "alternative_queries": {
+        "broader": "modules.alternative_queries.broader.BroaderAlternatives",
+    },
+    "text_query": {
+        "words": "modules.text_query.words_in_records.WordsInRecords",
+    },
     "exporter": {
         "json": "modules.exporter.json_exporter.JSONExporter",
     },
@@ -743,10 +754,24 @@ museum_curation/
 │   ├── image_cache.py                   # /thumb: cached thumbnails + placeholder detection
 │   ├── run_logger.py                    # RunLogger — append-only JSON Lines event log
 │   ├── curation_assistant.py            # CurationAssistant — chat prompt + selection context for a ChatModel
+│   ├── concept_hierarchy.py             # concept → itself + everything below it; parents (cached)
+│   ├── words.py                         # keyword words, plural stems, the word-matching rule
+│   ├── relevance.py                     # text score: description vs. each candidate's metadata
+│   ├── sampling.py                      # sampled order: by_query (sides, shares) | pooled
+│   ├── search_session.py                # a search's candidates, order and working pool (memory + disk)
+│   ├── preload.py                       # demo queries warmed at startup (PRELOAD_QUERIES)
+│   ├── alternative_queries/             # surprise side (README.md)
+│   │   ├── base.py                      # Source (id, label, side, ids), AlternativeQueries ABC
+│   │   ├── _stub.py
+│   │   └── broader.py                   # one concept broader per searched feature, climbing
+│   ├── text_query/                      # main side, next to q0 (README.md)
+│   │   ├── base.py                      # TextQuery ABC, TEXT source id
+│   │   ├── _stub.py
+│   │   └── words_in_records.py          # keywords as words in titles and descriptions
 │   ├── query_generation/
 │   │   ├── _stub.py                     # copy-paste template for new impls
 │   │   └── concept_query.py             # matched concepts → SPARQL (VALUES + narrower*)
-│   ├── concept_matching/
+│   ├── concept_matching/                # README.md: steps, features, surprises
 │   │   ├── _stub.py
 │   │   └── thesaurus_matcher.py         # text → concept URIs via thesaurus CSVs
 │   ├── knowledge_base/
@@ -799,12 +824,14 @@ museum_curation/
 │   ├── index.html
 │   └── digital_wall.html                # DigitalWall editor page
 ├── static/digital_wall/                 # editor script, styles, prop images
-├── tests/                               # unit tests, no model needed: python -m tests.test_<name>
+├── tests/                               # unit tests, no model needed: python -m pytest tests/
 │   ├── test_embedding_service.py        # queueing, priorities, two tabs, retries (fake encoder)
 │   ├── test_clustering_strategy.py      # clustered vs random first batch, steering
 │   ├── test_rerank_strategy.py          # sampled order, feedback blend, surprise share, duplicates
 │   ├── test_sampling.py                 # pooled and by-query sampling
 │   ├── test_alternative_queries.py      # broader alternatives on a fake thesaurus
+│   ├── test_text_query.py               # constraints vs. words, the query, skipping
+│   ├── test_words.py                    # splitting, stems, the matching rule (also in the matcher)
 │   └── test_search_session.py           # session store: memory, disk, expiry
 ├── requirements.txt
 ├── .cache/thumbnails/                 # gitignored; written by ImageCache

@@ -12,7 +12,7 @@ import numpy as np
 from flask import Flask, Response, abort, jsonify, render_template, request, send_file
 
 import config
-from modules.alternative_queries.base import MAIN, Source
+from modules.alternative_queries.base import MAIN, MAIN_SIDE, Source
 from modules.artifact import Artifact
 from modules.base import ChatModelError, SelectionHistory
 from modules.embedding.service import DISPLAYED, FEEDBACK, POOL
@@ -87,8 +87,9 @@ def search():
     A new search (documentation/README.md §4–5, the funnel in Figure 1).
     Body: {keywords, description?, surprise?, n?, seed?}
 
-      1. _retrieve: the main query and, if surprise > 0, the alternative
-         queries; the candidates' metadata
+      1. _retrieve: the main query, the text query (the keywords as words in
+         the records) and, if surprise > 0, the alternative queries; the
+         candidates' metadata
       2. _score_and_sample: the text score of every candidate, then all
          candidates in sampled order (SAMPLING: pooled | by_query); the first
          WORKING_POOL_SIZE form the working pool
@@ -277,12 +278,15 @@ def _find_ids(sparql: str) -> list:
 def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
     """
     The search's queries (documentation/README.md §4): the main find query
-    (served from the preload cache when warmed); when surprise > 0, the
-    alternative queries while the main query's metadata is fetched; then the
-    metadata of the objects only the alternatives found.
-    Returns (main query, sources with q0 first, fetched artifacts).
+    (served from the preload cache when warmed); then, while the main
+    query's metadata is fetched, the text query (at every s) and, when
+    surprise > 0, the alternative queries; then the metadata of the objects
+    only those found.
+    Returns (main query, sources: q0, the text query, the alternatives;
+    fetched artifacts).
     """
     qg, fetcher = MODULES["query_generation"], MODULES["artifact_fetcher"]
+    text_query = MODULES.get("text_query")
     alternatives = MODULES.get("alternative_queries") if surprise > 0 else None
     concepts = qg.concepts(keywords) if alternatives and hasattr(qg, "concepts") else []
 
@@ -292,19 +296,24 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
     main_ids = [a.id for a in cached] if cached is not None else _find_ids(sparql)
     lap("main_query")
 
-    with ThreadPoolExecutor(2, thread_name_prefix="search") as pool:
+    with ThreadPoolExecutor(3, thread_name_prefix="search") as pool:
         main_job = pool.submit(lambda: cached if cached is not None else fetcher.fetch(main_ids))
+        text_job = pool.submit(text_query.generate, keywords) if text_query else None
         alt_job = pool.submit(alternatives.generate, concepts, set(main_ids)) if concepts else None
         artifacts = main_job.result()
+        text_source = text_job.result() if text_job else None
         alt_sources = alt_job.result() if alt_job else []
-    lap("main_fetch_and_alternatives")
+    lap("main_fetch_and_parallel_queries")
 
+    # Order matters: an object several queries found belongs to the first
+    # (modules/sampling.py groups), so q0, then the text query, then the rest.
+    sources = ([Source(id=MAIN, label="your search", sparql=sparql, ids=main_ids, side=MAIN_SIDE)]
+               + ([text_source] if text_source else []) + alt_sources)
     in_main = set(main_ids)
-    extra_ids = [i for src in alt_sources for i in src.ids if i not in in_main]
+    extra_ids = list(dict.fromkeys(i for src in sources[1:] for i in src.ids if i not in in_main))
     if extra_ids:
         artifacts = artifacts + fetcher.fetch(extra_ids)
-    lap("alternative_fetch")
-    sources = [Source(id=MAIN, label="your search", sparql=sparql, ids=main_ids)] + alt_sources
+    lap("extra_fetch")
     return sparql, sources, artifacts
 
 
@@ -334,8 +343,9 @@ def _score_and_sample(items: list, sources: list, text: str, surprise: float, se
 
     for item, g, ri, zi in zip(items, groups, r, z):
         item["sampling"] = {"group": g, "z": round(float(zi), 4), "r": round(float(ri), 4)}
+    main_side = tuple(src.id for src in sources if src.side == MAIN_SIDE)
     order = sample_order(config.SAMPLING, z, groups, surprise, np.random.default_rng(seed),
-                         tau_half=config.SURPRISE_TAU)
+                         tau_half=config.SURPRISE_TAU, main_side=main_side)
     return [items[i]["id"] for i in order]
 
 

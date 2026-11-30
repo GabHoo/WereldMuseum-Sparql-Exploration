@@ -1,10 +1,10 @@
 # Exhibition Curation Tool — Documentation
 
-> **Status: phase 1 implemented, 26 November 2026** (branch `hitl-exploration`).
+> **Status: phase 1 implemented, 26 November 2026; the text query added on 30 November** (branch `hitl-exploration`).
 > Part I proposes the next version of the tool: human-in-the-loop, multimodal exploration with a surprise control. Part II describes the Wereld Museum dataset it runs on.
 > **Phase 1 is built:**
 > - keywords, description and a surprise slider;
-> - the main query plus adaptive broader alternative queries;
+> - the main query, the text query (the keywords as words in the records) and adaptive broader alternative queries;
 > - text relevance and surprise-aware sampling into a working pool;
 > - a server-side search session;
 > - an infinite-scroll feed re-ranked by feedback.
@@ -37,7 +37,7 @@ A keyword search through this thesaurus retrieves what the institution's categor
 
 The design responds on three fronts:
 
-- **Several ways in.** Keywords go through the thesaurus, which is the institution's view. A free-text description scores objects in the curator's own words, outside the thesaurus categories. Images add what objects look like, independent of how they were catalogued.
+- **Several ways in.** Keywords go through the thesaurus, which is the institution's view. The same keywords are also looked up as words in the objects' own records, which reaches objects catalogued under other types. A free-text description scores objects in the curator's own words, outside the thesaurus categories. Images add what objects look like, independent of how they were catalogued.
 - **Controlled surprise.** One knob, *s*, decides how far the tool strays from the keywords and from the curator's own feedback. It mixes in objects found by alternative queries, flattens the sampling, and keeps a share of every chunk free of feedback.
 - **The curator stays in the loop.** Every selection steers what is shown next. The chat assistant can propose new directions; the curator accepts or ignores them.
 
@@ -60,13 +60,47 @@ There are two loops:
 - Selections re-rank what the feed shows next and what the map highlights.
 - The chat assistant proposes new keywords (a new query in stage 1) or a sharper description (new relevance scores in stage 2). Either is applied only when the curator confirms.
 
+### From search to card, step by step (Implemented)
+
+1. **Queries.** The keywords become thesaurus concepts (§4).
+   - **Your search** (q₀) asks for objects catalogued under all of them.
+   - **The text query** looks the keywords up as words in the objects' titles and descriptions, within the places and materials you gave.
+   - When s > 0, the **alternative queries** ask for objects one concept broader.
+2. **Candidates.** All objects found go into one list. Each remembers the first query that found it (its *group*), in this order: your search, the text query, the alternatives. Objects without an image are dropped.
+3. **Text score.** Every candidate's metadata text is compared with the description (§5.1).
+4. **Sampling, once per search** (§5.2). Each position in the order first draws a query, then takes that query's most relevant object not drawn yet:
+   - your search and the text query share 1 − s;
+   - the alternatives share s.
+
+   The first 300 objects of this order are the *working pool*.
+5. **The feed** (§7.1) shows the working pool in chunks, in the sampled order, until you keep or reject something. From then on, a share 1 − s of every chunk is ranked by your feedback, and a share s keeps following the sampled order (*surprise cards*). Cards already shown never change.
+
+### What the surprise knob *s* does
+
+| Where | s = 0 | s = 0.5 | s = 1 |
+|---|---|---|---|
+| Alternative queries (§4) | not run | run | run |
+| Sampling: the alternatives' share of the order (§5.2) | none | half | all (your search and the text query come after them) |
+| Feed after feedback: share of surprise cards per chunk (§7.1) | none: fully steered by your keeps | half | all: your keeps have no effect |
+
+The text query does not depend on *s*: it runs at every level, on the main side with your search.
+
+### Two kinds of vectors
+
+They are easy to mix up:
+
+| Vectors | Of what | Used for | When |
+|---|---|---|---|
+| **Text score** (`RELEVANCE_MODEL`, mpnet) | the description, and each candidate's metadata text | ordering each query's objects, best first, before any feedback (§5) | every candidate, during the search |
+| **Object vectors** (`EMBEDDING`: `multimodal` = image + text, or `metadata_text`) | each working-pool object | comparing unseen objects with what you kept or rejected (§7.1); later the map (§7.2) | in the background, only for the working pool |
+
 ## 3. Inputs
 
 | Input | Used in | Role |
 |---|---|---|
-| **Keywords** | stage 1: ConceptMatcher → SPARQL | *what* to fetch: precise, but limited to the thesaurus |
+| **Keywords** | stage 1: thesaurus concepts for your search; the same keywords as words in the records (text query) | *what* to fetch: the institution's categories, plus the records' own words (§4) |
 | **Description** | stage 2 (text score), stage 3 (multimodal score) | *which* of the fetched objects to favour, in the curator's own words |
-| **Surprise** *s* ∈ [0, 1] | stage 1 (alternative queries), stage 2 (sampling), stage 4 (feed) | *how far to stray* from the keywords |
+| **Surprise** *s* ∈ [0, 1] | stage 1 (alternative queries), stage 2 (sampling), stage 4 (feed) | *how far to stray* from the keywords and from your own feedback (table in §2) |
 
 Without a description, the keywords also serve as the description text.
 
@@ -76,10 +110,10 @@ Without a description, the keywords also serve as the description text.
 
 | Step | What happens | Queries to the endpoint | Result | Measured |
 |---|---|---|---|---|
-| 1 Concepts | the keywords are matched against the thesaurus files (ConceptMatcher) | one small query per concept, to find its feature (type, material or place); cached | concepts per feature | < 1 s |
+| 1 Concepts | the keywords are matched against the thesaurus files (ConceptMatcher, `modules/concept_matching/README.md`) | one small query per concept, to find its feature (type, material, place, or context for themes); cached | concepts per feature | < 1 s |
 | 2 Expand | each concept becomes itself plus everything below it (`modules/concept_hierarchy.py`) | one per concept; cached while the server runs | concept URIs | 0.1–1 s, then free |
-| 3 Find | q₀ and, when s > 0, the alternative queries. An alternative that climbs adds a parents query, an expansion and a find query per level | one per query | **object URIs only**, at most `LIMIT` | 0.2–12 s |
-| 4 Metadata | the ArtifactFetcher fetches title, type, material, place, description, … and the image links of those URIs. q₀'s fetch runs while the alternatives run | one per 100 URIs, 8 in parallel (`FETCH_WORKERS`); one UNION branch per field in `artifact_fields.json` | text metadata and image URLs | ~4 s per 1,000 objects |
+| 3 Find | q₀, the text query and, when s > 0, the alternative queries. An alternative that climbs adds a parents query, an expansion and a find query per level | one per query | **object URIs only**, at most `LIMIT` | 0.2–12 s; the text query 2.7–9.9 s |
+| 4 Metadata | the ArtifactFetcher fetches title, type, material, place, description, … and the image links of those URIs. q₀'s fetch runs while the text query and the alternatives run | one per 100 URIs, 8 in parallel (`FETCH_WORKERS`); one UNION branch per field in `artifact_fields.json` | text metadata and image URLs | ~4 s per 1,000 objects |
 | 5 Filter | objects without an image link, or whose images are all known placeholders, are dropped | none | the candidates | — |
 | — | *text score and sampling (§5): no queries* | | the working pool (N ≈ 300) | |
 | 6 Images | thumbnails of the working pool, downloaded on the server in feed order; multimodal vectors in the background (§6) | none: HTTP downloads from `collectie.wereldculturen.nl`, 0.5–3 MB per original | thumbnails on disk | 0.3–1 s each, 4 at a time |
@@ -101,7 +135,43 @@ Searches with commas ("masker, Ivoorkust") used to lose the keyword before each 
 
 `LIMIT` without `ORDER BY` returns rows in the store's internal order. That is not a random sample, and it may lean toward particular acquisitions. When q₀ has more matches than `POOL_LIMIT`, we should either order randomly (`ORDER BY RAND()`, cost to be measured) or page through every match. **Decision:** the value of `POOL_LIMIT`, and random order or paging.
 
-**Alternative queries q₁ … q_k** run only when s > 0, in parallel with fetching q₀'s metadata. Each one becomes a *source*, and every object remembers which sources found it. The sampling in §5 works for any set of sources.
+**Text query: your keywords as words in the records** (**Implemented**, `TEXT_QUERY=words`; details in [`modules/text_query/README.md`](../modules/text_query/README.md)). q₀ finds what the museum *catalogued* under your concepts. A theme often cuts across those catalogue types:
+- Winti objects that protect against evil spirits are catalogued as *magische objecten* or *bezweringsattributen*, not as *amuletten*;
+- Akan mourning cloths are shoulder cloths;
+- sacred flutes are flutes.
+
+Their records do say what they are for ("Magische bezem, waarmee de wintipriester … boze geesten verjaagt"). So the text query looks your keywords up as words in the objects' titles and descriptions:
+
+| Keywords | Kept as constraint | Looked for as words |
+|---|---|---|
+| `amuletten, Suriname` | Suriname | amulet |
+| `grafbeelden, Ghana, begrafenis, rouw` | Ghana | grafbeeld, begrafenis, rouw |
+| `Oceanië, rouw, familie` | Oceanië | rouw, familie |
+
+**Everything except the type.** Places and materials stay constraints; every other keyword, including the object type, becomes a word to look for.
+1. **The type is how the museum classified an object, and a theme cuts across classifications.** Keeping it as a constraint would only return objects q₀ already has (same type, same place).
+2. **As a word, the type is not lost.** `amuletten` becomes *amulet*, so a record that *mentions* amulets is found whatever its type, e.g. white clay "gebruikt voor het insmeren van amuletten", catalogued as a magical object.
+3. **Place and material are meant literally:** they are facts of the object, not catalogue choices.
+4. **They also keep the query small enough to finish.** Without one, it would read the whole collection: 5,000–21,000 matches for one theme, about 40 s, close to the 57 s limit. Keywords without a place or material therefore get no text query.
+
+**Which keywords are words.** Each keyword word is matched on its own against the thesaurus:
+- **a constraint** if at least half of its concepts are places or materials;
+- **a word** otherwise: types (*rouw* → *rouwkleding*), themes (*begrafenis*), or nothing at all (*grief*).
+
+Themes are the thesaurus's *Functie en Context* concepts. No object has them as its type, so q₀ ignores them and only the text query uses them.
+
+**How words match** (`modules/words.py`, the same rule as the thesaurus matcher):
+- Plural endings are cut off (*amuletten* → *amulet*).
+- Words of 5+ letters match anywhere, so also inside compounds (*dansmasker*).
+- Shorter words match only at the start of a word: *rouw* finds *rouwkleed*, not *vrouw*.
+
+**Type the words in Dutch.** The records are Dutch. Within the place, English words found 20 (Ghana) and 17 (Suriname) objects; Dutch words found 90 and 160.
+
+**In the feed** the text query is on the *main side* with q₀. The two share 1 − s, and when q₀ runs out (Ghana: 3 objects) the text query takes over its share (§5.2). It runs at every *s*, so s = 0 means "your search and your words".
+
+**Alternative queries q₁ … q_k** run only when s > 0, in parallel with fetching q₀'s metadata (details in [`modules/alternative_queries/README.md`](../modules/alternative_queries/README.md)). Each query, q₀ and the text query included, is a *source*:
+- **Every object remembers the sources that found it.** Its tag shows the first: your search, then the text query, then the alternatives.
+- **Every source is on a side.** q₀ and the text query are the *main side*; the alternatives are the *surprise side*. The sampling in §5 gives the sides 1 − s and s, whatever the sources find.
 
 **Implemented: one concept broader** (`ALTERNATIVE_QUERIES=broader`, `modules/alternative_queries/broader.py`). There is one alternative per feature the keywords searched on. That feature's concept is replaced by its broader concept, and the other features stay as searched. The alternative asks for the broader concept *minus* the original (the siblings and everything below them), so its `LIMIT` is spent on objects q₀ did not find.
 
@@ -141,9 +211,15 @@ class AlternativeQueries(ABC):
 #         the find query (SPARQL), and the artifact URIs it found
 ```
 
-The label matters: the page lists the queries above the feed, and each card from an alternative query carries its label, so the curator can see *why* an object is in the pool.
+The label matters: the page lists the queries above the feed, and each card from another query than your search carries its label, so the curator can see *why* an object is in the pool. In the row of queries, "broader place: Midden- en Zuid-Amerika (2 levels up) · 119 in pool" means that this alternative has 119 objects in the working pool (hover for found and candidates).
 
-**Fetch** (step 4 above). q₀ and the alternatives return URIs only. The ArtifactFetcher then fetches the objects' text metadata and image links in parallel batches of 100 (`FETCH_WORKERS`). Measured: 1,000 objects in 2.5–4.9 s with 8 batches in parallel.
+**Known problem: grouping nodes.**
+- The thesaurus has about 409 guide terms labelled "… naar …" ("Culturele herkomst naar regio"). They only sort the list below them, and no object is catalogued with them.
+- An alternative that climbs into one can mean "anything". For `Africa`, the broader place became every other region: 416 objects against q₀'s 18.
+- It can also be right: the Winti objects come from *objectgenres naar functie* ∧ Suriname.
+- **Decision** (§12): don't climb into a guide term for a single keyword.
+
+**Fetch** (step 4 above). q₀, the text query and the alternatives return URIs only. The ArtifactFetcher then fetches the objects' text metadata and image links in parallel batches of 100 (`FETCH_WORKERS`). Measured: 1,000 objects in 2.5–4.9 s with 8 batches in parallel.
 
 ## 5. Stage 2 — Sample N
 
@@ -175,13 +251,29 @@ where $\ell_i$ is the length of the text in tokens and $\ell_0 \approx 20$–$30
 
 ### 5.2 Surprise-aware sampling (Implemented: `modules/sampling.py`)
 
-Each object belongs to one *group*:
-- g = 0: every object that q₀ found, even if an alternative query found it too;
-- g = 1 … k: one group per alternative query. An object found only by alternatives goes to the first one that found it.
+Each object belongs to one *group*, the first query that found it:
+- q₀: every object that q₀ found, even if another query found it too;
+- the text query: the objects it found and q₀ did not;
+- one group per alternative query, for the rest.
+
+q₀ and the text query are the *main side*; the alternatives are the *surprise side*.
 
 The group gives the tag on the card (§7.1). Whether it also steers the sampling depends on the method. There are two methods, switched with `SAMPLING` in `.env`, and both put *all* candidates in one order.
 
-**`by_query` (default): a share s per query.** Every position first draws a query: q₀ with probability $\pi_0 = 1 - s$, while the alternatives share $s$ equally (renormalised over the queries that still have objects). It then takes *that query's most relevant object not drawn yet*. The share holds at every position, whatever the queries' sizes: 5,000 main-query objects don't drown 200 alternative ones, and a third alternative query doesn't raise the alternatives' total share. At N = 300 and s = 0.3 there are 90 ± 8 alternative objects (checked in `tests/test_sampling.py`, also for positions 270–300). No temperature is involved: within a query, the order is by relevance.
+**`by_query` (default): a share per query.** Every position first draws a query, then takes *that query's most relevant object not drawn yet*. The main side gets $1 - s$ and the surprise side $s$, each split equally over its queries:
+
+| s | q₀ | Text query | Each of 2 alternatives |
+|---|---|---|---|
+| 0 | 50 % | 50 % | — (they don't run) |
+| 0.25 | 37.5 % | 37.5 % | 12.5 % |
+| 0.5 | 25 % | 25 % | 25 % |
+| 1 | 0 % (after the alternatives) | 0 % | 50 % |
+
+Without a text query, q₀ has the main side to itself: at s = 0.5, 50 % against 25 % for each alternative.
+
+- **A query that runs out hands its share to the others on its side.** In the Ghana search q₀ has 3 objects; after them, the text query has the main side to itself. A side that runs out hands everything to the other side.
+- **The shares hold at every position, whatever the queries' sizes.** 5,000 main-query objects don't drown 200 alternative ones, and a third alternative query doesn't raise the alternatives' total share. At N = 300 and s = 0.3 there are 90 ± 8 alternative objects (checked in `tests/test_sampling.py`, also for positions 270–300).
+- **No temperature is involved:** within a query, the order is by relevance.
 
 The first version of `by_query` also sampled *within* each query, at a temperature rising from 0.25 to 2 with *s*. That randomness buried the alternatives' best objects. In the Winti search ("amuletten, Suriname", below), the broader type query held 10 Winti objects among its 12 most relevant, and the sampling spread them as deep as position 205. A single Gumbel-top-k over $\pi_g \cdot \text{softmax}_g(z/\tau)$ does not work either: it holds the share *s* only for the first draws, then drifts toward the larger group.
 
@@ -297,8 +389,8 @@ Without an embedding, rerank keeps the sampled order. The other strategies (`clu
 
 **Making changes visible** (Implemented):
 - a thin divider before the first chunk after feedback changed the order ("Re-ranked from your 2 kept");
-- a small tag on each card from an alternative query, naming it in full ("broader place: Guinee-kust"), wrapped over two lines when it is long;
-- a row of the search's queries above the feed, each with the number of its objects in the pool.
+- a small tag on each card that another query than your search brought in, naming the query in full and wrapped over two lines when it is long: **green** for the text query ("your words in the records: amulet"), **purple** for an alternative query ("broader place: Guinee-kust");
+- a row of the search's queries above the feed, each with the number of its objects in the working pool ("· 119 in pool"; hover for found and candidates).
 
 A card counts as *seen* once it is rendered. Negatives stay explicit: the × on a card, as today.
 
@@ -381,7 +473,7 @@ Before phase 1 the server was stateless: the browser sent the whole pool, 100 ob
 
 | Method | Path | Request | Response |
 |---|---|---|---|
-| `POST` | `/search` | `{keywords, description?, surprise?, n?, seed?}` | `{search_id, seed, sparql, concepts, sources, displayed (first chunk), pool_size, candidates, stats, timings}` |
+| `POST` | `/search` | `{keywords, description?, surprise?, n?, seed?}` | `{search_id, seed, sparql, concepts, sources (each with its side), displayed (first chunk), pool_size, candidates, stats, timings}` |
 | `POST` | `/feed/next` | `{search_id, n?, history, feedback_items}` | `{displayed, pool_size, remaining, stats (when the pool grew), debug}`; `410 {expired}` without the session |
 | `GET` | `/map/<search_id>` | — | *next phase:* `{points: [{id, x, y, cluster, source}], ready, total}`, polled until every vector is ready |
 | `POST` | `/query/add` | `{search_id, keywords}` | *next phase:* `{source, added}` |
@@ -420,6 +512,17 @@ So the first feed chunk would arrive after **~35 s**, and the fused vectors take
 | "masker, Ivoorkust", s = 0.3 (q₀ 63 + 2 alternatives) | 207 | 8.6–12.8 s | 1.6 s |
 | "Suriname", s = 0.4 (q₀ 1,000 + 1 alternative) | 1,494 | 12.8 s | — |
 
+**With the text query** (30 November, cold / repeated):
+
+| Search | Time |
+|---|---|
+| "amuletten, Suriname", s = 0.5 | 24 s / 2.9 s |
+| "grafbeelden, Ghana, begrafenis, rouw", s = 0 | 7 s / 3.2 s |
+| "grafbeelden, Ghana, begrafenis, rouw", s = 0.5 | 36 s: the broader type climbs from every mourning type the words matched (*rouwkleding*, *rouwlinten*, …) |
+| "Oceanië, rouw, familie", s = 0.5 | 80 s: q₀ over all of Oceania takes 15 s, and the broader place climb from a continent times out |
+
+The text query itself takes 2.7–9.9 s cold, in parallel with the other queries.
+
 - **Where the cold time goes:** mostly the alternative queries' SPARQL (climbing) and fetching their metadata.
 - **Model loading:** the relevance model loads in the background at startup, not during the first search.
 - **Thumbnails:** the working pool's thumbnails are prefetched on the server in feed order. Without that, each new card makes the server download a 0.5–3 MB original, and the browser queues the next feed request behind those images (2.7 s per chunk instead of ~50 ms).
@@ -430,13 +533,14 @@ So the first feed chunk would arrive after **~35 s**, and the fused vectors take
    - the description and surprise inputs (the former "Theme" field is now the description);
    - q₀ with `POOL_LIMIT`, concepts expanded before querying;
    - adaptive broader alternative queries;
+   - *30 November:* the text query (the keywords as words in the records, on the main side), one word-matching rule for the matcher and the text query (`modules/words.py`), and themes (*Functie en Context*) no longer used as object types;
    - the text score with mpnet, shrunk for short records;
    - surprise sampling (`by_query`, or `pooled`);
    - the search session;
    - the infinite-scroll feed: rerank with a share *s* of surprise cards per chunk, source tags and the re-ranked divider;
    - thumbnail prefetch.
 
-   Tests: `tests/test_sampling.py`, `test_alternative_queries.py`, `test_search_session.py`, `test_rerank_strategy.py`.
+   Tests: `tests/test_sampling.py`, `test_alternative_queries.py`, `test_text_query.py`, `test_words.py`, `test_search_session.py`, `test_rerank_strategy.py`.
    Not done yet: the progressive first chunk.
 2. **Next phase** — everything below is designed (or discussed) but not built yet:
    - **The map tab** (§7.2): "Feed | Map" inside the pool panel, a 2D projection of the working pool's vectors with thumbnails, coloured by query, click to keep or reject, positions fixed per pool. Decision: the projection (§12).
@@ -470,6 +574,9 @@ Reused as they are: ConceptMatcher, ConceptQuery (as q₀), ArtifactFetcher, Ima
 10. `ALTERNATIVE_MIN_NEW` (now 50) and `ALTERNATIVE_LIMIT` (now 500).
 11. ~~How to keep short records from being penalised in the text stage~~ → *decided:* no separate scoring; accepted and documented as a limitation (§5.1).
 12. Description vs. image before the first keep (§6): maybe in the next phase, maybe not.
+13. The main side's split between q₀ and the text query (now equal).
+14. The text query's words: as typed (now; Dutch works best), or proposed by the chat assistant from the description, with Dutch translations, for the curator to confirm.
+15. Broader alternatives and grouping nodes ("… naar …", §4): don't climb into one for a single keyword? Not built.
 
 ---
 
