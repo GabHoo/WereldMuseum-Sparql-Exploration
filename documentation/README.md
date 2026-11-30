@@ -313,6 +313,8 @@ The alternatives get no fixed share. They come in as far as their relevance and 
 
 The evaluation of 30 November (three searches with abstract themes, first 30 cards, judged against a rubric written beforehand) points the same way. At s = 0.5, `by_query` showed 22, 7 and 12 on-theme cards from the searched place; `pooled` showed 8, 6 and 7. `by_query` keeps the main query in view (about half the cards) and puts each alternative's best objects first. It costs a little diversity: a Shannon index of 1.87 against 2.18 in the Winti search. Hence the default.
 
+A second evaluation, with the text query and simulated feedback, is in [evaluation/summary.md](evaluation/summary.md).
+
 At s = 0 the two agree: no alternative queries run, and q₀ is sorted by relevance.
 
 **Order.** The working pool keeps this order. The order of *all* candidates is stored: when the feed runs out, the working pool grows with the next N in the same order.
@@ -555,6 +557,8 @@ The text query itself takes 2.7–9.9 s cold, in parallel with the other queries
    - **`POOL_LIMIT`**: random order or paging when the main query has more matches (§4).
 3. **Extensions:** more kinds of alternative queries (relaxation, provenance, curated sets, description-driven; §4) and adaptive source weights (§8.3).
 4. **Evaluation:** competency questions (example searches where surprise finds what the main query cannot) and the measures below.
+   - *30 November, done:* three abstract themes (Winti amulets in Suriname, Akan funerals in Ghana, initiation in the Sepik), the plain search and an expert regex against the text query at s = 0, 0.25, 0.5 and 1, with three chunks of simulated feedback. Reports, protocol, verdicts and scripts: [evaluation/](evaluation/README.md); results in [evaluation/summary.md](evaluation/summary.md).
+   - Still to do: the human check of the AI judge ([evaluation/human_check.csv](evaluation/human_check.csv)).
 
 Evaluation measures:
 - the measured surprise of the working pool against *s*;

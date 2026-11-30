@@ -1,0 +1,167 @@
+## amuletten: 68 on-theme cards; 39 strict; 45 not in B1
+- card 1 · broader place (Midden- en Zuid-Amerika) · 1st of 131 by text score · WM-3217 Amulet (not Suriname)
+- card 2 · broader type (religieuze bouwwerken, paalbeelden, … +2) · 1st of 203 by text score · TM-3215-119 Rituele bezem van een Winti priester
+- card 3 · your search · 1st of 40 by text score · TM-A-6170 Polsband met magische bescherming tegen ziekte e (also in B1)
+- card 5 · text query (words: amulet, geest) · 1st of 159 by text score · TM-H-2966 Magische bezem, waarmee de wintipriester tijdens
+- card 6 · text query (words: geest) · 2nd of 159 by text score · TM-H-2965 Rituele bezem voor het wegvegen van negatieve kr
+- card 8 · text query (words: amulet, bescherming, geest, hekserij) · 3rd of 159 by text score · TM-A-6403 Van een tak vervaardigde armband die bescherming
+- card 9 · broader place (Midden- en Zuid-Amerika) · 2nd of 131 by text score · TM-4294-47 Flesje met amuletten waaronder o.a. sporen van a (not Suriname)
+- card 10 · your search · 2nd of 40 by text score · TM-H-3082 Halssnoer met magische beschermende krachten (also in B1)
+- card 11 · broader type (religieuze bouwwerken, paalbeelden, … +2) · 4th of 203 by text score · WM-9797 Armring met talisman
+- card 12 · broader place (Midden- en Zuid-Amerika) · 3rd of 131 by text score · TM-5290-393 Pakket amuletten bestaande uit heiligenprenten t (not Suriname)
+- card 13 · text query (words: geest) · 4th of 159 by text score · TM-4926-3 Magische bezem waarmee de Winti priester boze kr
+- card 16 · text query (words: geest) · 6th of 159 by text score · TM-3215-109 Rituele bezem waarmee een Winti priester geesten
+- card 17 · your search · 3rd of 40 by text score · RV-2352-86 Amulet voor de bescherming van een huis (also in B1)
+- card 18 · text query (words: amulet, bescherming) · 7th of 159 by text score · TM-3215-111 Gevlochten amuletkoord
+- card 19 · text query (words: bescherming) · 8th of 159 by text score · TM-6395-18 Schaal met slang
+- card 20 · text query (words: bescherming, geest, hekserij) · 9th of 159 by text score · TM-H-2432 Bovenarmring met kaurischelpen en witte klei
+- card 21 · text query (words: bescherming, geest, hekserij) · 10th of 159 by text score · TM-H-2435 Bovenarmring met witte klei en kaurischelpen
+- card 22 · broader place (Midden- en Zuid-Amerika) · 4th of 131 by text score · TM-5290-394 Karton vol amuletten ter bescherming en verkrijg (not Suriname)
+- card 23 · broader place (Midden- en Zuid-Amerika) · 5th of 131 by text score · TM-4294-48b Gipsen amulet tegen maagstoornissen (not Suriname)
+- card 24 · text query (words: amulet, geest) · 11th of 159 by text score · TM-3401-437 Brokken witte klei in een sigarenkist
+- card 25 · your search · 5th of 40 by text score · TM-H-2430 Bovenarmring (also in B1)
+- card 27 · your search · 6th of 40 by text score · TM-A-6173b Snoer gebruikt als amulet (also in B1)
+- card 28 · broader place (Midden- en Zuid-Amerika) · 8th of 131 by text score · TM-4294-54 Albasten amulet in de vorm van een rechthoek met (not Suriname)
+- card 30 · your search · 7th of 40 by text score · TM-H-2407 Halsketting met schelpen en belletjes, die teven (also in B1)
+- card 32 · broader place (Midden- en Zuid-Amerika) · 27th of 131 by text score · ranked card · TM-5290-512 Leren snoer met een gedroogde slangenkop als amu (not Suriname)
+- card 33 · your search · 13th of 40 by text score · ranked card · RV-2352-88 Amulet (also in B1)
+- card 34 · your search · 10th of 40 by text score · ranked card · RV-2352-87 Amulet om onzichtbaar te worden (also in B1)
+- card 35 · broader place (Midden- en Zuid-Amerika) · 6th of 131 by text score · ranked card · TM-4294-48c Gipsen amulet tegen maagstoornissen (not Suriname)
+- card 36 · your search · 15th of 40 by text score · ranked card · TM-2500-20 Ziektewerend amulet, gedragen door mannen (also in B1)
+- card 37 · text query (words: amulet) · 14th of 159 by text score · surprise card · RV-2363-71 Godentouw (amulet)
+- card 38 · broader place (Midden- en Zuid-Amerika) · 11th of 131 by text score · surprise card · TM-5290-313 Amulet met een afbeelding van de Heilige Maagd v (not Suriname)
+- card 39 · broader place (Midden- en Zuid-Amerika) · 10th of 131 by text score · surprise card · TM-4294-50 Amulet in de vorm van een handje met muntstuk (not Suriname)
+- card 41 · broader place (Midden- en Zuid-Amerika) · 9th of 131 by text score · surprise card · TM-4294-49 Weefamulet in de vorm van een toegeknepen handje (not Suriname)
+- card 43 · your search · 11th of 40 by text score · surprise card · TM-H-3083 Armband met magische beschermende krachten (also in B1)
+- card 44 · your search · 14th of 40 by text score · ranked card · TM-2500-19 Amulet dat om de bovenarm wordt gedragen (also in B1)
+- card 45 · your search · 9th of 40 by text score · ranked card · TM-H-2431a Armring met witte klei en kaurischelpen (also in B1)
+- card 46 · your search · 17th of 40 by text score · ranked card · TM-H-3081 Halssnoer met magische beschermende krachten (also in B1)
+- card 47 · text query (words: amulet) · 12th of 159 by text score · surprise card · TM-4440-251 Witte klei in poedervorm
+- card 48 · your search · 4th of 40 by text score · ranked card · RV-2352-85 Amulet voor de bescherming van een huis (also in B1)
+- card 49 · broader place (Midden- en Zuid-Amerika) · 14th of 131 by text score · surprise card · TM-5290-477 Metalen amulethanger in de vorm van een dolk, wa (not Suriname)
+- card 50 · broader place (Midden- en Zuid-Amerika) · 13th of 131 by text score · surprise card · TM-4365-4 Amuletplaatje voor in de auto ter verering en be (not Suriname)
+- card 51 · broader place (Midden- en Zuid-Amerika) · 26th of 131 by text score · ranked card · TM-4294-55 Gipsen amulet in de vorm van een hand, ter bevor (not Suriname)
+- card 54 · broader place (Midden- en Zuid-Amerika) · 24th of 131 by text score · ranked card · WM-17776 Amulet (not Suriname)
+- card 56 · broader place (Midden- en Zuid-Amerika) · 16th of 131 by text score · ranked card · TM-5290-511 Leren snoer met de klauw van een gordeldier als  (not Suriname)
+- card 57 · broader place (Midden- en Zuid-Amerika) · 12th of 131 by text score · ranked card · TM-4294-53 Albasten amulet met ingesneden huisjes en geomet (not Suriname)
+- card 58 · your search · 8th of 40 by text score · surprise card · RV-2352-84 Amulet (also in B1)
+- card 59 · your search · 18th of 40 by text score · ranked card · TM-0-500 Halssnoer met amulet, gedragen bij een winti dan (also in B1)
+- card 60 · your search · 12th of 40 by text score · surprise card · RV-2352-90 Amulet (also in B1)
+- card 61 · broader place (Midden- en Zuid-Amerika) · 21st of 131 by text score · ranked card · TM-5290-471 Vertinde amulethanger in de vorm van het skelet  (not Suriname)
+- card 62 · broader place (Midden- en Zuid-Amerika) · 18th of 131 by text score · surprise card · TM-5290-391 Driehoek met heiligenprenten, gebruikt als amule (not Suriname)
+- card 63 · broader place (Midden- en Zuid-Amerika) · 65th of 131 by text score · ranked card · RV-3569-10 Amulet (not Suriname)
+- card 64 · broader place (Midden- en Zuid-Amerika) · 17th of 131 by text score · surprise card · TM-4356-241 Plastic amuletbuidel gewijd aan de god Xango (not Suriname)
+- card 65 · broader place (Midden- en Zuid-Amerika) · 7th of 131 by text score · ranked card · TM-4294-48a Gipsen amulet tegen maagstoornissen (not Suriname)
+- card 66 · text query (words: amulet) · 45th of 159 by text score · ranked card · WM-71299 Amulethouder
+- card 72 · broader place (Midden- en Zuid-Amerika) · 44th of 131 by text score · ranked card · TM-5290-478 Kunststoffen amulethanger in de vorm van een sca (not Suriname)
+- card 77 · your search · 16th of 40 by text score · surprise card · TM-A-6169 Amulet van touw met een stukje hout (also in B1)
+- card 78 · text query (words: amulet) · 16th of 159 by text score · surprise card · TM-H-3084 Witte klei in een glazen stoppot
+- card 79 · broader place (Midden- en Zuid-Amerika) · 54th of 131 by text score · ranked card · TM-5290-312 Amulet met een noot (hertenoog), versierd met ee (not Suriname)
+- card 80 · your search · 19th of 40 by text score · ranked card · RV-2352-89 Amulet (also in B1)
+- card 81 · your search · 30th of 40 by text score · ranked card · TM-H-2977 Amulet van acht hangers gesneden uit awarapit (also in B1)
+- card 82 · broader place (Midden- en Zuid-Amerika) · 31st of 131 by text score · ranked card · TM-4294-56 Gipsen amulet in de vorm van twee ineengestrenge (not Suriname)
+- card 83 · broader place (Midden- en Zuid-Amerika) · 46th of 131 by text score · ranked card · TM-4294-46 Zak met een wapenschild, als amulet gebruikt (not Suriname)
+- card 84 · broader place (Midden- en Zuid-Amerika) · 28th of 131 by text score · ranked card · TM-5290-472 Vergulde amulethanger in de vorm van een hand (not Suriname)
+- card 85 · your search · 20th of 40 by text score · ranked card · WM-9794 Magisch snoer / amulet (also in B1)
+- card 86 · broader place (Midden- en Zuid-Amerika) · 19th of 131 by text score · surprise card · TM-4356-247 Plastic amuletbuidel gewijd aan de god Oxossi (not Suriname)
+- card 87 · your search · 21st of 40 by text score · ranked card · RV-399-30 Amulet (also in B1)
+- card 89 · your search · 32nd of 40 by text score · ranked card · WM-76636 Amulet (also in B1)
+- card 90 · broader place (Midden- en Zuid-Amerika) · 15th of 131 by text score · surprise card · TM-4294-52 Gedroogde lamafoetus als amulet (not Suriname)
+
+## grafbeelden: 56 on-theme cards; 30 strict; 53 not in B1
+- card 1 · broader place (Afrika) · 1st of 29 by text score · WM-41460 Grafbeeld (not Ghana)
+- card 3 · your search · 1st of 4 by text score · RV-5143-1 Grafbeeld (also in B1)
+- card 5 · text query (words: begrafenis) · 1st of 48 by text score · TM-4363-2 Aardewerken hoofd, gebruikt bij begrafenisriten
+- card 7 · text query (words: grafbeeld, begrafenis) · 3rd of 48 by text score · TM-3613-5b Zetel van aardewerken grafbeeld in de vorm van e
+- card 8 · broader place (Afrika) · 2nd of 29 by text score · WM-57533 Grafbeeld (not Ghana)
+- card 9 · your search · 2nd of 4 by text score · RV-1996-1 Grafbeeld (also in B1)
+- card 11 · broader place (Afrika) · 3rd of 29 by text score · TM-3931-1 Knielende mensfiguur van aardewerk (not Ghana)
+- card 12 · text query (words: grafbeeld, begrafenis) · 4th of 48 by text score · TM-3613-5a Aardewerken grafbeeld in de vorm van een mens op
+- card 14 · text query (words: grafbeeld, begrafenis) · 5th of 48 by text score · TM-3669-1 Aardewerken grafbeeld in de vorm van een menseli
+- card 15 · text query (words: begrafenis) · 6th of 48 by text score · TM-3114-3 Aardewerken voorouderportret
+- card 16 · text query (words: begrafenis) · 7th of 48 by text score · TM-4918-36a Aardewerken pot met deksel versierd met slangen 
+- card 17 · your search · 4th of 4 by text score · RV-5899-244 fufutoma mmaban (voor het verven)
+- card 18 · text query (words: begrafenis) · 8th of 48 by text score · TM-4918-36b Aardewerken deksel met slang versierd, behorend 
+- card 20 · text query (words: begrafenis) · 9th of 48 by text score · TM-6223-1 Doodskist in de vorm van een vis
+- card 21 · text query (words: begrafenis) · 10th of 48 by text score · TM-2354-1a Bronzen pot voor ceremonieel gebruik en als gift
+- card 24 · broader place (Afrika) · 4th of 29 by text score · WM-28650 Grafbeeld (not Ghana)
+- card 25 · broader place (Afrika) · 5th of 29 by text score · WM-3746 Grafbeeld (not Ghana)
+- card 26 · text query (words: begrafenis) · 11th of 48 by text score · TM-6095-16 Hoofddoek met ingeweven patroon, gedragen bij be
+- card 27 · text query (words: begrafenis) · 12th of 48 by text score · TM-4398-1b Koperen deksel van pot voor ceremonieel gebruik 
+- card 29 · broader place (Afrika) · 6th of 29 by text score · WM-61863 Grafbeeld (not Ghana)
+- card 30 · text query (words: begrafenis) · 13th of 48 by text score · TM-2663-4a Bronzen pot voor ceremonieel gebruik en als gift
+- card 31 · broader place (Afrika) · 22nd of 29 by text score · ranked card · WM-28510 mintadi (not Ghana)
+- card 32 · broader place (Afrika) · 18th of 29 by text score · ranked card · RV-3152-1 Grafbeeld (not Ghana)
+- card 33 · broader place (Afrika) · 24th of 29 by text score · ranked card · RV-2668-2102 Grafbeeld (not Ghana)
+- card 34 · broader place (Afrika) · 16th of 29 by text score · ranked card · RV-480-23 Grafbeeld (not Ghana)
+- card 35 · broader place (Afrika) · 25th of 29 by text score · ranked card · RV-445-15 Grafbeeld (not Ghana)
+- card 36 · your search · 3rd of 4 by text score · ranked card · RV-1996-2 Grafbeeld (also in B1)
+- card 37 · text query (words: begrafenis) · 28th of 48 by text score · surprise card · TM-6095-30 Katoenen kentedoek met blokmotief, gedragen als 
+- card 41 · text query (words: begrafenis, rouw) · 14th of 48 by text score · surprise card · TM-6325-13 Doek Ashanti begrafenisstof
+- card 44 · text query (words: begrafenis) · 2nd of 48 by text score · ranked card · TM-4363-3 Aardewerken hoofd, gebruikt bij begrafenisriten
+- card 45 · broader place (Afrika) · 14th of 29 by text score · ranked card · WM-61862 Grafbeeld (not Ghana)
+- card 46 · broader place (Afrika) · 10th of 29 by text score · ranked card · WM-61865 Grafbeeld (not Ghana)
+- card 47 · text query (words: begrafenis, rouw) · 15th of 48 by text score · surprise card · TM-6095-39 Schouderdoek met een ingeweven patroon en gebord
+- card 48 · broader place (Afrika) · 7th of 29 by text score · ranked card · TM-6424-68 Houten grafbeeld op sokkel (not Ghana)
+- card 50 · text query (words: begrafenis) · 20th of 48 by text score · surprise card · TM-6095-21 Hoofddoek met ingeweven patroon, gedragen bij be
+- card 54 · broader place (Afrika) · 8th of 29 by text score · ranked card · WM-70917 Grafbeeld / grafsculptuur (not Ghana)
+- card 55 · text query (words: begrafenis) · 21st of 48 by text score · surprise card · TM-6095-11 Katoenen doek met een geometrisch patroon, gedra
+- card 56 · text query (words: begrafenis) · 16th of 48 by text score · ranked card · TM-2354-1b Bronzen deksel van pot voor ceremonieel gebruik 
+- card 57 · broader place (Afrika) · 20th of 29 by text score · ranked card · RV-445-14 Grafbeeld (not Ghana)
+- card 58 · broader place (Afrika) · 13th of 29 by text score · surprise card · TM-3925-35 Masker in de vorm van een katoenen kap met een h (not Ghana)
+- card 59 · broader place (Afrika) · 11th of 29 by text score · ranked card · WM-28649 Grafbeeld (not Ghana)
+- card 60 · text query (words: begrafenis) · 25th of 48 by text score · surprise card · TM-6095-8 Katoenen doek, gedragen als begrafeniskleding
+- card 61 · broader place (Afrika) · 28th of 29 by text score · ranked card · RV-3119-1 Grafbeeld (not Ghana)
+- card 65 · broader place (Afrika) · 15th of 29 by text score · ranked card · WM-61861 Grafbeeld (not Ghana)
+- card 67 · text query (words: begrafenis) · 26th of 48 by text score · surprise card · TM-6095-10 Katoenen doek, gedragen als begrafeniskleding
+- card 68 · text query (words: rouw) · 29th of 48 by text score · ranked card · RV-5899-493 Twee kralensnoeren voor de schouder(fragmenten) 
+- card 70 · broader place (Afrika) · 26th of 29 by text score · surprise card · TM-3962-3 Houten dierenmasker, begrafenismasker (not Ghana)
+- card 72 · text query (words: begrafenis) · 17th of 48 by text score · ranked card · TM-4398-1a Koperen pot voor ceremonieel gebruik en als gift
+- card 77 · text query (words: rouw) · 39th of 48 by text score · surprise card · TM-4523-8 Rouwdoek, als wikkelkleding gedragen door mannen
+- card 79 · broader place (Afrika) · 19th of 29 by text score · ranked card · RV-2668-839 Grafbeeld (not Ghana)
+- card 80 · broader place (Afrika) · 9th of 29 by text score · ranked card · WM-61860 Grafbeeld (not Ghana)
+- card 83 · broader place (Afrika) · 21st of 29 by text score · ranked card · RV-2668-1229 Grafbeeld (not Ghana)
+- card 84 · broader place (Afrika) · 23rd of 29 by text score · ranked card · RV-945-5 Begrafenismasker (not Ghana)
+- card 85 · broader place (Afrika) · 17th of 29 by text score · ranked card · RV-480-24 Grafbeeld (not Ghana)
+- card 88 · text query (words: begrafenis) · 22nd of 48 by text score · surprise card · TM-6095-13 Katoenen doek met een geometrisch patroon, gedra
+- card 90 · text query (words: rouw) · 30th of 48 by text score · surprise card · RV-5899-388 Kralensnoer voor de pols tijdens rouw
+
+## initiatie: 37 on-theme cards; 32 strict; 13 not in B1
+- card 1 · broader place (Melanesië) · 1st of 5 by text score · WM-76691 Dansmasker (not Sepik)
+- card 3 · your search · 1st of 80 by text score · WM-55508 Initiatie-masker (also in B1)
+- card 9 · broader place (Melanesië) · 2nd of 5 by text score · WM-71734 Tubuan-masker (not Sepik)
+- card 10 · your search · 2nd of 80 by text score · WM-52541 didagur (also in B1)
+- card 12 · broader place (Melanesië) · 3rd of 5 by text score · WM-71735 dukduk (not Sepik)
+- card 16 · your search · 3rd of 80 by text score · WM-50525 Helmmasker ; initiatiemasker (also in B1)
+- card 18 · your search · 4th of 80 by text score · WM-52538 Helmmasker ; initiatiemasker (also in B1)
+- card 22 · text query (words: initiatie) · 10th of 404 by text score · RV-6000-130 Dierfiguur: een varaan
+- card 24 · broader place (Melanesië) · 4th of 5 by text score · RV-4247-118 Houten initiatiestok (not Sepik)
+- card 26 · your search · 5th of 80 by text score · WM-50530 Helmmasker ; initiatiemasker (also in B1)
+- card 27 · your search · 6th of 80 by text score · WM-54270 Helmmasker ; initiatiemasker (also in B1)
+- card 29 · text query (words: initiatie, mannenhuis) · 12th of 404 by text score · RV-5002-15 Voorouderhoofd
+- card 31 · your search · 56th of 80 by text score · ranked card · WM-52622 Helmmasker ; initiatiemasker (also in B1)
+- card 32 · your search · 68th of 80 by text score · ranked card · TM-6424-21 Gevlochten stulpmasker (also in B1)
+- card 33 · broader place (Melanesië) · 5th of 5 by text score · ranked card · RV-4247-117 Houten initiatiestok (not Sepik)
+- card 34 · text query (words: initiatiemasker, initiatie) · 47th of 404 by text score · ranked card · TM-2670-623 Initiatiemasker in de vorm van een mensengelaat,
+- card 35 · your search · 60th of 80 by text score · ranked card · WM-49812 Helmmasker ; initiatiemasker (also in B1)
+- card 36 · your search · 37th of 80 by text score · ranked card · WM-53063 Helmmasker ; initiatiemasker (also in B1)
+- card 44 · your search · 7th of 80 by text score · ranked card · WM-54272 Helmmasker ; initiatiemasker (also in B1)
+- card 45 · your search · 15th of 80 by text score · ranked card · WM-50529 Helmmasker ; initiatiemasker (also in B1)
+- card 46 · your search · 39th of 80 by text score · ranked card · WM-53074 Helmmasker ; initiatiemasker (also in B1)
+- card 48 · your search · 69th of 80 by text score · ranked card · WM-53057 Helmmasker ; initiatiemasker (also in B1)
+- card 50 · text query (words: initiatie) · 16th of 404 by text score · surprise card · RV-6000-40 Ceremoniële dolk
+- card 54 · your search · 14th of 80 by text score · ranked card · WM-51850 Helmmasker (also in B1)
+- card 56 · your search · 43rd of 80 by text score · ranked card · WM-53054 Helmmasker ; initiatiemasker (also in B1)
+- card 59 · your search · 13th of 80 by text score · ranked card · WM-51794 Helmmasker ; initiatiemasker (also in B1)
+- card 61 · your search · 52nd of 80 by text score · ranked card · WM-53107 Helmmasker ; initiatiemasker (also in B1)
+- card 65 · your search · 16th of 80 by text score · ranked card · WM-50536 Helmmasker ; initiatiemasker (also in B1)
+- card 70 · text query (words: initiatie) · 31st of 404 by text score · surprise card · RV-6000-129 Dierenfiguur: python
+- card 72 · text query (words: initiatiemasker, initiatie) · 51st of 404 by text score · ranked card · TM-2670-622 Initiatiemasker in de vorm van een mensengelaat,
+- card 79 · your search · 8th of 80 by text score · ranked card · WM-52539 Helmmasker ; initiatiemasker (also in B1)
+- card 80 · your search · 44th of 80 by text score · ranked card · WM-52613 Helmmasker ; initiatiemasker (also in B1)
+- card 83 · your search · 40th of 80 by text score · ranked card · WM-53075 Helmmasker ; initiatiemasker (also in B1)
+- card 84 · your search · 70th of 80 by text score · ranked card · WM-53053 Helmmasker ; initiatiemasker (also in B1)
+- card 85 · your search · 36th of 80 by text score · ranked card · WM-53103 Helmmasker ; initiatiemasker (also in B1)
+- card 89 · text query (words: initiatiemasker, initiatie) · 68th of 404 by text score · ranked card · TM-2670-245 Initiatiemasker
+- card 90 · text query (words: initiatie) · 17th of 404 by text score · surprise card · RV-6000-37 Ceremoniële dolk
+

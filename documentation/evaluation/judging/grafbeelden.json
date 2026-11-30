@@ -1,0 +1,1109 @@
+{
+ "_comment": "\nShared judging helpers (no network, no repo imports).\n\nVerdicts per search live in judging/<search>.json:\n  {\"verdicts\": {inv: {\"verdict\": \"on\"|\"off\"|\"borderline\", \"reason\": str, \"by\": \"evaluation1\"|\"evaluation2\", \"round\": str}}}\nbuilt by build_judging() from\n  - the first evaluation (../evaluation/judging/<search>.json + the object list of <search>_to_judge.txt):\n      in \"on\" -> on; in borderline_on / borderline_off -> borderline; every other listed object -> off;\n      the reason is the first evaluation's note where it has one;\n  - this evaluation's verdict files judging/<search>_<round>_verdicts.jsonl (one JSON object per line:\n      {\"inv\", \"verdict\", \"reason\"}), written while judging the blind lists judging/<search>_to_judge_<round>.txt.\n",
+ "verdicts": {
+  "RV-1996-1": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-1996-2": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-2591-4": {
+   "verdict": "off",
+   "reason": "A gold weight ('Goudgewicht ... spiraalvormig opgerolde slang'): the rule excludes gold weights; no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "RV-2668-1229": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-2668-2102": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-2668-3037": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-2668-839": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-3119-1": {
+   "verdict": "on",
+   "reason": "Typed 'grafbeelden': 'Grafbeeld' (Angola).",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "RV-3152-1": {
+   "verdict": "on",
+   "reason": "Typed 'grafbeelden', 'Grafbeeld': a grave figure (from Bas-Zaïre).",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-360-1685": {
+   "verdict": "borderline",
+   "reason": "A state stool; the text says of Akan stools in general 'Na het overlijden wordt het lichaam op een stoel geplaatst en gewassen', but this one is a war trophy.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "RV-360-1700": {
+   "verdict": "borderline",
+   "reason": "off: adinkra cloth; the record says adinkra is mostly worn at funerals, but that this white one is festive dress",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-360-1711": {
+   "verdict": "borderline",
+   "reason": "on, borderline: kete drum, played at ceremonies, funerals and executions",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-360-5305": {
+   "verdict": "off",
+   "reason": "A gold weight ('Goudgewicht ... vogelzuil'): the rule excludes gold weights; no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "RV-360-5318": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-360-5718": {
+   "verdict": "off",
+   "reason": "A gold weight ('Goudgewicht ... luipaard'): the rule excludes gold weights; no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "RV-360-5719": {
+   "verdict": "off",
+   "reason": "'Goudgewicht' (porcupine, a symbol of royal power): excluded.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "RV-3784-1": {
+   "verdict": "off",
+   "reason": "A gold ring 'gedragen door koningen, hogepriesters en bij puberteitsceremoniën': no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "RV-445-14": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-445-15": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-4486-1": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-480-23": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-480-24": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-4967-1": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-5143-1": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-5165-1": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-562-8": {
+   "verdict": "off",
+   "reason": "'Paar sloffen' (leather slippers): no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "RV-5715-925": {
+   "verdict": "off",
+   "reason": "Typed akua'mma, 'Vruchtbaarheidsbeeld': the rule excludes fertility figures.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-5715-926": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-5715-927": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-5715-928": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-5715-929": {
+   "verdict": "off",
+   "reason": "Typed akua'mma, 'Vruchtbaarheidsbeeld': excluded by the rule.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-5821-152": {
+   "verdict": "off",
+   "reason": "A gold weight ('Bronzen goudgewicht ... jonge bakbananen'): the rule excludes gold weights; no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "RV-5899-1059": {
+   "verdict": "off",
+   "reason": "'Reuzen-potkraal', a bead with no description.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-5899-1076": {
+   "verdict": "off",
+   "reason": "'Kralensnoer' with no description: no funerary use stated.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "RV-5899-108": {
+   "verdict": "off",
+   "reason": "'Lendendoek' with no description: no funerary use stated.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "RV-5899-1082": {
+   "verdict": "off",
+   "reason": "'Kralensnoer' of 83 beads: no funerary use.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-5899-1091": {
+   "verdict": "off",
+   "reason": "'Kraal' with no description: no funerary use stated.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "RV-5899-209": {
+   "verdict": "borderline",
+   "reason": "A band sample; 'Kleden met dit motief worden vooral voor begrafenissen gebruikt', the funerary use of cloths with this motif, not of this sample.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-5899-210": {
+   "verdict": "borderline",
+   "reason": "A band sample; 'Kleden met dit motief worden vooral voor begrafenissen gebruikt', the use of cloths with this motif, not of this sample.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "RV-5899-244": {
+   "verdict": "on",
+   "reason": "Typed 'rouwkleding', intended use 'rouwkleed': a mourning cloth.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-5899-268": {
+   "verdict": "off",
+   "reason": "A cloth; the note says 'adinkra ook vooral bij begrafenissen gebruikt', but this one has 'geen stempeldruk' (is not adinkra): no funerary use of this cloth.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-5899-388": {
+   "verdict": "on",
+   "reason": "'Kralensnoer voor de pols tijdens rouw', worn 'ten teken van rouw'.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-5899-493": {
+   "verdict": "on",
+   "reason": "'Twee kralensnoeren voor de schouder (fragmenten) voor een rouwceremonie'.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-5899-535": {
+   "verdict": "off",
+   "reason": "'Staafkraal' with no description: no funerary use stated.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "RV-5899-626": {
+   "verdict": "off",
+   "reason": "'Potkraal', a glass bead: no funerary use.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-5899-667": {
+   "verdict": "off",
+   "reason": "A glass bead ('Kraal'), description only 'zie Opmerkingen !': no funerary use.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-5899-691": {
+   "verdict": "off",
+   "reason": "'Mozaïek-kraal' with no description.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-5899-912": {
+   "verdict": "off",
+   "reason": "'Rosetta-kraal' with no description.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-606-1": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-739-1651": {
+   "verdict": "borderline",
+   "reason": "A trade sample of kola nuts; 'Chiefs namen vroeger kolanoten mee naar de begrafenis van andere chiefs', a funerary use of kola nuts in general, not of this object.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-739-720": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "RV-739-747": {
+   "verdict": "off",
+   "reason": "A gold weight ('Goudgewicht') that may show 'een persoon in rouw'; the rule excludes gold weights, and it was not used for mourning.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "RV-945-5": {
+   "verdict": "on",
+   "reason": "Typed 'begrafenismaskers': 'Begrafenismasker' (Porto Novo).",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-1772-2012": {
+   "verdict": "off",
+   "reason": "'Bronzen goudgewicht in de vorm van een schorpioen': gold weights are excluded.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-1772-2013": {
+   "verdict": "off",
+   "reason": "A gold weight ('Bronzen goudgewicht in de vorm van een haan'): the rule excludes gold weights, and only the shared text says 'Een enkele keer werd een persoon met zijn gewichtjes begraven'.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-2212-14": {
+   "verdict": "off",
+   "reason": "A gold weight ('Bronzen goudgewicht'); 'Een enkele keer werd een persoon met zijn gewichtjes begraven' is general, and the rule excludes gold weights.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-2212-18": {
+   "verdict": "off",
+   "reason": "A gold weight ('Bronzen goudgewicht in de vorm van een man met bos pijlen en zwaard'): the rule excludes gold weights, and only the shared text says 'Een enkele keer werd een persoon met zijn gewichtjes begraven'.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-2212-19": {
+   "verdict": "off",
+   "reason": "A gold weight ('Bronzen goudgewicht in de vorm van een man met een bundel hout'): the rule excludes gold weights, and only the shared text says 'Een enkele keer werd een persoon met zijn gewichtjes begraven'.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-2349-3": {
+   "verdict": "off",
+   "reason": "A gold weight ('Messingen goudgewichtje'): the rule excludes gold weights, and only the shared text says 'Een enkele keer werd een persoon met zijn gewichtjes begraven'.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-2354-1a": {
+   "verdict": "on",
+   "reason": "on: kuduo, 'gift to the dead', buried with the owner or placed on graves (also 1b, TM-2663-4a/b, TM-4398-1a/b)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-2354-1b": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-2383-1": {
+   "verdict": "off",
+   "reason": "Kente wrap worn 'bij formele en feestelijke gelegenheden'; no funerary use in the first 1,500 characters.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-2526-1": {
+   "verdict": "borderline",
+   "reason": "on, borderline: chief's stool; after death it is kept in the stool temple for the cult of the ancestors",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-2663-4a": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-2663-4b": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-2663-5": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-2702-6": {
+   "verdict": "off",
+   "reason": "A gold weight ('Bronzen goudgewicht ... man gezeten op de rug van een schildpad'): the rule excludes gold weights, and only the shared text says 'Een enkele keer werd een persoon met zijn gewichtjes begraven'.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-2702-7": {
+   "verdict": "off",
+   "reason": "A gold weight ('Bronzen goudgewicht in de vorm van een man met lendendoek'): the rule excludes gold weights, and only the shared text says 'Een enkele keer werd een persoon met zijn gewichtjes begraven'.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-2709-1a": {
+   "verdict": "off",
+   "reason": "'Speelbord voor mancala spel': a game.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-2729-66": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf' with no description: no funerary use stated.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-2729-68": {
+   "verdict": "off",
+   "reason": "'Pijpvormige potscherf' with no description.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-2921-14": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf' with no description: no funerary use stated.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-2921-16": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf' with no description.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-2921-22": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf' with no description.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-2921-28": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf met ingedrukte versiering' with no description: no funerary use stated.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-2921-35": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf' with no description.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-2921-37": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf' with no description.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-2921-39": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf' with no description.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-2921-42": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf' with no description.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-2921-63": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf met een groef' with no description.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-2921-74": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf' with no description.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-2921-76": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf met uitgesneden zigzaglijnen' with no description: no funerary use stated.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-2921-77": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf' with no description.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-2921-81": {
+   "verdict": "off",
+   "reason": "'Aardewerken potscherf met uitgesneden gekartelde groeven' with no description: no funerary use stated.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-3058-1": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-3058-2": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-3112-13": {
+   "verdict": "off",
+   "reason": "'Messing goudgewicht': gold weights are excluded by the rule.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-3114-3": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-3124-1": {
+   "verdict": "off",
+   "reason": "A gold weight ('Goudgewicht in de vorm van een ceremonieel zwaard'): the rule excludes gold weights, and only the shared text says 'Een enkele keer werd een persoon met zijn gewichtjes begraven'.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-3323-43": {
+   "verdict": "off",
+   "reason": "'Goudgewicht in de vorm van een vogel': gold weights are excluded.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-3323-44": {
+   "verdict": "off",
+   "reason": "A gold weight ('Goudgewicht in de vorm van een vogelkop'): the rule excludes gold weights, and only the shared text says 'Een enkele keer werd een persoon met zijn gewichtjes begraven'.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-3323-48": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-3613-5a": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-3613-5b": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-3669-1": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-3925-28": {
+   "verdict": "on",
+   "reason": "Typed 'begrafenismaskers': 'Houten masker in de vorm van een antilopekop' (Burkina Faso).",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-3925-35": {
+   "verdict": "on",
+   "reason": "Typed 'begrafenismaskers' (funeral masks), from Burkina Faso.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-3931-1": {
+   "verdict": "on",
+   "reason": "on: typed grave figure (Djenné, Mali)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-3962-3": {
+   "verdict": "on",
+   "reason": "Typed 'begrafenismaskers': 'Houten dierenmasker, begrafenismasker' (Ivoorkust).",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-4133-53": {
+   "verdict": "off",
+   "reason": "A gold weight ('Bronzen goudgewicht in de vorm van twee mannen in een boot'): the rule excludes gold weights, and only the shared text says 'Een enkele keer werd een persoon met zijn gewichtjes begraven'.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-4133-56": {
+   "verdict": "off",
+   "reason": "'Messingen goudgewicht met geometrische figuren': excluded.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-4199-1": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4222-1": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4293-1": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4363-10": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4363-1a": {
+   "verdict": "off",
+   "reason": "'Speelbord voor mancala spel': a game.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-4363-2": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4363-3": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4363-4": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4363-7": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4363-9": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4398-1a": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4398-1b": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4523-2": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4523-3a": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4523-3b": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4523-8": {
+   "verdict": "on",
+   "reason": "'Rouwdoek, als wikkelkleding gedragen door mannen': a mourning cloth.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-4918-13": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4918-36a": {
+   "verdict": "on",
+   "reason": "on: abusua kuruwa clan pot used at funerals (also 36b)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4918-36b": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-4922-1a": {
+   "verdict": "off",
+   "reason": "off: ceremonial sword, kingship and purification rites, no funeral use",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-5111-1": {
+   "verdict": "off",
+   "reason": "Kente wrap cloth worn 'bij formele en feestelijke gelegenheden'; the first 1,500 characters state no funerary use.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-5187-1": {
+   "verdict": "off",
+   "reason": "off: Koma terracottas, use unknown (also -3, -5)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-5187-3": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-5187-5": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-5292-1a": {
+   "verdict": "borderline",
+   "reason": "on, borderline: sandal 'worn on Saturday, Sunday and at funeral ceremonies'",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-5292-1b": {
+   "verdict": "borderline",
+   "reason": "Sandals that 'Worden gedragen op zaterdag en zondag en bij begrafenisceremonies': funerals are one of the stated uses.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-5292-2a": {
+   "verdict": "borderline",
+   "reason": "Slippers 'die in het weekend of tijdens een begrafenisceremonie werden gedragen': funerals are one of two stated uses.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-5292-2b": {
+   "verdict": "borderline",
+   "reason": "Slippers 'die in het weekend of tijdens een begrafenisceremonie werden gedragen': funerals are one of two stated uses.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-5373-2a": {
+   "verdict": "off",
+   "reason": "'Houten spreekstaf' of a chief's linguist: kingship, no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-5373-3": {
+   "verdict": "off",
+   "reason": "'Gouden ring, onderdeel van de staatsiedracht van een koning': status, no funerary use.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-5373-4": {
+   "verdict": "off",
+   "reason": "'Gouden ring, onderdeel van de staatsiedracht van een koning': no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-5518-1": {
+   "verdict": "borderline",
+   "reason": "on, generous: kente; the record says kente also decorates the lying in state of the dead (same for TM-5518-3, -4, TM-5729-3, -4)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-5518-2": {
+   "verdict": "off",
+   "reason": "'Zijden Kente-omslagdoek met ingeweven figuren' with no description: no funerary use stated.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-5518-3": {
+   "verdict": "borderline",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-5518-4": {
+   "verdict": "borderline",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-5729-2": {
+   "verdict": "off",
+   "reason": "Kente wrap cloth worn 'bij formele en feestelijke gelegenheden'; the first 1,500 characters state no funerary use.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-5729-3": {
+   "verdict": "borderline",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-5729-4": {
+   "verdict": "borderline",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-6095-1": {
+   "verdict": "off",
+   "reason": "Kente cloth worn 'bij formele en feestelijke gelegenheden'; the first 1,500 characters state no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-6095-10": {
+   "verdict": "on",
+   "reason": "'Katoenen doek, gedragen als begrafeniskleding'.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-6095-11": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-6095-13": {
+   "verdict": "on",
+   "reason": "'Katoenen doek met een geometrisch patroon, gedragen als begrafeniskleding'.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-6095-14": {
+   "verdict": "on",
+   "reason": "'Katoenen doek met een geometrisch patroon, gedragen als begrafeniskleding'.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-6095-16": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-6095-21": {
+   "verdict": "on",
+   "reason": "'Hoofddoek met ingeweven patroon, gedragen bij begrafenissen'.",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "TM-6095-24a": {
+   "verdict": "off",
+   "reason": "'Leren sandaal voor de linkervoet van een koning': kingship, no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-6095-24b": {
+   "verdict": "off",
+   "reason": "'Leren sandaal voor de rechtervoet van een koning': kingship, no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-6095-25a": {
+   "verdict": "off",
+   "reason": "'Leren sandaal voor de linkervoet van een koning': kingship, no funerary use.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-6095-25b": {
+   "verdict": "off",
+   "reason": "'Leren sandaal voor de rechtervoet van een koning': kingship, no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-6095-28": {
+   "verdict": "off",
+   "reason": "Kente cloth with the pattern 'Fahia kotwere Agyeman', worn 'bij formele en feestelijke gelegenheden': no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-6095-30": {
+   "verdict": "on",
+   "reason": "'Katoenen kentedoek met blokmotief, gedragen als begrafeniskleding'.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-6095-39": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-6095-53": {
+   "verdict": "off",
+   "reason": "A glass-bead necklace 'gedragen door de danseressen aan het hof tijdens feesten van de koning'.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-6095-8": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-6095-9": {
+   "verdict": "on",
+   "reason": "'Katoenen doek met een geometrisch patroon, gedragen als begrafeniskleding'.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-6125-2": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-6223-1": {
+   "verdict": "on",
+   "reason": "on: fish-shaped coffin; Ga of Teshie, not Akan (the rubric names coffins)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-6325-13": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-6325-79": {
+   "verdict": "off",
+   "reason": "'Doek met Asante symboliek' (parasols, stools, porcupine): no funerary use.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-6341-1": {
+   "verdict": "off",
+   "reason": "'Asafo vlag' of a warrior company: no funerary use.",
+   "by": "evaluation2",
+   "round": "chunk3"
+  },
+  "TM-6341-2": {
+   "verdict": "off",
+   "reason": "'Asafo vlag' of a Fanti warrior company: power and glory, no funerary use.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "TM-6424-63a": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-6424-63b": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "TM-6424-68": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-10616": {
+   "verdict": "borderline",
+   "reason": "on, borderline: Akan stool; the body of the deceased owner is washed on it, then it is the centre of the ancestor cult",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-10617": {
+   "verdict": "borderline",
+   "reason": "A ceremonial stool; 'Als de eigenaar van de stoel overlijdt dan wordt het lichaam op de stoel geplaatst en gewassen ... middelpunt van een vooroudercultus' (a funerary role of stools in general).",
+   "by": "evaluation2",
+   "round": "chunk2"
+  },
+  "WM-28510": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-28649": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-28650": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-3746": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-41460": {
+   "verdict": "on",
+   "reason": "on: typed grave figure; Ivoorkust, so not counted as strict Ghana even if Akan (Anyi); same for WM-61860/61863/61865",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-57533": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-58639": {
+   "verdict": "off",
+   "reason": "'Ceremoniële wikkeldoek, kanti-cloth or kente', 'Toga-achtig kledingstuk': no funerary use stated.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "WM-61766": {
+   "verdict": "off",
+   "reason": "'Beeld' of a priest with a head and a knife: no funerary use stated.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "WM-61860": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-61861": {
+   "verdict": "on",
+   "reason": "Typed 'grafbeelden', 'Grafbeeld' (from Mali).",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "WM-61862": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-61863": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-61865": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-63114": {
+   "verdict": "on",
+   "reason": "Terracotta described as 'graffiguur der Ashanti, voorstellende een stamhoofd'.",
+   "by": "evaluation2",
+   "round": "first30"
+  },
+  "WM-70449": {
+   "verdict": "off",
+   "reason": "judged off in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-70917": {
+   "verdict": "on",
+   "reason": "judged on in the first evaluation (no note)",
+   "by": "evaluation1",
+   "round": "evaluation1"
+  },
+  "WM-75435": {
+   "verdict": "on",
+   "reason": "Typed 'doodskisten': 'Doodskist met deksel in de vorm van een kreeft'.",
+   "by": "evaluation2",
+   "round": "first30"
+  }
+ }
+}

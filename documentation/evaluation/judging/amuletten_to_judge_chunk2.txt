@@ -1,0 +1,272 @@
+Theme: Objects that protect a person or a house against evil spirits, illness, witchcraft or bad luck, such as amulets and charms used in Winti and by Indigenous peoples
+Rule: On-theme if the record (title, type, intended use or description) says the object protects against evil, spirits, illness, witchcraft or misfortune, or it is an amulet, charm, talisman, obia or power object; or it is a Winti or Indigenous (piai, shaman) ritual object whose stated use is protective or healing. Not on-theme: ritual objects with another stated purpose (divination, offering, harmful magic), souvenirs, models, ornaments, tools, and records that state no protective use.
+25 objects
+
+## TM-3215-64d
+title: Kaurischelp, gebruikt als ruilmiddel, versiering of amulet
+type: schelpengeld; amuletten; versieringen (objectgenres)
+intended use: Kaurischelp
+place: Suriname
+material: schelp (dierlijk materiaal)
+date: voor 1963
+description: 
+
+## TM-A-6173c
+title: Snoer gebruikt als amulet
+type: amuletten
+intended use: Amulet
+place: Suriname
+material: tand (dierlijk); vezel
+date: voor 1920
+description: 
+
+## RV-581-44
+title: Beensieraad
+type: sieraden
+intended use: sieraad
+place: Suriname
+material: glas (materiaal); katoen
+date: 
+description: Kralen worden gemaakt van vissenbotjes, schelp, zaden, steen en glas. De kralen worden gebruikt om kettingen, arm- en beenbanden en schortjes te maken. Kettingen en armbanden dienen ter versiering, beenbanden en schortjes dienen als kleding. De kettingen en armbanden worden door de vrouwen geregen. 
+Kettingen en armbanden kunnen uit tanden en kralen bestaan. Zowel mannen als vrouween dragen kettingen en armbanden. Ze worden door de vrouwen gemaakt. De kettingen hebben vaak een medicinale of preventieve werking. Boze geesten en ziektes worden door de kettingen op een afstand gehouden.
+
+## RV-3975-13b
+title: Lepel
+type: lepels
+intended use: lepel
+place: Suriname
+material: kalebas
+date: voor 1962
+description: Dit object is gemaakt van een in de lengterichting doormidden gesneden halve kalebas, en heeft een tuitje door de natuurlijke vorm te gebruiken van de kalebas. De kalebas wordt als schep-lepeltje gebruikt bij het onder 3975-13a genoemde Indiaans potje. De voorwerpen worden gebruikt door de obia-man, de religieuze specialist. Samen met het aardewerken potje van Indiaanse makelij wordt deze kalebas gebruikt door de obia-man tijdens obia-rituelen, waarin bijvoorbeeld geesten worden aangeroepen zodat mensen genezen kunnen worden.
+
+>>> Zie 3975-13a
+>>> Zie 3975-15: voorspiegeltje
+>>> Zie 1054-1: bankje
+
+## RV-2452-694a
+title: Sierkalebas
+type: wandversieringen (beeldmateriaal); souvenirs
+intended use: Beschilderde kalebas
+place: Suriname
+material: kalebas
+date: voor 1940
+description: Dit object is gemaakt van een halve kalebas versierd aan de buitenkant met uitgesneden figuur. Een vrouw met die met een roerspaan in een hoge pot roert of met een stamper iets fijnstampt in een opstaande vijzel. De vrouw draagt een kotomisikostuum.
+Dit object diende vermoedelijk ter versiering in huis, waar het bijvoorbeeld opgehangen werd.
+
+Het kotomisikostuum is in de tweede helft van de 19e eeuw ontstaan. Het bestaat uit een lange stijf gesteven rok die tot onder de oksel reikt. Het bovenste deel wordt dan teruggeslagen en op de heupen vastgezet met een bandje. De dikke rol die dan ontstaat, verhult de heupen van de vrouw en vormt tevens een ruimte waarin bijvoorbeeld wat geld of een zakdoek bewaard kan worden. Onder deze lange onderrok worden meerdere rokken gedragen, vaak met verschillende patronen. Op de rok wordt een kort jakje gedragen dat ook sterk gesteven is; de hoofddoek (waarvan de stof ook met stijfsel is bewerkt) maakt het kostuum compleet. Meestal is het hele kostuum uit dezelfde stof gemaakt. Bij het kostuum van deze kalebas is duidelijk schouderdoek, tapoe skien-panjie te zien.
+
+Er zijn nog steeds twee theorieën over het onstaan van dit kostuum. De ene gaat er van uit dat Europese vrouwen wilden dat hun personeel hun lichaam verhulde zodat de Europese mannen hen niet aantrekkelijk vonden. De andere theorie is dat de Creoolse vrouwen de blikken van de Europese mannen hinderlijk vonden en daarom een zo wijd mogelijke dracht uitkozen.
+
+## RV-1443-11
+title: Sigaar
+type: 
+intended use: sigaren
+place: Suriname
+material: boombast
+date: 1904 (voor)
+description: Twee halfgebruikte sigaren gemaakt van het dekblad van fijne barklakbast waarin tabak zit. De Piai is de shamaan, de religieuze specialist van de Caraïbsche samenleving. Hij  treedt op als tussenpersoon voor mensen die in contact willen komen met goden, geesten en voorouders. Hij geneest zieken door slechte geesten te verwijderen en voorkomt ziekte en ongeluk door het offeren aan de goden. Het verwijderen van slechte geesten kan gebeuren door ze uit te zuigen, weg te wrijven of uit te roken. Aan het feit dat hij zieken kan genezen ontleent de Piai zijn macht. Zonder zijn kennis zouden mensen overlijden aan hun ziektes. Geesten worden verantwoordelijk gehouden voor ziekte en ongeluk. 
+De Piai draagt zijn kennis over op zijn leerlingen, die na het ondergaan van initiatie rites een volwaardig Piai zijn. Gedurende die rites verbindt een geest zich aan de Piai, die helpt in het genezen van ziektes.
+
+## RV-581-50
+title: Armband
+type: sieraden
+intended use: sieraad
+place: Suriname
+material: ijzer; schelp (dierlijk materiaal)
+date: 
+description: Armband van ijzer, versierd met schelpen. 
+
+Kralen worden gemaakt van vissenbotjes, schelp, zaden, steen en glas. De kralen worden gebruikt om kettingen, arm- en beenbanden en schortjes te maken. Kettingen en armbanden dienen ter versiering, beenbanden en schortjes dienen als kleding. De kettingen en armbanden worden door de vrouwen geregen. 
+Kettingen en armbanden kunnen uit tanden en kralen bestaan. Zowel mannen als vrouween dragen kettingen en armbanden. Ze worden door de vrouwen gemaakt. De kettingen hebben vaak een medicinale of preventieve werking. Boze geesten en ziektes worden door de kettingen op een afstand gehouden.
+
+## RV-399-6
+title: Halssnoer, gebruikt als amulet
+type: halskettingen
+intended use: halssnoer / amulet
+place: Suriname
+material: glas (materiaal); boon; veren (materiaal); vezel
+date: 
+description: halssnoer / amulet
+
+## RV-1817-54
+title: Fragment van een halssieraad
+type: sieraden
+intended use: sieraad
+place: Suriname
+material: skelet en skeletdelen
+date: 1912 (voor)
+description: Fragment van een halssieraad bestaande uit enige krabbenscharen.
+
+Kralen worden gemaakt van vissenbotjes, schelp, zaden, steen en glas. De kralen worden gebruikt om kettingen, arm- en beenbanden en schortjes te maken. Kettingen en armbanden dienen ter versiering, beenbanden en schortjes dienen als kleding. De kettingen en armbanden worden door de vrouwen geregen. 
+Kettingen en armbanden kunnen uit tanden en kralen bestaan. Zowel mannen als vrouween dragen kettingen en armbanden. Ze worden door de vrouwen gemaakt. De kettingen hebben vaak een medicinale of preventieve werking. Boze geesten en ziektes worden door de kettingen op een afstand gehouden.
+
+## WM-76637
+title: Amulet
+type: amuletten
+intended use: amulet
+place: Suriname
+material: 
+date: 
+description: [VO] dubbele cilinder & ophangoog & bolvormige uiteinde met punt
+[DE] rozet
+
+## RV-1817-26
+title: Staf van een pujai
+type: staven (ceremoniële uitrusting)
+intended use: staf
+place: Suriname
+material: bamboe
+date: 1912 (voor)
+description: hiermee verwijdert de pujai spinnewebben, waarmee zijn lichaam niet in aanraking mag komen. Op verschillende plaatsen met dons versierd. Het gespleten uiteinde gebruikt hij om zijn sigaar vast te houden wanneer hij die aansteekt of aan een ander wil overreiken.
+  
+Piai (pujai)
+De Piai is de Caraïbische shamaan, de religieuze specialist van de Caraïsche samenleving. Hij  treedt op als tussenpersoon voor mensen die in contact willen komen met goden, geesten en voorouders. Hij geneest zieken door slechte geesten te verwijderen en  voorkomt ziekte en ongeluk door het offeren aan de goden. Het verwijderen van slechte geesten kan gebeuren door ze uit te zuigen, weg te wrijven of uit te roken. Aan het feit dat hij zieken kan genezen ontleent de Piai zijn macht. Zonder zijn kennis zouden mensen overlijden aan hun ziektes. Geesten worden verantwoordelijk gehouden voor ziekte en ongeluk. 
+De Piai draagt zijn kennis over op zijn leerlingen, die na het ondergaan van initiatie rites een volwaardig Piai zijn. Gedurende die rites verbindt een geest zich aan de Piai, die helpt in het genezen van ziektes.
+
+## RV-1817-67
+title: Halssieraad
+type: sieraden
+intended use: sieraad
+place: Suriname
+material: stekel
+date: 1912 (voor)
+description: van stukken van stekelvarken pennen.
+
+Kralen worden gemaakt van vissenbotjes, schelp, zaden, steen en glas. De kralen worden gebruikt om kettingen, arm- en beenbanden en schortjes te maken. Kettingen en armbanden dienen ter versiering, beenbanden en schortjes dienen als kleding. De kettingen en armbanden worden door de vrouwen geregen. 
+Kettingen en armbanden kunnen uit tanden en kralen bestaan. Zowel mannen als vrouween dragen kettingen en armbanden. Ze worden door de vrouwen gemaakt. De kettingen hebben vaak een medicinale of preventieve werking. Boze geesten en ziektes worden door de kettingen op een afstand gehouden.
+
+## WM-17776
+title: Amulet
+type: amuletten
+intended use: amulet
+place: Teotihuacán
+material: stollingsgesteente
+date: 
+description: [VO] mensfiguur & draad met spinsteen & ongesponnen materiaal
+[KL] zwart-groen
+
+## TM-4294-55
+title: Gipsen amulet in de vorm van een hand, ter bevordering van rijkdom
+type: amuletten
+intended use: Amulet
+place: Lima
+material: gips
+date: voor 1976
+description: 
+
+## WM-71299
+title: Amulethouder
+type: amulethouders
+intended use: amulethouder
+place: Suriname
+material: bamboe
+date: 
+description: 
+
+## RV-2352-1
+title: Hoofdtooi
+type: hoofdtooien
+intended use: hoofdtooi
+place: Suriname
+material: insectenschild; veren (materiaal); vlechtwerk (materiaal)
+date: ca. 1930
+description: De Wajana noemen deze danstooi een olok. Hij bestaat uit een gevlochten geraamte dat aan de onderzijde met donsveren is versierd. Daarboven zit een band waarop witte en zwarte hoornachtige stukjes zijn genaaid volgens een meander-achtig patroon. Het meest in het oog springend is de waaiervorm van rode en twee blauwe araveren. Aan de uiteinden van een paar van deze veren hangen bundeltjes van de rugschilden van de prachtkever (Euchroma gigantea L.).
+
+Jongens tussen de tien en de twaalf jaar ondergaan bij de Wajana een inwijdingsritueel, marakè. Dit ritueel heeft twee aspecten: ten eerste worden de jongens geïnitieerd waarna zij tot de volwassenen gaan behoren; ten tweede kunnen volwassen mannen er nieuwe kracht door verwerven. Hoogtepunt van het ritueel is namelijk de wespenproef. De jongens dansen een hele nacht met de olok op hun hoofd en krijgen grote hoeveelheden kasiri (een alcoholische drank gebrouwen uit cassave) te drinken. Tegen het aanbreken van de ochtend wordt een matje met stekende wespen tegen hun borst en rug gedrukt. 
+
+Dit voorwerp is verzameld door Claudius Henricus de Goeje, 1879-1955. Hij nam deel aan expedities die in het begin van de twintigste eeuw werden uitgezonden om Suriname in kaart te brengen. In 1907 was hij expeditieleider bij de Toemoekhoemak-expeditie, die voor het eerst de zuidgrens van Suriname bereikte.
+De Goeje had grote belangstelling voor de taal, gebruiksvoorwerpen en gewoonten van de Indianen. Hij stelde woordenlijsten samen van de Wajan […]
+
+## WM-76641
+title: Amulet
+type: amuletten
+intended use: amulet
+place: Suriname
+material: 
+date: 
+description: [VO] dubbele cilinder & ophangoog & bolvormige uiteinde met punt
+[DE] rozet
+
+## RV-581-45
+title: Armband
+type: sieraden
+intended use: sieraad
+place: Suriname
+material: kalk; katoen
+date: 
+description: Armband gemaakt van katoen, besmeerd met kalk.
+
+Kralen worden gemaakt van vissenbotjes, schelp, zaden, steen en glas. De kralen worden gebruikt om kettingen, arm- en beenbanden en schortjes te maken. Kettingen en armbanden dienen ter versiering, beenbanden en schortjes dienen als kleding. De kettingen en armbanden worden door de vrouwen geregen. 
+Kettingen en armbanden kunnen uit tanden en kralen bestaan. Zowel mannen als vrouween dragen kettingen en armbanden. Ze worden door de vrouwen gemaakt. De kettingen hebben vaak een medicinale of preventieve werking. Boze geesten en ziektes worden door de kettingen op een afstand gehouden.
+
+## RV-1817-49
+title: Halsketting
+type: sieraden
+intended use: Halsketting
+place: Suriname
+material: gesteente; tand; touw; katoen
+date: 1912 (voor)
+description: bundel ineengedraaide katoendraden, bezet met tanden, grotendeels vierkant en glad gevijld. Hiervoor worden voornamelijk de tanden van apen, bosvarkens en jaguars gebruikt. Aan de achterkant zijn drie los ineengedraaids bundels katoenen draden bevestigd, die op de rug afhangen. Waar deze koorden aan het snoer bevestigd zijn, bevinden zich ook twee stukken van een witte steensoort (kwarts?) die blijkbaar gelijkvormig geslepen zijn. de tanden zijn met zeilgrastouw vastgebonden.
+
+Kralen worden gemaakt van vissenbotjes, schelp, zaden, steen en glas. De kralen worden gebruikt om kettingen, arm- en beenbanden en schortjes te maken. Kettingen en armbanden dienen ter versiering, beenbanden en schortjes dienen als kleding. De kettingen en armbanden worden door de vrouwen geregen. 
+Kettingen en armbanden kunnen uit tanden en kralen bestaan. Zowel mannen als vrouween dragen kettingen en armbanden. Ze worden door de vrouwen gemaakt. De kettingen hebben vaak een medicinale of preventieve werking. Boze geesten en ziektes worden door de kettingen op een afstand gehouden.
+
+## WM-76639
+title: Amulet
+type: amuletten
+intended use: amulet
+place: Suriname
+material: 
+date: 
+description: [VO] dubbele cilinder & ophangoog & bolvormige uiteinde met punt
+[DE] rozet
+
+## TM-H-2584
+title: Kom van kalebasschaal met hengsel voorzien van drie koperen knoopjes
+type: kommen
+intended use: Kom
+place: Suriname
+material: koperlegering; kalebas; vezel
+date: voor 1926
+description: Potje aan een hengsel, waarvan de functie onduidelijk is. Vermoedelijk werd het gebruikt bij de vervaardiging van kruidenmengsels voor obia's (magische beschermingsmiddelen; zie Catalogus West-Indië tentoonstelling, 1899:76).
+
+## WM-76640
+title: Amulet
+type: amuletten
+intended use: amulet
+place: Suriname
+material: 
+date: 
+description: [VO] dubbele cilinder & ophangoog & bolvormige uiteinde met punt
+[DE] rozet
+
+## RV-1817-63
+title: Halssieraad
+type: sieraden
+intended use: sieraad
+place: Suriname
+material: zaad
+date: 1912 (voor)
+description: van kleine, platte langwerpige zaadkorrels.
+
+Kralen worden gemaakt van vissenbotjes, schelp, zaden, steen en glas. De kralen worden gebruikt om kettingen, arm- en beenbanden en schortjes te maken. Kettingen en armbanden dienen ter versiering, beenbanden en schortjes dienen als kleding. De kettingen en armbanden worden door de vrouwen geregen. 
+Kettingen en armbanden kunnen uit tanden en kralen bestaan. Zowel mannen als vrouween dragen kettingen en armbanden. Ze worden door de vrouwen gemaakt. De kettingen hebben vaak een medicinale of preventieve werking. Boze geesten en ziektes worden door de kettingen op een afstand gehouden.
+
+## TM-5290-512
+title: Leren snoer met een gedroogde slangenkop als amulet ter bescherming
+type: amuletten
+intended use: Amulet
+place: Mexico-Stad
+material: zaad; schedel (dierlijk); leer; pels
+date: voor 1990
+description: 
+
+## TM-3215-64b
+title: Kaurischelp, gebruikt als ruilmiddel, versiering of amulet
+type: schelpengeld; amuletten; versieringen (objectgenres)
+intended use: Kaurischelp
+place: Suriname
+material: schelp (dierlijk materiaal)
+date: voor 1963
+description: 
+

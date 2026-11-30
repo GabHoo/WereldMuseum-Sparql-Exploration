@@ -1,0 +1,381 @@
+Theme: Objects of the initiation of boys into the men's cult in the Sepik: masks and costumes worn at initiation ceremonies, figures, paintings and sacred flutes shown to the initiates in the spirit house (haus tambaran), and ornaments worn by the newly initiated
+Rule: On-theme if the record (title, type, intended use or description) says the object was made, worn, used or shown in an initiation, or that it belongs to the men's cult or the spirit house (tambaran, geesten-, cultus- or mannenhuis), or it is typed as an initiation mask or initiation attribute. Not on-theme: masks and other objects whose record names only another use (yam cult or yam festival decoration, dance, theatre, trade, souvenir) or no use at all.
+40 objects
+
+## WM-50614
+title: Haarsieraad ; danssieraad
+type: ceremoniële objecten; haarsieraden
+intended use: haarsieraad ; danssieraad
+place: Wombun
+material: kleurstof; hout
+date: 
+description: 
+
+## RV-5526-216
+title: Yammasker
+type: yammaskers
+intended use: yammasker
+place: East Sepik (provincie)
+material: kleurstof; veer
+date: 
+description: Dit masker is verkocht door de toemalige eigenaar Tapungi ; Het masker stelt het hoofd voor van een belangrijke mythische voorouder.
+De motieven worden als volgt uitgelegd:
+De opengevlochten elipsvormige concentrische cirkels in de driehoek-/puntvormige hoofdversiering stelt het oog voor van het yammasker ("ai bilong baba mini"*) ; De verticale stengels aan de bovenkant duiden de ranken aan van de yam ("rop antap long yam"*) ; Het ruitvormige motief tussen de twee stengels stelt een "nyauruk"**=vlinder voor ; De ovaalvorm aan de basis van de stengels stelt de 'kop' of de wortels voor van de yamknol ; Het gevlochten gezicht stelt het gezicht voor van een vrouw ; Het opengevlochten zigzag motief  boven het hoofd stelt een kleine slang ("kamboi"**) voor.
+Functie:
+Het masker werd gebruikt om er een grote yamknol mee te versieren.
+Beschrijving: Jara Hulkenberg (vooral gebasseerd op veldaantekeningen D. Smidt 1987, bij serie 5526).
+In deze beschrijving worden termen uit het Melanesisch Pidgin aangegeven met *en termen uit de Abelam taal met **.
+Zie voor meer informatie M-25.
+
+## TM-2670-245
+title: Initiatiemasker
+type: 
+intended use: Initiatiemasker
+place: East Sepik (provincie)
+material: kleurstof; rotan
+date: voor 1957
+description: Het masker wordt door de nieuw ingewijden gedragen tijdens het sluitingsfeest van de initiatie.
+
+## WM-55102
+title: Hoofdsieraad ; danssieraad
+type: ceremoniële objecten; hoofdsieraden
+intended use: hoofdsieraad ; danssieraad
+place: Burui Villages
+material: kleurstof; hout; veer
+date: 
+description: [VO] masker
+[ST] geen kam
+
+## RV-5002-37
+title: Yammasker
+type: yammaskers
+intended use: Yammasker
+place: Kamge
+material: kleurstof; kleur (pigment); plantenvezel
+date: 1970-1978
+description: Dit masker heet Baba ; De ceremoniele hoofdversiering is dichtgevlochten en heeft een opengevlochten band met een wit gekleurd zigzag motief. Dit stelt vermoedelijk de ranken voorstelt van de yamplant wanneer de yamknol nog in de grond zit ; Boven en onderin de hoofdversiering is een zwarte driehoek geschilderd met witte stippen eromheen. Gerrits legt dit motief als volgt uit: Een zwarte driehoek duidt meestal het vrouwelijke geslachtsorgaan met schaamhaar aan. Soms wordt dit duidelijk benadrukt met een rode ovaal (clitoris). Op het platte vlak is het volgens Forge altijd vrouwelijk. Op beelden (driedimensionaal) geschilderd kan het ook mannelijk of een algemene aanduiding voor schaamhaar zijn. De witte stippen worden "urure"** 'goede tekens' genoemd. Ze komen voor op het gezicht en op genitalien, buik en benen. Ze bevinden zich meestal op de scheiding tussen twee kleuren (bijvoorbeeld zwart en rood). De witte cirkels aan weerszijde van de hoofdversiering stellen vermoedelijk "piao"** voor wat volgens Gerrits kleine cirkelvormige stukken van de Ovula ovum schelp zijn. Deze worden samen met een witte veer gebruikt tegen de neus of tegen de oorlellen ; De neus is een brede opstaande rand die over het midden van het gezicht loopt met aan de onderkant een lus waar een veer of een stokje doorheen kan worden gestoken ; Onder de neus is een opengevlochten spleet te zien die de mond voorstelt ; De ogen zijn dichtgevlochten met een conische uitstulping in het midden ; Om de ogen heen  […]
+
+## WM-52994
+title: Ceremoniële sagoknijper
+type: ceremoniële objecten
+intended use: ceremoniële sagoknijper
+place: Blaga
+material: 
+date: 
+description: [VO] vogel (top)
+
+## TM-2670-623
+title: Initiatiemasker in de vorm van een mensengelaat, bevat casuarisveren
+type: 
+intended use: Initiatiemasker
+place: Sepik -gebied
+material: klei; kalk; rotan; veren (materiaal); veer
+date: voor 1957
+description: Dit masker wordt gedragen door de geïnitieerden tijdens de sluitingsceremonie. Aan de achterzijde van het masker is horizontaal een staafje bevestigd dat door de geïinitieerden tussen de tanden wordt genomen. Op het masker is een kalk- en kleilaag aangebracht.
+
+## WM-51833
+title: Heilige fluit
+type: fluiten; ceremoniële objecten
+intended use: heilige fluit
+place: Slai
+material: bamboe
+date: 
+description: 
+
+## WM-51885
+title: Danshoofdtooi
+type: ceremoniële objecten; hoofdtooien
+intended use: danshoofdtooi
+place: Torembi
+material: 
+date: 
+description: 
+
+## WM-52988
+title: Ceremoniële dansstaf
+type: staven (ceremoniële uitrusting)
+intended use: ceremoniële dansstaf
+place: Blaga
+material: kleurstof; hout
+date: 
+description: 
+
+## WM-55098
+title: Hoofdsieraad ; danssieraad
+type: ceremoniële objecten; hoofdsieraden
+intended use: hoofdsieraad ; danssieraad
+place: Burui Villages
+material: kleurstof; hout; rotan; veer
+date: 
+description: 
+
+## WM-55112
+title: Hoofdsieraad ; danssieraad
+type: ceremoniële objecten; hoofdsieraden
+intended use: hoofdsieraad ; danssieraad
+place: Burui Villages
+material: kleurstof; hout
+date: 
+description: [ST] geen kam
+
+## WM-54278
+title: Dansstaf
+type: ceremoniële objecten; staven (ceremoniële uitrusting)
+intended use: dansstaf
+place: Burui Villages
+material: kleurstof; hout
+date: 
+description: 
+
+## WM-49661
+title: Ceremonieel dansattribuut
+type: ceremoniële objecten; uitrusting voor ceremoniëel en ritueel gebruik
+intended use: ceremonieel dansattribuut
+place: Maprik-gebied
+material: kleurstof; hout
+date: 
+description: 
+
+## WM-50612
+title: Haarsieraad ; danssieraad
+type: ceremoniële objecten; haarsieraden
+intended use: haarsieraad ; danssieraad
+place: Wombun
+material: kleurstof; hout; rotan
+date: 
+description: 
+
+## WM-51732
+title: Haarsieraad ; danssieraad
+type: ceremoniële objecten; haarsieraden
+intended use: haarsieraad ; danssieraad
+place: Chambri-meer
+material: kleurstof; hout
+date: 
+description: 
+
+## WM-54129
+title: Dansstaf
+type: staven (ceremoniële uitrusting)
+intended use: dansstaf
+place: Burui Villages
+material: hout
+date: 
+description: 
+
+## WM-49752
+title: Ceremonieel dansattribuut
+type: ceremoniële objecten
+intended use: ceremonieel dansattribuut
+place: Maprik-gebied
+material: kleurstof; hout
+date: 
+description: [ST] handgreep (achterzijde)
+[VO] gezicht met uitstekende tong
+
+## WM-51733
+title: Hoofdsieraad ; danssieraad
+type: ceremoniële objecten; hoofdsieraden
+intended use: hoofdsieraad ; danssieraad
+place: Chambri-meer
+material: kleurstof; hout
+date: 
+description: [VO] masker
+
+## WM-52989
+title: Ceremoniële dansstaf
+type: staven (ceremoniële uitrusting)
+intended use: ceremoniële dansstaf
+place: Blaga
+material: hout
+date: 
+description: 
+
+## WM-50615
+title: Haarsieraad ; danssieraad
+type: ceremoniële objecten; haarsieraden
+intended use: haarsieraad ; danssieraad
+place: Wombun
+material: kleurstof; hout; stengel; rotan
+date: 
+description: In dit haarornament is een maskertje verwerkt. Dit soort haarornamenten worden door mannen gedragen tijdens rituele aangelegenheden. Dergelijke haarpinnen worden ook gebruikt om de facades van huizen mee te versieren.
+
+## WM-49817
+title: Dansattribuut
+type: ceremoniële objecten
+intended use: dansattribuut
+place: Maprik-gebied
+material: kleurstof; hout
+date: 
+description: [ST] greep
+
+## WM-70523
+title: Hoofdsieraad ; danssieraad
+type: ceremoniële objecten; hoofdsieraden
+intended use: hoofdsieraad ; danssieraad
+place: Sepik-gebied- zuidelijke zijrivieren oost -culturen
+material: kleurstof; hout; veer; touw
+date: 
+description: [VO] vis
+
+## TM-2670-244
+title: Initiatiemasker
+type: 
+intended use: Initiatiemasker
+place: Sepik -gebied
+material: kleurstof; rotan
+date: voor 1957
+description: Het masker wordt door de nieuw ingewijden gedragen tijdens het sluitingsfeest van de initiatie.
+
+## WM-54277
+title: Ceremoniële dansstaf
+type: ceremoniële objecten; staven (ceremoniële uitrusting)
+intended use: ceremoniële dansstaf
+place: Burui Villages
+material: 
+date: 
+description: 
+
+## WM-54131
+title: Dansstaf
+type: staven (ceremoniële uitrusting)
+intended use: dansstaf
+place: Burui Villages
+material: kleurstof; hout
+date: 
+description: 
+
+## TM-2670-622
+title: Initiatiemasker in de vorm van een mensengelaat, bevat casuarisveren
+type: 
+intended use: Initiatiemasker
+place: Sepik -gebied
+material: kalk; rotan; veren (materiaal); veer
+date: voor 1957
+description: Dit masker wordt gedragen door de geïnitieerden tijdens de sluitingsceremonie. Aan de achterzijde van het masker is horizontaal een staafje bevestigd dat door de geïinitieerden tussen de tanden wordt genomen. Op het masker is een (zwart verkleurde) kalklaag aangebracht.
+
+## TM-2670-152
+title: Bewerkte stok die door de ronde opening van een mythologische figuur heen en weer bewogen wordt
+type: religieuze objecten
+intended use: stok
+place: Sepik -gebied
+material: kleurstof; hout; schelp (dierlijk materiaal); veer
+date: Voor 1957
+description: Bewerkte stok die door de ronde opening van een mythologische figuur heen en weer bewogen wordt. Deze figuur is afgebeeld onder nummer 2670-151. Op de stok zijn verschillende figuren aangebracht, zoals een mensenfiguur, een krokodil en een vogel.
+
+## WM-71735
+title: dukduk
+type: initiatiemaskers
+intended use: initiatiemasker
+place: Gazelle-schiereiland
+material: kleurstof; blad (plantenmateriaal); bastdoek
+date: 
+description: 
+
+## TM-2670-162
+title: Houten fluit in de vorm van een krokodil
+type: buisvormige fluiten; ceremoniële objecten
+intended use: Fluit
+place: Kanganaman
+material: kleurstof; hout
+date: voor 1957
+description: 
+
+## WM-54262
+title: Stulpmasker ; initiatiemasker
+type: 
+intended use: Stulpmasker / initiatiemasker
+place: Marui
+material: 
+date: 
+description: 
+
+## WM-55116
+title: Hoofdsieraad ; danssieraad
+type: ceremoniële objecten; hoofdsieraden
+intended use: hoofdsieraad ; danssieraad
+place: Burui Villages
+material: kleurstof; hout
+date: 
+description: [VO] masker
+[ST] geen kam
+
+## RV-5526-88
+title: Yammasker
+type: yammaskers
+intended use: yammasker
+place: East Sepik (provincie)
+material: kleurstof; kleur (pigment); plantenvezel
+date: 
+description: Dit cirkelvormige masker is verkocht door de toemalige eigenaar Sipula Kuami. Het is niet bekend of hij ook de maker is ; Het masker is mannelijk ;De ceremoniele hoofdversiering bestaat uit een opengevlochten band met zigzag motief ; Onderaan is een rode band te zien met een wit driehoekig motief in het midden ; De ogen bestaan uit een opengevlochten ring met daarboven zwarte opgetrokken wenkbrauwen (deels ajour) ; De neus is een smalle rand die over het midden van het gezicht loopt met aan de onderkant een lus waar een veer of stokje doorheen kan worden gestoken ; Onder de neus wordt de mond weergegeven door een opengevlochten spleet ; Het zwarte motief om de  mond heen stelt vermoedelijk snor en baardhaar voor.
+Beschrijving: Jara Hulkenberg (vooral gebasseerd op veldaantekeningen D. Smidt 1987, bij serie 5526).
+Zie voor meer informatie M-25.
+
+## WM-50521
+title: Helmmasker ; initiatiemasker
+type: helmmaskers; initiatiemaskers
+intended use: Helmmasker / initiatiemasker
+place: Ulupu
+material: klei; kleurstof; plantenvezel
+date: 
+description: 
+
+## WM-52945
+title: Helmmasker ; initiatiemasker
+type: helmmaskers
+intended use: Helmmasker / initiatiemasker
+place: Kunjingini
+material: klei; plantenvezel
+date: 
+description: 
+
+## WM-54284
+title: Heilige fluit
+type: fluiten; magische objecten
+intended use: heilige fluit
+place: Jama -Nieuw-Guinea
+material: kokosnoot
+date: 
+description: 
+
+## TM-2314-8
+title: Slangenfiguur die de ziel van een overledene voorstelt
+type: voorouderbeelden; magische objecten
+intended use: Voorouderbeeld
+place: East Sepik (provincie)
+material: kleurstof; hout
+date: voor 1953
+description: Het houtsnijwerk is met een stenen bijl vervaardigd. Het fijne werk werd met bijgeslepen dierlijke tanden en/of kasuarisklauwen gemaakt. Met de dorens van de rotan werd het kraswerk verricht.
+
+De kleuren geel, bruin en rood zijn meestal door kleurige aarde verkregen. Wit is ongebluste kalk, zwart van houtskool of mangaanhoudende aarde. (Kelm deel I, 1966, 23-24).
+
+## TM-2670-239a
+title: Initiatiemasker behangen met bladeren
+type: 
+intended use: Masker (onderdeel)
+place: Sepik -gebied
+material: kleurstof; palmblad; hout; rotan
+date: voor 1957
+description: Het masker wordt gedragen door een ingewijde man die een leidinggevende functie heeft bij de initiatie. Het masker stelt een insect voor.
+
+## WM-54734
+title: Hoofdsieraad ; danssieraad
+type: ceremoniële objecten; hoofdsieraden
+intended use: hoofdsieraad ; danssieraad
+place: Marui
+material: kleurstof; hout; schelp (dierlijk materiaal); veer
+date: 
+description: [VO] masker
+
+## RV-4247-118
+title: Houten initiatiestok
+type: stokken; initiatiestaven
+intended use: stok , initiatiestok
+place: New Britain
+material: kleurstof; hout
+date: 1967
+description: Op de Siassi-eilanden hai, te Kilenge nai genoemd.
+De stok heeft voor ongeveer de helft geen uitgesneden versiering of beschildering. De andere helft is uitgesneden in de vorm van een krokodil die een zee-adelaar (saumoy) opeet. Bij de krokodil herkent men de open muil met tanden, bij de zee-adelaar de ogen, de ribbeling bovenop de snavel en de afscheiding tussen boven- en ondersnavel. Bij de snavelpunt een gaatje waaraan enkele blad-repen. De muil van de krokodil is niet ajour doorgestoken, zoals dat bij het bijbehorende stuk nr. 4247-117 wel het geval is. Vogel en krokodil zijn met ingesneden ornamenten versierd. Aan de muil van de krokodil hangt een afzonderlijk gesneden visfiguur, op de Siassi-eilanden aimala, te Kilenge nasok genoemd. Deze is lang en dun en heeft een U-vormig staartgedeelte. Over rug en buik loopt een ribbeling. Het geheel is in ritmische afwisseling rood en zwart beschilderd. Aan het blanke hout valt te zien dat het stuk nog tamelijk nieuw is.
+
+Het wordt gebruikt als initiatiestok (op de Siassi-eilanden "hai", te Kilenge "nai" genoemd). Het vormt een paar met nr. 4247-117. De initiatiestok wordt gemaakt wanneer een jongen of meisje zo oud is dat het net kan zitten. De moeder houdt het op schoot, zittend op een verhoging waaraan het paar "hai" bevestigd is. Het stel "hai" wordt gewoonlijk bewaard voor volgende kinderen.
+

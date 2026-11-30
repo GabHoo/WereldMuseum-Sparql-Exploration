@@ -1,0 +1,184 @@
+{
+ "_comment": "Second evaluation (branch hitl-exploration, commit 9428212). Written before any run of this evaluation. The descriptions, rubrics, regexes and strict-place rules are copied verbatim from the first evaluation's protocol.json (../evaluation/protocol.json); only the theme words, settings, feedback simulation and measures are new. The theme words were chosen from the descriptions alone, without probing the thesaurus matcher or the endpoint.",
+ "written_at": "2026-11-30, before run_eval2.py was first run",
+ "searches": {
+  "amuletten": {
+   "keywords": "amuletten, Suriname",
+   "description": "Objects that protect a person or a house against evil spirits, illness, witchcraft or bad luck, such as amulets and charms used in Winti and by Indigenous peoples",
+   "regex": "amulet|talisman|bescherm|afweer|afweren|afwerend|geest|ziekte|hekserij|tover|wisi|ongeluk|onheil|winti",
+   "regex_note": "Dutch stems of the description's content words: amulet, charm (talisman), protect (bescherm-, afweer/afweren/afwerend), spirits (geest), illness (ziekte), witchcraft (hekserij, tover-, Sranan wisi), bad luck (ongeluk, onheil), Winti. Left out as non-thematic: object(s), person, house, used, Indigenous peoples (would pull in every Indigenous object).",
+   "rubric": "On-theme if the record (title, type, intended use or description) says the object protects against evil, spirits, illness, witchcraft or misfortune, or it is an amulet, charm, talisman, obia or power object; or it is a Winti or Indigenous (piai, shaman) ritual object whose stated use is protective or healing. Not on-theme: ritual objects with another stated purpose (divination, offering, harmful magic), souvenirs, models, ornaments, tools, and records that state no protective use.",
+   "strict_place": "Also produced in Suriname: one of its place URIs is a matched place concept or below it (the place block of q0).",
+   "theme_words": [
+    "bescherming",
+    "geesten",
+    "hekserij"
+   ],
+   "theme_words_why": "The description names what the objects protect against: 'evil spirits, illness, witchcraft or bad luck'. A Dutch curator would add the three core notions in their own words: bescherming (protection, the function that defines the theme), geesten (spirits: 'boze geesten' is the usual Dutch phrase for evil spirits) and hekserij (witchcraft). Not chosen: 'winti' (it names the religion, not the protective use, and would bring every Winti object whatever its purpose), 'ziekte' and 'ongeluk' (illness and bad luck are secondary in the description and very common words in other contexts). Chosen from the description only, before any run and without probing how the words match.",
+   "keywords_with_theme_words": "amuletten, Suriname, bescherming, geesten, hekserij"
+  },
+  "grafbeelden": {
+   "keywords": "grafbeelden, Ghana",
+   "description": "Objects of Akan funerals and mourning: terracotta heads commemorating the dead, figures placed on graves, mourning cloths and vessels used at funerals",
+   "regex": "begrafenis|begraaf|begraven|(^|[^o])graf|uitvaart|(^|[^v])rouw|overleden|gestorven|dood|dode|herdenk|gedenk",
+   "regex_note": "Dutch stems of: funeral (begrafenis, uitvaart, begraaf/begraven), grave (graf, but not after 'o', so fotografie, geografisch and lithografie do not match), mourning (rouw, but not after 'v', so vrouw does not match), the dead (overleden, gestorven, dood, dode), commemorating (herdenk, gedenk). Left out as object or material words, not the theme: terracotta, heads, figures, cloths, vessels; and Akan (the place constraint already narrows to Ghana, and 'akan' would pull in every Akan object).",
+   "rubric": "On-theme if the record says the object was made or used for a burial, a funeral, mourning or commemorating the dead: a funerary terracotta head or figure, a grave figure, a coffin, a mourning cloth, a funerary vessel, an object found in or placed on a grave. Not on-theme: other figures (akua'mma fertility figures, gold weights, shrine figures), cloths and vessels without a stated funerary use, terracottas whose use is unknown.",
+   "strict_place": "Also produced in Ghana: one of its place URIs is a matched place concept (Ghana, Tema -Ghana, Koma- Ghana) or below it.",
+   "theme_words": [
+    "begrafenis",
+    "rouw"
+   ],
+   "theme_words_why": "The description's theme is 'Akan funerals and mourning'; in Dutch: begrafenis (funeral) and rouw (mourning). These are the two words a curator would type for this theme, and the task's own example. Not chosen: a word for 'the dead' (dood, doden), because it also occurs in records about death in other senses (war, hunting, death's-head motifs), and 'herdenking' (commemoration), which in Dutch catalogue texts mostly refers to commemorative medals and jubilee objects. Chosen before any run.",
+   "keywords_with_theme_words": "grafbeelden, Ghana, begrafenis, rouw"
+  },
+  "initiatie": {
+   "keywords": "initiatiemaskers, Sepik",
+   "description": "Objects of the initiation of boys into the men's cult in the Sepik: masks and costumes worn at initiation ceremonies, figures, paintings and sacred flutes shown to the initiates in the spirit house (haus tambaran), and ornaments worn by the newly initiated",
+   "why": "Theme 'initiation' (rites of passage) is broader than the type initiatiemaskers: on-theme objects can be other masks, costumes, figures, flutes or ornaments, typed under many concepts. Probe: q0 = 82 objects; at s > 0 the broader-type alternative (maskers naar functie, siblings of initiatiemaskers, in the Sepik) adds 119 and the broader-place alternative (Melanesia) 3. A different region (Oceania) and a different climb (masks by function) from the other two searches. Rejected after probing: scepters/Ashanti (q0 10, alternatives add 1 and 2), ziektemaskers/Sri Lanka (alternatives add 7 and 5), krachtobjecten/Congo (same climb as amuletten, and its place alternative climbs to the whole world), initiatiemaskers/Papoea-Nieuw-Guinea (the matcher picks 'Papoea-Nieuw-Guinea: regionaal', q0 = 1).",
+   "regex": "initiatie|inwijding|ingewijd|inwijdeling|novice|noviet|tambaran|geestenhuis|geesthuis|cultushuis|mannenhuis|mannencult",
+   "regex_note": "Dutch stems of: initiation (initiatie, inwijding), initiates / newly initiated (ingewijd-, inwijdeling, novice, noviet), spirit house (tambaran, geestenhuis, geesthuis, and cultushuis, the usual Dutch catalogue word for a Sepik spirit house), men's cult (mannenhuis, mannencult-). Left out as object words, not the theme: masks, costumes, figures, paintings, flutes, ornaments; and boys (jongens), too broad.",
+   "rubric": "On-theme if the record (title, type, intended use or description) says the object was made, worn, used or shown in an initiation, or that it belongs to the men's cult or the spirit house (tambaran, geesten-, cultus- or mannenhuis), or it is typed as an initiation mask or initiation attribute. Not on-theme: masks and other objects whose record names only another use (yam cult or yam festival decoration, dance, theatre, trade, souvenir) or no use at all.",
+   "strict_place": "Also produced in the Sepik: one of its place URIs is a matched place concept (Sepik -gebied, Sepik -culturen, Sepik-culturen -noordkust oost) or below it.",
+   "theme_words": [
+    "initiatie",
+    "mannenhuis",
+    "geestenhuis"
+   ],
+   "theme_words_why": "The description: 'initiation of boys into the men's cult ... shown to the initiates in the spirit house (haus tambaran)'. A Dutch curator would add initiatie (the theme itself; the keyword 'initiatiemaskers' only finds records that say 'initiatiemasker'), mannenhuis (the men's house, where the cult is kept) and geestenhuis (the Dutch for spirit house). Not chosen: 'tambaran' (Tok Pisin, not Dutch), 'inwijding' (a near-synonym of initiatie; one word for the notion is what a curator types), 'cultushuis' (a catalogue term the first evaluation's regex note mentions; choosing it would use knowledge of the records rather than of the theme). Chosen before any run.",
+   "keywords_with_theme_words": "initiatiemaskers, Sepik, initiatie, mannenhuis, geestenhuis"
+  }
+ },
+ "n": 30,
+ "environment": {
+  "SAMPLING": "by_query",
+  "EMBEDDING": "metadata_text (the curator's own app uses multimodal; EmbeddingGemma image+text encoding of 300 objects per search is too slow for 50+ runs, so feedback here acts on text-only vectors)",
+  "CHAT_MODEL": "",
+  "PRELOAD_QUERIES": "",
+  "SELECTION": "rerank",
+  "EMBEDDING_VIEW": "(default for metadata_text: text)",
+  "TEXT_QUERY": "'' for B1 and B2, 'words' for T and W (read at start-up: separate processes)",
+  "isolation": "Flask test client in-process; LOG_FILE, SESSION_DIR, THUMBNAIL_CACHE_DIR in this directory; the repo's 948 *.placeholder markers copied into thumbs/; background thumbnail prefetch switched off; one warm-up encode of the text model before the first timed search; after every search the process waits for the background encoding of the working pool before the next timed search, so encoding does not compete with the next search for CPU."
+ },
+ "settings": {
+  "B1": {
+   "keywords": "original",
+   "TEXT_QUERY": "",
+   "s": 0.0,
+   "seeds": [
+    1
+   ],
+   "what": "plain search: q0 only, by relevance"
+  },
+  "B2": {
+   "keywords": "original",
+   "TEXT_QUERY": "",
+   "s": 0.0,
+   "seeds": [
+    1
+   ],
+   "what": "first evaluation's regex baseline: q0 plus R (the protocol regex on title or description, constrained to the keywords' places and everything below them, LIMIT 1000), through the same code path (app._retrieve, app._build_pool, app._score_and_sample, SearchSession, the strategy's first chunk). R is put on the MAIN side (Source.side = main), like the text query it stands in for, so at s = 0 q0 and R share the feed 50/50 under by_query."
+  },
+  "T0.5": {
+   "keywords": "original",
+   "TEXT_QUERY": "words",
+   "s": 0.5,
+   "seeds": [
+    1,
+    2,
+    3
+   ]
+  },
+  "W0": {
+   "keywords": "original + theme words",
+   "TEXT_QUERY": "words",
+   "s": 0.0,
+   "seeds": [
+    1,
+    2,
+    3
+   ]
+  },
+  "W0.25": {
+   "keywords": "original + theme words",
+   "TEXT_QUERY": "words",
+   "s": 0.25,
+   "seeds": [
+    1,
+    2,
+    3
+   ]
+  },
+  "W0.5": {
+   "keywords": "original + theme words",
+   "TEXT_QUERY": "words",
+   "s": 0.5,
+   "seeds": [
+    1,
+    2,
+    3
+   ]
+  },
+  "W1": {
+   "keywords": "original + theme words",
+   "TEXT_QUERY": "words",
+   "s": 1.0,
+   "seeds": [
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ "processes": {
+  "rule": "One fresh process per (search, setting): b1, b2, t (T0.5), w0, w0.25, w0.5, w1. In each, the first search (seed 1) is the cold run; then seed 1 again (warm repeat), seed 2 and seed 3 (warm). B1 and B2: cold and one warm repeat. The order of the processes is rotated over the searches; the first process to send a given SPARQL query pays the endpoint's cold cost (its own result cache is outside our control).",
+  "order": {
+   "amuletten": [
+    "b1",
+    "b2",
+    "t",
+    "w0",
+    "w0.25",
+    "w0.5",
+    "w1"
+   ],
+   "grafbeelden": [
+    "w1",
+    "w0.5",
+    "w0.25",
+    "w0",
+    "t",
+    "b2",
+    "b1"
+   ],
+   "initiatie": [
+    "w0",
+    "w0.25",
+    "w0.5",
+    "w1",
+    "b1",
+    "b2",
+    "t"
+   ]
+  }
+ },
+ "feedback": {
+  "runs": "B1 seed 1, B2 seed 1, W0.25 seeds 1-3, W0.5 seeds 1-3; 3 chunks of 30 cards (chunk 1 = the search's first 30).",
+  "curator": "After each chunk: keep every card the judge calls 'on' (theme only; place ignored for keeping); mark 30 % (round(0.3 * number of 'off' cards)) of the 'off' cards not relevant, drawn with one random.Random(seed) per run, from the off cards in the order shown, chunk after chunk; 'borderline' cards are neither kept nor marked. Then POST /feed/next with n = 30, history {seen: every card shown, accepted: every keep, rejected: every not-relevant mark} and feedback_items (the full kept and rejected items).",
+  "vectors": "Before chunks 2 and 3 the process waits for the vectors of the whole working pool: app.MODULES['embedding'].wait(ids, timeout=600).",
+  "staging": "The judge is needed between chunks, so each chunk is requested in its own process: chunk 2 and 3 load the saved session from SESSION_DIR by its search_id (as the app does after a restart), queue the working pool for encoding, wait, then call /feed/next. selection.last_debug (ranked_ids, surprise_ids) is saved with every chunk."
+ },
+ "judge": {
+  "prompt": "You judge whether a museum object fits a curator's exhibition theme.\nTheme: {description}\nRule: {rubric}\nRecord: title, type, intended use, place, material, date, description (first 1,500 characters)\nJudge only from the record: if it says nothing that fits the rule, answer \"off\",\neven if the object might fit.\nAnswer as JSON: {\"verdict\": \"on\" | \"off\" | \"borderline\", \"reason\": \"<one sentence, quoting the record>\"}",
+  "reuse": "Objects judged in the first evaluation (../evaluation/judging/<search>.json and the object lists in <search>_to_judge.txt) keep that verdict: listed in 'on' -> on; in borderline_on or borderline_off -> borderline; otherwise off. Only new objects are judged, blind: by inventory number, in a shuffled order (random.Random(search name)), with no setting, source or score.",
+  "borderline": "Counts as off in every main number; reported as a sensitivity range with borderline counted as on."
+ },
+ "measures": {
+  "time": "response timings.total (s): cold = seed 1 in a fresh process; warm = mean of the warm repeat and seeds 2, 3 (B1, B2: the one warm repeat).",
+  "shannon": "modules/retrieval_evaluator/selection_diversity.calculate_selection_diversity (default fields), on the first 30 and on every feedback chunk. No KL.",
+  "on_theme": "strict = judged on AND one of its place URIs is a place concept of the ORIGINAL keywords or below it; theme-only in parentheses.",
+  "serendipitous": "on-theme (strict, and theme-only in parentheses) AND not among B1's candidates (every object the plain search returns, i.e. everything it could show). Headline measure.",
+  "mean_r": "mean text relevance r (cosine of description vs. record text) of the first 30.",
+  "routes": "every on-theme card of W0.5 seed 1: first 30 and feedback chunks 2-3: group (source), rank in its group by text score among the candidates, position in the feed, and for feedback chunks ranked or surprise card."
+ },
+ "human_check": "60 objects, 20 per search, stratified over settings (drawn with random.Random(2026)), in human_check.csv without settings or verdicts; the judge's verdicts in human_check_key.json."
+}
