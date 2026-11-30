@@ -262,9 +262,10 @@ def _build_encoder(key: str):
     cls = _load_class("embedding", key)
     if key == "metadata_text":
         from modules.embedding.sentence_model import DEFAULT_MODEL
+        from modules.relevance import DEFAULT_FIELDS   # the same text as the text score
         return cls(
             model_name=os.getenv("EMBEDDING_MODEL", DEFAULT_MODEL),
-            fields=os.getenv("EMBEDDING_TEXT_FIELDS", "title"),
+            fields=os.getenv("EMBEDDING_TEXT_FIELDS", "").strip() or DEFAULT_FIELDS,
         )
     if key == "multimodal":
         from modules.embedding.multimodal import DEFAULT_MODEL

@@ -2,7 +2,8 @@
 MetadataTextEncoder — embeds an object's metadata as one line of text.
 
 The text is the configured Artifact fields joined into one line by
-metadata_linearization (EMBEDDING_TEXT_FIELDS, default "title"), e.g.
+metadata_linearization (EMBEDDING_TEXT_FIELDS; config.py's default is the
+text score's fields, title,type,material,place,intended_use,description), e.g.
 "HOUTEN MASKER · maskers (kleding) · hout, kleurstof · Ivoorkust"; objects
 whose fields are all empty become "(untitled)". The model is the multilingual
 sentence-transformer EMBEDDING_MODEL, shared with the RetrievalEvaluator.

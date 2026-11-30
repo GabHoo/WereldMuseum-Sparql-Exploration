@@ -545,7 +545,7 @@ ALTERNATIVE_QUERIES=broader        # broader | blank = off
 EMBEDDING=                         # metadata_text | multimodal | blank = off
 EXPORTER=json
 EXHIBITION_BUILDER=digital_wall
-EMBEDDING_TEXT_FIELDS=title        # used by EMBEDDING=metadata_text
+EMBEDDING_TEXT_FIELDS=title,type,material,place,intended_use,description   # used by EMBEDDING=metadata_text
 CLUSTERING_STEERING_WEIGHT=0.6     # used by SELECTION=clustering
 CLUSTERING_SHUFFLE_STEP=0.25
 ARTIFACT_FIELDS_FILE=collections/wereld_museum/artifact_fields.json
