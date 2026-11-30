@@ -1,13 +1,10 @@
 """
 RerankStrategy — decides which of the working pool's unseen objects the feed
-shows next (documentation/README.md §7.1). In the feed it runs inside
-SurpriseMix, which first gives each slot of a chunk to a query group (share s
-to the alternative queries), then asks this strategy to fill each group's
-slots (select(..., among=<the group's ids>)).
+shows next (documentation/README.md §7.1).
 
 Without feedback it follows the sampled order: the pool comes from /search in
-the order the surprise sampling drew (by text score at temperature τ), so the
-first unseen objects are the ones the sampling put first.
+the order the sampling drew (modules/sampling.py), so the first unseen
+objects are the ones the sampling put first.
 
 With feedback the order shifts toward what the curator kept, using the
 Embedding module's object vectors (EMBEDDING=metadata_text | multimodal, in
@@ -30,16 +27,20 @@ the EMBEDDING_VIEW space; with multimodal the fused image + text vectors):
 So one keep moves the order a quarter of the way (prior_weight 3), three
 keeps half way, nine keeps three quarters.
 
-A chunk of n with feedback: a share `explore` of it (rounded at random, so
-0.1 gives one card in ten on average) is drawn at random from the
-candidates, so feedback keeps coming from the whole pool; the rest are the
-highest scores. The chunk is shuffled, so ranked and explored objects cannot
-be told apart by position. Scores are written to item["score"].
+A chunk of n with feedback: a share s of it (the search's surprise, passed
+as select(..., surprise=s); rounded at random, so 0.25 of 30 gives 7 or 8
+cards) continues the sampled order, whatever the feedback; the rest are the
+highest scores. So feedback steers the chunk while the surprise keeps part of
+it independent: s = 0 is pure feedback, s = 1 ignores the feedback (with
+pooled sampling at s = 1 the sampled order is random, so every chunk is).
+The chunk is shuffled, so ranked and surprise objects cannot be told apart
+by position. Scores are written to item["score"].
 
-Near-duplicates are never shown in the same chunk: a candidate whose vector
-has cosine above duplicate_threshold with one already picked, or with the
-same title, type, material, place, date and maker, is skipped for the next
-one (skipped objects only fill the chunk when nothing else is left).
+Near-duplicates are never shown in the same chunk (ranked and surprise
+objects alike): a candidate whose vector has cosine above
+duplicate_threshold with one already picked, or with the same title, type,
+material, place, date and maker, is skipped for the next one (skipped
+objects only fill the chunk when nothing else is left).
 
 Negatives are never shown again, also under a later query. The strategy
 waits at most `wait` seconds for the feedback objects' own vectors (app.py
@@ -107,7 +108,7 @@ def _standardise(x: np.ndarray) -> np.ndarray:
 class RerankStrategy(SelectionStrategy):
     def __init__(self, embedding=None, view: str = "fused", scoring: str = "rocchio",
                  beta: float = 1.0, gamma: float = 0.5, k: int = 3, prior_weight: float = 3.0,
-                 explore: float = 0.1, duplicate_threshold: float = 0.97, wait: float = 1.0,
+                 duplicate_threshold: float = 0.97, wait: float = 1.0,
                  cross_query: bool = True, rng: random.Random | None = None):
         if scoring not in ("rocchio", "knn"):
             raise ValueError(f"Unknown RERANK_SCORING: {scoring!r} (rocchio | knn)")
@@ -121,19 +122,17 @@ class RerankStrategy(SelectionStrategy):
         self.scoring = scoring
         self.beta, self.gamma, self.k = beta, gamma, k
         self.prior_weight = prior_weight
-        self.explore = explore
         self.duplicate_threshold = duplicate_threshold
         self.wait = wait
         self.cross_query = cross_query
         self._rng = rng or random.Random()
         self.last_debug: dict = {}   # what the last select() did, for the run log
 
-    def select(self, pool: list, n: int, history: SelectionHistory, among=None,
-               seed: int | None = None) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory,
+               seed: int | None = None, surprise: float = 0.0) -> list:
         rng = random.Random(seed) if seed is not None else self._rng
         excluded = set(history.seen) | set(history.rejected)
-        cands = [item for item in pool
-                 if item["id"] not in excluded and (among is None or item["id"] in among)]
+        cands = [item for item in pool if item["id"] not in excluded]   # in sampled order
         n = min(n, len(cands))
         if n <= 0:
             self.last_debug = {"mode": "empty"}
@@ -152,26 +151,25 @@ class RerankStrategy(SelectionStrategy):
         for item, value in zip(cands, score):
             item["score"] = round(float(value), 4)
 
-        x = self.explore * n
-        n_explore = min(n, int(x) + (rng.random() < x - int(x)))
-        ranked = self._take(np.argsort(-score, kind="stable"), n - n_explore, accept, refused)
+        x = min(max(surprise, 0.0), 1.0) * n
+        n_surprise = min(n, int(x) + (rng.random() < x - int(x)))
+        ranked = self._take(np.argsort(-score, kind="stable"), n - n_surprise, accept, refused)
         taken = set(ranked)
-        rest = [i for i in range(len(cands)) if i not in taken]
-        rng.shuffle(rest)
-        explored = self._take(rest, n_explore, accept, rest)   # random, also without duplicates
+        rest = [i for i in range(len(cands)) if i not in taken]   # the sampled order
+        surprising = self._take(rest, n_surprise, accept, rest)
 
         self.last_debug = {
-            "mode":         "feedback",
+            "mode":         "feedback" if ranked else "order",   # s = 1: feedback has no effect
             "scoring":      self.scoring,
             "view":         self.view,
             "alpha":        round(alpha, 3),
             **info,
             "skipped_duplicates": len(refused),
             "ranked_ids":   [cands[i]["id"] for i in ranked],
-            "explored_ids": [cands[i]["id"] for i in explored],
+            "surprise_ids": [cands[i]["id"] for i in surprising],
             "score_range":  [round(float(score.min()), 4), round(float(score.max()), 4)],
         }
-        chunk = [cands[i] for i in ranked + explored]
+        chunk = [cands[i] for i in ranked + surprising]
         rng.shuffle(chunk)
         return chunk
 

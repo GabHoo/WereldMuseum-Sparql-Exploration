@@ -1,103 +1,111 @@
 """
-Surprise-aware sampling (documentation/README.md §5.2) — pure numpy.
+Sampling — the order in which the candidates reach the feed
+(documentation/README.md §5.2). Pure numpy.
 
-Every object belongs to one group: the curator's own query (q0) or one of the
-alternative queries. With surprise s the groups get weights
+Every candidate has a text score z (its relevance to the description,
+standardised, §5.1) and a group: the curator's own query (q0) or the
+alternative query that found it. SAMPLING in .env picks one of two methods;
+both return the indices of all candidates in sampled order.
 
-    π(q0) = 1 − s,     π(alternative) = s / (number of alternatives)
+pooled (default)
+    All candidates in one pool: a sample without replacement from
+    softmax(z / τ(s)), drawn with the Gumbel-top-k trick (Kool et al. 2019):
 
-and objects are ordered in two levels:
+        key_i = z_i / τ + G_i,   G_i ~ Gumbel(0, 1),   sort by key
 
-    within a group   by relevance at temperature τ: a sample without
-                     replacement from softmax(z / τ) over the group, drawn
-                     with the Gumbel-top-k trick (Kool et al. 2019):
-                     key_i = z_i / τ + G_i, G_i ~ Gumbel(0, 1), sort by key
-    across groups    every position picks a group with probability π
-                     (renormalised over the groups that still have objects)
-                     and takes that group's next object
+        τ(s) = τ½ · s / (1 − s)
 
-    τ(s) = τ_min + s · (τ_max − τ_min)
+    s = 0 sorts by relevance, s = ½ samples at τ½ (SURPRISE_TAU), s = 1 is a
+    uniform random order that ignores relevance. Which query found an object
+    plays no part: the alternatives come in as far as their relevance (and
+    their number) lets them.
 
-So at every position, in every chunk of the feed, an object comes from the
-alternatives with probability s, whatever the groups' sizes: thousands of
-main-query objects do not drown a few hundred alternative ones, and a third
-alternative query does not raise the alternatives' total share. (A single
-Gumbel-top-k over p_i = π_g · softmax_g(z/τ) would keep the share s only for
-the first draw: each group's mass sits on its few most relevant objects, so
-once those are drawn the mix drifts toward whichever group has more left.)
+by_query
+    Every position first draws a query: q0 with probability 1 − s, the
+    alternatives share s equally (renormalised over the queries that still
+    have objects). It then takes that query's most relevant object not drawn
+    yet. The share s holds at every position whatever the queries' sizes, so
+    thousands of main-query objects do not drown a few hundred alternative
+    ones. A query with weight 0 gets a tiny weight (_FLOOR): its objects
+    come only after every other query is exhausted.
 
-This order is the working pool's order, and the feed shows it as drawn until
-the curator gives feedback, so alternatives are spread through the feed
-instead of collecting at the bottom. Each chunk keeps the share s through
-SurpriseMix (modules/selection/surprise_mix.py), which draws its slots with
-the same π.
-
-A group with weight 0 is not left out completely: it gets a tiny weight
-(_FLOOR), so its objects come only after every other group is exhausted.
+The first WORKING_POOL_SIZE objects of the order form the working pool, and
+the feed shows them in this order until the curator gives feedback
+(modules/selection/rerank_strategy.py).
 """
 import numpy as np
 
 from modules.alternative_queries.base import MAIN
 
+METHODS = ("pooled", "by_query")
 _FLOOR = 1e-12
 
 
+def sample_order(method: str, scores: np.ndarray, groups: list, s: float, rng: np.random.Generator,
+                 tau_half: float = 1.0) -> list:
+    """All candidate indices in sampled order, by `method` (see the module docstring)."""
+    if method == "pooled":
+        return pooled_order(scores, s, tau_half, rng)
+    if method == "by_query":
+        return by_query_order(scores, groups, s, rng)
+    raise ValueError(f"Unknown SAMPLING: {method!r} ({' | '.join(METHODS)})")
+
+
+def temperature(s: float, tau_half: float) -> float:
+    """τ(s) = τ½ · s / (1 − s): 0 at s = 0, τ½ at s = ½, infinite at s = 1."""
+    s = _clamp(s)
+    return float("inf") if s >= 1 else tau_half * s / (1 - s)
+
+
+def pooled_order(scores: np.ndarray, s: float, tau_half: float, rng: np.random.Generator) -> list:
+    """One Gumbel-top-k sample over all candidates at temperature τ(s)."""
+    scores = np.asarray(scores, dtype=np.float64)
+    s = _clamp(s)
+    if s == 0:
+        keys = scores                                   # τ = 0: by relevance
+    else:
+        inverse_tau = (1 - s) / (max(tau_half, 1e-9) * s)   # 0 at s = 1: uniform
+        keys = inverse_tau * scores + rng.gumbel(size=len(scores))
+    return [int(i) for i in np.argsort(-keys, kind="stable")]
+
+
 def group_weights(groups: list, s: float, main: str = MAIN) -> dict:
-    """π per group present in `groups` (see module docstring). Without
-    alternatives the main query gets everything, whatever s is."""
+    """π per group present in `groups`: π(q0) = 1 − s, the alternatives share s.
+    Without alternatives the main query gets everything, whatever s is."""
     present = list(dict.fromkeys(groups))
     alternatives = [g for g in present if g != main]
     if not alternatives:
         return {g: 1.0 for g in present}
-    s = min(max(s, 0.0), 1.0)
+    s = _clamp(s)
     weights = {g: s / len(alternatives) for g in alternatives}
     if main in present:
         weights[main] = 1.0 - s
     return weights
 
 
-def temperature(s: float, tau_min: float, tau_max: float) -> float:
-    s = min(max(s, 0.0), 1.0)
-    return tau_min + s * (tau_max - tau_min)
-
-
-def within_group_orders(scores: np.ndarray, groups: list, tau: float,
-                        rng: np.random.Generator) -> dict:
-    """{group: object indices}, each group a Gumbel-top-k sample without
-    replacement from softmax(score / τ) over its objects (most likely first)."""
+def by_query_order(scores: np.ndarray, groups: list, s: float, rng: np.random.Generator) -> list:
+    """Per position a query drawn by π, then that query's most relevant object left."""
     scores = np.asarray(scores, dtype=np.float64)
-    groups_arr = np.asarray(groups, dtype=object)
-    tau = max(tau, 1e-6)
-    orders = {}
-    for g in dict.fromkeys(groups):
-        idx = np.flatnonzero(groups_arr == g)
-        keys = scores[idx] / tau + rng.gumbel(size=len(idx))
-        orders[g] = [int(i) for i in idx[np.argsort(-keys, kind="stable")]]
-    return orders
-
-
-def surprise_order(scores: np.ndarray, groups: list, weights: dict, tau: float,
-                   rng: np.random.Generator, n: int | None = None) -> list:
-    """
-    Indices of the objects in sampled order (all of them, or the first n):
-    each position draws a group with probability π among the groups that
-    still have objects, then takes that group's next object.
-    """
     if not len(scores):
         return []
-    orders = within_group_orders(scores, groups, tau, rng)
-    names = list(orders)
-    w = np.array([max(weights.get(g, 0.0), _FLOOR) for g in names], dtype=np.float64)
-    left = np.array([len(orders[g]) for g in names])
+    groups_arr = np.asarray(groups, dtype=object)
+    names = list(dict.fromkeys(groups))
+    by_relevance = {}
+    for g in names:
+        idx = np.flatnonzero(groups_arr == g)
+        by_relevance[g] = [int(i) for i in idx[np.argsort(-scores[idx], kind="stable")]]
+    weights = group_weights(groups, s)
+    w = np.array([max(weights[g], _FLOOR) for g in names], dtype=np.float64)
+    left = np.array([len(by_relevance[g]) for g in names])
     pos = np.zeros(len(names), dtype=int)
-    total = len(scores) if n is None else min(n, len(scores))
     out = []
-    while len(out) < total:
-        active = left > pos
-        if not active.any():
-            break
-        p = np.where(active, w, 0.0)
+    while len(out) < len(scores):
+        p = np.where(left > pos, w, 0.0)
         k = int(rng.choice(len(names), p=p / p.sum()))
-        out.append(orders[names[k]][pos[k]])
+        out.append(by_relevance[names[k]][pos[k]])
         pos[k] += 1
     return out
+
+
+def _clamp(s: float) -> float:
+    return min(max(float(s), 0.0), 1.0)

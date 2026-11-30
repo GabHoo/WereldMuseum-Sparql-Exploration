@@ -26,8 +26,8 @@ class MySelectionStrategy(SelectionStrategy):
         Never store vectors.
         """
 
-    def select(self, pool: list, n: int, history: SelectionHistory, among=None,
-               seed: int | None = None) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory,
+               seed: int | None = None, surprise: float = 0.0) -> list:
         """
         pool    : the working pool, in sampled order: items {id, title, score,
                   properties, sampling, selection?}; properties is the
@@ -37,13 +37,13 @@ class MySelectionStrategy(SelectionStrategy):
                     accepted   ids the user kept so far
                     rejected   ids the user explicitly marked not relevant
                     seen       every id shown so far (never return these)
-        among   : None, or a set of ids: pick only from these. SurpriseMix
-                  passes one query group's ids at a time; the rest of the pool
-                  is context (e.g. kept objects from other groups still count).
         seed    : None, or an int: take every random choice of this call from
                   random.Random(seed), so the same call draws the same.
+        surprise: the search's s in [0, 1]. Rerank shows this share of each
+                  chunk in the sampled order, whatever the feedback; use it
+                  or ignore it.
 
-        Return up to n items from unseen(pool, history, among).
+        Return up to n items from unseen(pool, history).
         """
-        candidates = unseen(pool, history, among)
+        candidates = unseen(pool, history)
         raise NotImplementedError

@@ -16,7 +16,7 @@ from modules.alternative_queries.base import MAIN, Source
 from modules.artifact import Artifact
 from modules.base import ChatModelError, SelectionHistory
 from modules.embedding.service import DISPLAYED, FEEDBACK, POOL
-from modules.sampling import group_weights, surprise_order, temperature
+from modules.sampling import sample_order
 from modules.search_session import SearchSession
 
 app = Flask(__name__)
@@ -90,8 +90,8 @@ def search():
       1. _retrieve: the main query and, if surprise > 0, the alternative
          queries; the candidates' metadata
       2. _score_and_sample: the text score of every candidate, then all
-         candidates in sampled order; the first WORKING_POOL_SIZE form the
-         working pool
+         candidates in sampled order (SAMPLING: pooled | by_query); the first
+         WORKING_POOL_SIZE form the working pool
       3. the session is stored; the strategy picks the first chunk; the
          working pool's thumbnails and vectors are prepared in the background
 
@@ -146,7 +146,8 @@ def search():
     displayed = []
     if working:
         MODULES["selection"].prepare(working)   # per-search work, e.g. clustering
-        displayed = MODULES["selection"].select(working, n, SelectionHistory(), seed=_chunk_seed(seed, 0))
+        displayed = MODULES["selection"].select(working, n, SelectionHistory(),
+                                                seed=_chunk_seed(seed, 0), surprise=surprise)
         if embedding:
             embedding.ensure(displayed, DISPLAYED)   # feedback on these comes next
     # The chunk on screen first, then the rest of the working pool in feed order.
@@ -157,7 +158,8 @@ def search():
     MODULES["logger"].log_search(
         keywords, sparql, working, displayed, query_features, description,
         selection_debug=getattr(MODULES["selection"], "last_debug", None),
-        search_id=session.id, seed=seed, surprise=surprise, sources=session.sources,
+        search_id=session.id, seed=seed, surprise=surprise, sampling=config.SAMPLING,
+        sources=session.sources,
         n_candidates=session.n_candidates, timings=timings,
     )
     return jsonify({
@@ -183,7 +185,8 @@ def feed_next():
     earlier search).
 
     Only the future changes: the strategy picks from the unseen objects of the
-    working pool with the scores at this moment. When fewer than n unseen
+    working pool with the scores at this moment; a share s (the search's
+    surprise) of the chunk continues the sampled order whatever the feedback. When fewer than n unseen
     objects are left, the working pool grows by WORKING_POOL_SIZE from the
     remaining candidates (in sampled order).
 
@@ -213,7 +216,8 @@ def feed_next():
             grown = session.grow(config.WORKING_POOL_SIZE)
             selection.prepare(session.working())
         working = session.working()
-        displayed = selection.select(working, n, history, seed=_chunk_seed(session.seed, len(history.seen)))
+        displayed = selection.select(working, n, history, seed=_chunk_seed(session.seed, len(history.seen)),
+                                     surprise=session.inputs.get("surprise", 0.0))
         debug = getattr(selection, "last_debug", None)
         shown = excluded | {item["id"] for item in displayed}
         remaining = sum(1 for i in session.order if i not in shown)
@@ -228,7 +232,7 @@ def feed_next():
 
     MODULES["logger"].log_next(data.get("history", {}), displayed, selection_debug=debug,
                                search_id=session.id, pool_size=session.n_working)
-    summary = {k: debug[k] for k in ("mode", "n_pos", "n_neg", "groups") if debug and k in debug}
+    summary = {k: debug[k] for k in ("mode", "n_pos", "n_neg") if debug and k in debug}
     return jsonify({"displayed": displayed, "pool_size": session.n_working, "remaining": remaining,
                     "stats": stats, "debug": summary})
 
@@ -306,11 +310,12 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
 
 def _score_and_sample(items: list, sources: list, text: str, surprise: float, seed: int, lap) -> list:
     """
-    All candidate ids in sampled order (documentation/README.md §5). Writes
-    on each item the sources that found it (item["sources"]) and
-    item["sampling"] = {group, pi, tau, z, r}: its group is q0 when the main
-    query found it, else the first source that did; r and z are its text
-    score against `text` (the description, or the keywords).
+    All candidate ids in sampled order (documentation/README.md §5; the
+    method is SAMPLING, modules/sampling.py). Writes on each item the sources
+    that found it (item["sources"]) and item["sampling"] = {group, z, r}: its
+    group is q0 when the main query found it, else the first source that did;
+    r and z are its text score against `text` (the description, or the
+    keywords).
     """
     found_by = defaultdict(list)
     for src in sources:
@@ -327,12 +332,11 @@ def _score_and_sample(items: list, sources: list, text: str, surprise: float, se
         r = z = np.zeros(len(items), dtype=np.float32)
     lap("relevance")
 
-    weights = group_weights(groups, surprise)
-    tau = temperature(surprise, config.SURPRISE_TAU_MIN, config.SURPRISE_TAU_MAX)
     for item, g, ri, zi in zip(items, groups, r, z):
-        item["sampling"] = {"group": g, "pi": round(weights[g], 6), "tau": round(tau, 4),
-                            "z": round(float(zi), 4), "r": round(float(ri), 4)}
-    return [items[i]["id"] for i in surprise_order(z, groups, weights, tau, np.random.default_rng(seed))]
+        item["sampling"] = {"group": g, "z": round(float(zi), 4), "r": round(float(ri), 4)}
+    order = sample_order(config.SAMPLING, z, groups, surprise, np.random.default_rng(seed),
+                         tau_half=config.SURPRISE_TAU)
+    return [items[i]["id"] for i in order]
 
 
 def _chunk_seed(search_seed: int, n_seen: int) -> int:

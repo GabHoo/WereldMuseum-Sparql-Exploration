@@ -35,17 +35,18 @@ User types keywords, a description and sets surprise s (0 … 1)
   [TextRelevance] description ⋅ metadata text ──▶ z per candidate (short records shrunk)
         │
         ▼
-  surprise sampling: share s from the alternatives at every position, by text score
-  at temperature τ(s) within each query ──▶ working pool (WORKING_POOL_SIZE, sampled order)
-        │                                      held in a [SearchSession] on the server
+  sampling (SAMPLING): pooled = every candidate by text score at temperature τ(s);
+  by_query = share s per query, each query best first ──▶ working pool (WORKING_POOL_SIZE,
+        │                                      sampled order), held in a [SearchSession]
         ├─▶ [Embedding] vectors per object (optional, background, cached)
         ▼
-  [SurpriseMix: slots per query by s] → [SelectionStrategy] (rerank) fills them ──▶ first feed chunk
+  [SelectionStrategy] (rerank): the next cards in the sampled order ──▶ first feed chunk
         │
   User scrolls the feed, keeps (✓) or rejects (×) cards     [RunLogger] ← records search,
         │                                                      chunks, exports, chat
         ├─ near the end ──▶ /feed/next: the strategy picks the next N unseen objects,
-        │                  re-ranked by the feedback so far (cards shown never change)
+        │                  re-ranked by the feedback so far, a share s still in the
+        │                  sampled order (cards shown never change)
         │
         └─ enough kept ─┬─▶ [Exporter] ──▶ JSON download
                         ├─▶ [ExhibitionBuilder] ──▶ exhibition page (← back to selection)
@@ -199,35 +200,32 @@ Rows are folded into `{field: [values]}` and then into `Artifact.from_values()`.
 
 ### 4. SelectionStrategy
 
-Picks which N items to show the user from the remaining pool, using feedback history. This is where the curator's feedback turns into recommendations; every strategy is one module behind the interface below. Since phase 1 every strategy runs inside `SurpriseMix` (`modules/selection/surprise_mix.py`), which first gives each slot of a chunk to a query group (the share *s* to the alternative queries) and then calls the strategy once per group with `among` (documentation/README.md §7.1).
+Picks which N items to show the user from the remaining pool, using feedback history. This is where the curator's feedback turns into recommendations; every strategy is one module behind the interface below.
 
 | | |
 |--|--|
 | **Input** | `pool: list[dict]` — the working pool in sampled order (`id`, `title`, `score`, `properties`, `sampling`, optional `selection`) |
 | | `n: int` — number of items to return |
 | | `history: SelectionHistory` — `accepted` (ids of every kept item, also from earlier searches), `rejected` (ids explicitly marked not relevant, also from earlier searches), `seen` (every id shown in this search) |
-| | `among: set \| None` — pick only from these ids (SurpriseMix passes one query group at a time); the rest of the pool is context, e.g. kept objects from other groups still count |
 | | `seed: int \| None` — when given, every random choice of the call comes from it. `app.py` derives one per chunk from the search seed and the number of cards seen, so the same search with the same keeps and rejections gives the same feed |
+| | `surprise: float` — the search's *s*. `rerank` gives this share of each chunk to the sampled order, whatever the feedback (documentation/README.md §7.1); other strategies may ignore it |
 | **Output** | `list[dict]` — up to n items from pool, none of them in `history.seen` or `history.rejected` |
 | **Side effect** | May write `item["score"]` / `item["selection"]`; they are saved with the search session |
 
 ```python
 class SelectionStrategy(ABC):
     def prepare(self, pool: list[dict]) -> None: ...                                  # optional, once per /search
-    def select(self, pool: list[dict], n: int, history: SelectionHistory, among: set | None = None) -> list[dict]: ...
+    def select(self, pool: list[dict], n: int, history: SelectionHistory,
+               seed: int | None = None, surprise: float = 0.0) -> list[dict]: ...
 ```
 
-**State lives on the items; the pool lives in the search session.** Since phase 1, `/search` keeps the pool (the *working pool*: the sampled objects the feed draws from) in a server-side search session (`modules/search_session.py`, documentation/README.md §9). `/feed/next` hands the strategy the session's working pool. The browser builds `history` from what it has shown: `seen` from its feed, `accepted` from its kept list, `rejected` from its negatives. A strategy that needs per-search data (clusters, scores) computes it in `prepare()` (called by `/search` on the fresh working pool, and again when the pool grows) and stores small, JSON-serialisable results in `item["selection"]`. These are saved with the session. Never store vectors there; they live in the Embedding module's cache (below). `item["sampling"] = {group, pi, tau, z, r}` is written by `/search` (the object's query group, its weight, the temperature and its text score) and read by `SurpriseMix`; strategies must not overwrite it. Several tabs or curators can work side by side: each search has its own session.
-
-| Strategy | Key | How it works |
-|------|-----|--------------|
-| `SurpriseMix` | (always, around `SELECTION`) | Keeps the surprise share in every chunk: each slot draws a query group with probability π (1 − s for the main query, s for the alternatives), then the strategy fills each group's slots from that group's unseen objects. With one group it passes the call straight through. documentation/README.md §7.1. |
+**State lives on the items; the pool lives in the search session.** Since phase 1, `/search` keeps the pool (the *working pool*: the sampled objects the feed draws from) in a server-side search session (`modules/search_session.py`, documentation/README.md §9). `/feed/next` hands the strategy the session's working pool. The browser builds `history` from what it has shown: `seen` from its feed, `accepted` from its kept list, `rejected` from its negatives. A strategy that needs per-search data (clusters, scores) computes it in `prepare()` (called by `/search` on the fresh working pool, and again when the pool grows) and stores small, JSON-serialisable results in `item["selection"]`. These are saved with the session. Never store vectors there; they live in the Embedding module's cache (below). `item["sampling"] = {group, z, r}` is written by `/search` (the object's query group, which the page shows as the card's source tag, and its text score); strategies must not overwrite it. Several tabs or curators can work side by side: each search has its own session.
 
 **Reusable building blocks** for new strategies:
 
 | Piece | File | What it does |
 |-------|------|--------------|
-| `unseen(pool, history, among)` | `modules/selection/utils.py` | items not shown yet (optionally only among some ids) |
+| `unseen(pool, history)` | `modules/selection/utils.py` | items not shown yet, in pool order |
 | `empty_streak(history, n)` | `modules/selection/utils.py` | batches in a row (latest first) without a keep |
 | `metadata_linearization(fields)` | `modules/selection/utils.py` | returns item → one text line from the given Artifact fields (validated at startup) |
 | `largest_remainder(weights, total)` | `modules/selection/utils.py` | splits a number of slots over keys proportionally, in whole numbers |
@@ -239,7 +237,7 @@ class SelectionStrategy(ABC):
 | Name | Key | How it works |
 |------|-----|--------------|
 | `RerankStrategy` | `rerank` (default) | Follows the sampled order until there is feedback, then blends toward the kept items and away from the explicit negatives (below). |
-| `ClusteringStrategy` | `clustering` | Baseline. Clusters the pool on its vectors, shows one item per cluster first, then steers towards the clusters the user keeps from (below). Under SurpriseMix with s > 0 it is called per query group, so its empty-batch streak counts group-sized steps. |
+| `ClusteringStrategy` | `clustering` | Baseline. Clusters the pool on its vectors, shows one item per cluster first, then steers towards the clusters the user keeps from (below). It ignores *s*: its own exploration plays that role. |
 | `RandomStrategy` | `random` | Baseline. `random.sample` over unseen items; ignores feedback and the sampled order. |
 
 | | `EMBEDDING=metadata_text` (Artifact fields as text) | `EMBEDDING=multimodal` (image + metadata, EmbeddingGemma 2) |
@@ -247,7 +245,7 @@ class SelectionStrategy(ABC):
 | `rerank` | fast, no 1.5 GB model | feedback on what objects look like, too |
 | `clustering` | groups that read alike; ready at the first batch | groups that also look alike; first batch random while encoding (~30 s) |
 
-Without `EMBEDDING`, `rerank` keeps the sampled order and `clustering` selects at random; both log a warning. What the strategy did in each chunk (per query group: mode, and for `rerank` α, |P|, |N|, coverage, ranked and explored ids) goes into the `selection_debug` field of the `search` and `next` log records.
+Without `EMBEDDING`, `rerank` keeps the sampled order and `clustering` selects at random; both log a warning. What the strategy did in each chunk (mode, and for `rerank` α, |P|, |N|, coverage, ranked and surprise ids) goes into the `selection_debug` field of the `search` and `next` log records.
 
 #### ClusteringStrategy (`clustering`)
 
@@ -296,7 +294,7 @@ Each unseen candidate with a vector gets a feedback score *f*:
 | `rocchio` (default) | `c · (β·centroid(P) − γ·centroid(N))` |
 | `knn` | `β · mean top-k sim(c, P) − γ · mean top-k sim(c, N)` (`RERANK_K`); better when the selection has several themes |
 
-The score that orders the candidates is `(1 − α) · z(prior) + α · z(f)` with `α = |F| / (|F| + RERANK_PRIOR_WEIGHT)` (default 3: one keep gives 0.25, three 0.5, nine 0.75), where *prior* is the candidate's place in the sampled order (earlier = higher) and *F* the encoded feedback objects. A chunk of n has `RERANK_EXPLORE·n` random candidates (default 0.1, rounded at random: one card in ten on average), so feedback keeps coming from the rest of the pool; the other slots get the highest scores. Near-duplicates (cosine above `RERANK_DUPLICATE_THRESHOLD=0.97`, or identical title, type, material, place, date and maker) are not shown in the same chunk; this replaced the earlier MMR step. The chunk is shuffled, so ranked and explored items cannot be told apart by position. Scores are written to `item["score"]`.
+The score that orders the candidates is `(1 − α) · z(prior) + α · z(f)` with `α = |F| / (|F| + RERANK_PRIOR_WEIGHT)` (default 3: one keep gives 0.25, three 0.5, nine 0.75), where *prior* is the candidate's place in the sampled order (earlier = higher) and *F* the encoded feedback objects. A share *s* of each chunk (the search's surprise, rounded at random) are *surprise cards*: the next unseen candidates in the sampled order, whatever the feedback. The other slots get the highest scores. So s = 0 is pure feedback and s = 1 ignores it; in between, every chunk holds both. Near-duplicates (cosine above `RERANK_DUPLICATE_THRESHOLD=0.97`, or identical title, type, material, place, date and maker) are not shown in the same chunk; this replaced the earlier MMR step. The chunk is shuffled, so ranked and surprise items cannot be told apart by position. Scores are written to `item["score"]`.
 
 Vectors are filled in the background, so the strategy:
 - gives candidates without a vector a feedback score of 0, so they keep their place in the sampled order;
@@ -759,7 +757,6 @@ museum_curation/
 │   │   ├── _stub.py
 │   │   ├── utils.py                     # unseen(), largest_remainder(), metadata_linearization()
 │   │   ├── clustering.py                # Clusterer ABC + KMeansClusterer
-│   │   ├── surprise_mix.py              # slots per query group by s, around any strategy
 │   │   ├── rerank_strategy.py           # sampled order, then feedback on the vectors (+ simulation CLI)
 │   │   ├── clustering_strategy.py       # cluster → one per cluster → steer to kept clusters
 │   │   ├── random_strategy.py           # random.sample(unseen, n)
@@ -805,9 +802,8 @@ museum_curation/
 ├── tests/                               # unit tests, no model needed: python -m tests.test_<name>
 │   ├── test_embedding_service.py        # queueing, priorities, two tabs, retries (fake encoder)
 │   ├── test_clustering_strategy.py      # clustered vs random first batch, steering
-│   ├── test_rerank_strategy.py          # sampled order, feedback blend, duplicates, positives / negatives
-│   ├── test_surprise_mix.py             # the share s per chunk, around rerank and the baselines
-│   ├── test_sampling.py                 # two-level surprise sampling
+│   ├── test_rerank_strategy.py          # sampled order, feedback blend, surprise share, duplicates
+│   ├── test_sampling.py                 # pooled and by-query sampling
 │   ├── test_alternative_queries.py      # broader alternatives on a fake thesaurus
 │   └── test_search_session.py           # session store: memory, disk, expiry
 ├── requirements.txt

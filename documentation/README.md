@@ -38,7 +38,7 @@ A keyword search through this thesaurus retrieves what the institution's categor
 The design responds on three fronts:
 
 - **Several ways in.** Keywords go through the thesaurus, which is the institution's view. A free-text description scores objects in the curator's own words, outside the thesaurus categories. Images add what objects look like, independent of how they were catalogued.
-- **Controlled surprise.** One knob, *s*, decides how far the tool strays from the keywords by mixing in objects found by alternative queries.
+- **Controlled surprise.** One knob, *s*, decides how far the tool strays from the keywords and from the curator's own feedback. It mixes in objects found by alternative queries, flattens the sampling, and keeps a share of every chunk free of feedback.
 - **The curator stays in the loop.** Every selection steers what is shown next. The chat assistant can propose new directions; the curator accepts or ignores them.
 
 ## 2. Overview
@@ -147,7 +147,7 @@ The label matters: the page lists the queries above the feed, and each card from
 
 ## 5. Stage 2 — Sample N
 
-This stage gives every candidate a score and then *samples* from them: the score makes an object more likely to come early, but does not fix its place. There is no ranking here; ranking starts only with the curator's feedback (§7.1).
+This stage gives every candidate a score and then *samples* from them. At s = 0 the sample is a ranking by score. The higher *s*, the less the score fixes an object's place, and at s = 1 it plays no part. The curator's feedback re-ranks later (§7.1).
 
 ### 5.1 Text score (Implemented: `modules/relevance.py`)
 
@@ -171,7 +171,7 @@ $$z_i \leftarrow \lambda_i\, z_i, \qquad \lambda_i = \frac{\ell_i}{\ell_i + \ell
 
 where $\ell_i$ is the length of the text in tokens and $\ell_0 \approx 20$–$30$. At this stage such objects are then neither buried nor boosted.
 
-**Limitation.** Not buried is not the same as not penalised. The shrinkage keeps a short record at the pool mean, but the sampling still favours high scores. At the default surprise (τ ≈ 0.69), a well-matching long record (z ≈ 2) is about 18× more likely per draw than a short record at the mean. So at low surprise, short records enter the working pool, and the feed, after the well-documented matches; for masks that is the 43 % of records without a description (§15). Images cannot correct this here, because this stage runs over thousands of candidates. They count only later, once the curator gives feedback on the working pool's image + text vectors (§7.1). A higher *s* flattens the temperature and gives short records more room. Considered and not built: scoring each record only against records of similar length, treating short records' scores as uncertain, and adding broader thesaurus labels to short texts.
+**Limitation.** Not buried is not the same as not penalised. The shrinkage keeps a short record at the pool mean, but the sampling still favours high scores. At the default surprise (s = 0.25, τ = 1/3 with `pooled` sampling, §5.2), a well-matching long record (z ≈ 2) is about 400× more likely per draw than a short record at the mean; at s = 0.5 (τ = 1), about 7×. So at low surprise, short records enter the working pool, and the feed, after the well-documented matches; for masks that is the 43 % of records without a description (§15). Images cannot correct this here, because this stage runs over thousands of candidates. They count only later, once the curator gives feedback on the working pool's image + text vectors (§7.1). A higher *s* flattens the temperature and gives short records more room. Considered and not built: scoring each record only against records of similar length, treating short records' scores as uncertain, and adding broader thesaurus labels to short texts.
 
 ### 5.2 Surprise-aware sampling (Implemented: `modules/sampling.py`)
 
@@ -179,33 +179,48 @@ Each object belongs to one *group*:
 - g = 0: every object that q₀ found, even if an alternative query found it too;
 - g = 1 … k: one group per alternative query. An object found only by alternatives goes to the first one that found it.
 
-The group weights and the temperature come from *s*:
+The group gives the tag on the card (§7.1). Whether it also steers the sampling depends on the method. There are two methods, switched with `SAMPLING` in `.env`, and both put *all* candidates in one order.
 
-- **Group weights:** $\pi_0 = 1 - s$. The alternatives share $s$ equally. Later they could instead be weighted by how well each matches the description (e.g. its mean top-10 relevance).
-- **Temperature:** $\tau(s) = \tau_{\min} + s\,(\tau_{\max} - \tau_{\min})$. At low surprise the sample stays with the highest-scoring objects; at high surprise the score matters less.
+**`pooled` (default): one pool, by relevance.** All candidates are sampled together, whichever query found them. The sample is drawn without replacement from $\text{softmax}(z/\tau)$, using the Gumbel-top-k trick (Kool et al. 2019): $\text{key}_i = z_i/\tau + G_i$ with $G_i \sim \text{Gumbel}(0,1)$, then sort by key. Surprise flattens the distribution:
 
-Objects are then ordered in **two levels**:
+$$\tau(s) = \tau_{½}\,\frac{s}{1-s}$$
 
-1. **Within each group, by relevance.** Draw a sample without replacement from $\text{softmax}(z/\tau)$ over the group's objects, using the Gumbel-top-k trick (Kool et al. 2019): $\text{key}_i = z_i/\tau + G_i$ with $G_i \sim \text{Gumbel}(0,1)$, then sort by key.
-2. **Across groups, by π.** For every position, draw a group with probability π (renormalised over the groups that still have objects) and take that group's next object.
+| s | τ (τ½ = 1) | A strong match (z = 2) against an average object (z = 0), per draw | Order |
+|---|---|---|---|
+| 0 | 0 | — | sorted by relevance |
+| 0.25 | 0.33 | 400× more likely | almost by relevance |
+| 0.5 | 1 | 7× | relevance still counts |
+| 0.75 | 3 | 2× | nearly flat |
+| 1 | ∞ | 1× | uniform random: relevance is ignored |
 
-Group size doesn't matter: 5,000 main-query objects don't drown 200 alternative ones, and a third alternative query doesn't raise the alternatives' total share.
+The alternatives get no fixed share. They come in as far as their relevance and their number allow.
 
-**Why two levels.** The first version (and the first draft of this document) drew everything with one Gumbel-top-k over $p_i = \pi_{g(i)} \cdot \text{softmax}_{g(i)}(z/\tau)$. That holds the share *s* only for the first draw. Each group's probability mass sits on its few most relevant objects; once those are drawn, the group's remaining mass shrinks, and the mix drifts toward whichever group has more left. In the browser test at s = 0.3, the main query's share fell from 70 % to about 40 % within the first chunks. The two-level order holds the share at every position.
+**`by_query`: a share s per query.** Every position first draws a query: q₀ with probability $\pi_0 = 1 - s$, while the alternatives share $s$ equally (renormalised over the queries that still have objects). It then takes *that query's most relevant object not drawn yet*. The share holds at every position, whatever the queries' sizes: 5,000 main-query objects don't drown 200 alternative ones, and a third alternative query doesn't raise the alternatives' total share. At N = 300 and s = 0.3 there are 90 ± 8 alternative objects (checked in `tests/test_sampling.py`, also for positions 270–300). No temperature is involved: within a query, the order is by relevance.
 
-| s | Resulting order |
-|---|---|
-| 0 | q₀ only; alternatives (if any) come after every q₀ object. With $\tau_{\min}$ this is close to sorting by score |
-| 0.3 | at every position: 70 % chance q₀, 30 % an alternative. Within each group, high scores are strongly preferred |
-| 1 | alternatives only (q₀ after them), almost flat within each |
+The first version of `by_query` also sampled *within* each query, at a temperature rising from 0.25 to 2 with *s*. That randomness buried the alternatives' best objects. In the Winti search ("amuletten, Suriname", below), the broader type query held 10 Winti objects among its 12 most relevant, and the sampling spread them as deep as position 205. A single Gumbel-top-k over $\pi_g \cdot \text{softmax}_g(z/\tau)$ does not work either: it holds the share *s* only for the first draws, then drifts toward the larger group.
 
-At N = 300 and s = 0.3 you get 90 ± 8 alternative objects (checked in `tests/test_sampling.py`, also for positions 270–300). If a group runs out, its slots go to the other groups.
+**What the choice changes.** The table below is a replay on the saved candidates of two searches (40 seeds; the first 30 cards). "Winti" counts the alternative objects whose record mentions Winti.
 
-**Order.** The working pool keeps this order, so alternative objects are spread through the feed from the very first chunk. Sorting by score instead would put them all at the bottom, where nobody scrolls, and the surprise would exist only on paper. The order of *all* candidates is stored: when the feed runs out, the working pool grows with the next N in the same order.
+| s | `pooled`: alternatives / Winti | `by_query`: alternatives / Winti |
+|---|---|---|
+| "amuletten, Suriname" (q₀ 40, alternatives 370) | | |
+| 0.25 | 69 % / 2.7 | 26 % / 3.0 |
+| 0.5 | 84 % / 1.4 | 51 % / 5.0 |
+| 1 | 90 % / 0.5 | 100 % / 6.0 |
+| "Africa" (q₀ 18, alternatives 416) | | |
+| 0.25 | 89 % | 40 % (q₀ runs out after 18) |
+| 1 | 95 % | 100 % |
 
-Starting values to tune: $\tau_{\min} = 0.25$, $\tau_{\max} = 2$ (both in standard deviations of *z*), N = 300 (`SURPRISE_TAU_MIN`, `SURPRISE_TAU_MAX`, `WORKING_POOL_SIZE`).
+- With `pooled`, *s* acts only through the temperature. The alternatives' share follows their size: a large alternative fills most of the feed at any s > 0. Relevant alternative objects come early at low *s* and are diluted as *s* rises.
+- With `by_query`, *s* sets the alternatives' share directly, and each query shows its best objects first, so the relevant alternatives come at s ≈ 0.5.
 
-The feed (§7.1) shows this order until the curator gives feedback, and draws every chunk's slots with the same π, so the share *s* holds throughout.
+At s = 0 the two agree: no alternative queries run, and q₀ is sorted by relevance.
+
+**Order.** The working pool keeps this order. The order of *all* candidates is stored: when the feed runs out, the working pool grows with the next N in the same order.
+
+Starting values to tune: `SAMPLING=pooled`, $\tau_{½} = 1$ (in standard deviations of *z*; `SURPRISE_TAU`), N = 300 (`WORKING_POOL_SIZE`).
+
+The feed (§7.1) shows this order until the curator gives feedback. After that, a share *s* of every chunk keeps following it.
 
 ## 6. Stage 3 — Multimodal enrichment
 
@@ -225,7 +240,7 @@ The vectors are used three times:
 
 $$r^{\text{mm}}_i = \cos\big(e_{\text{gemma}}(\text{description}),\ v^{\text{fused}}_i\big)$$
 
-As vectors arrive, the unseen part of the working pool is sampled again with $r^{\text{mm}}$ (the same two-level rule, groups and π), so the image can speak for objects whose text is thin from the first chunks on. Once there is feedback, rerank blends toward it as usual.
+As vectors arrive, the unseen part of the working pool is sampled again with $r^{\text{mm}}$ (with the same `SAMPLING` method), so the image can speak for objects whose text is thin from the first chunks on. Once there is feedback, rerank blends toward it as usual.
 
 **Doubts.** The vectors take minutes, so this would only act some way into the feed. It also cannot help a thin record get *into* the working pool: that is decided over thousands of candidates, where images are far too slow. Not penalising short records therefore has to happen in the text stage (§5.1, §12).
 
@@ -239,25 +254,32 @@ As vectors arrive, the unseen part of the working pool is sampled again with $r^
 
 Two tabs show the same working pool and share one selection. Keeping or rejecting an object in one tab shows in the other.
 
-### 7.1 Feed (Implemented: `SELECTION=rerank` inside `SurpriseMix`)
+### 7.1 Feed (Implemented: `SELECTION=rerank`)
 
 The feed is a grid of cards in its own scroll area, so the selection and the chat below stay within reach. It loads *chunks* of k objects (`N_PER_BATCH`, default 9) as the curator nears the end, via `/feed/next`, triggered by scrolling (an IntersectionObserver on a marker below the last card) instead of a button.
 
-**Scrolling vs. re-ranking: only the future changes.** Cards already on screen stay where they are. Each new chunk is chosen from the unseen objects using the scores at that moment, so a keep influences the next chunk and never the cards the curator has already seen. This is also how batches worked before, so `SelectionStrategy.select(pool, k, history)` keeps its interface (plus an optional `among`, below).
+**Scrolling vs. re-ranking: only the future changes.** Cards already on screen stay where they are. Each new chunk is chosen from the unseen objects using the scores at that moment, so a keep influences the next chunk and never the cards the curator has already seen. This is also how batches worked before, so `SelectionStrategy.select(pool, k, history)` keeps its interface (plus the seed and *s*).
 
-**Choosing the next chunk: two steps.** A chunk of k cards has k *slots* (card positions).
-
-1. **Surprise decides which query each slot comes from** (`modules/selection/surprise_mix.py`). Each slot draws a query group with the probabilities π from §5.2: the main query with 1 − s, the alternatives together with s. A group with no unseen objects left drops out.
-2. **Rerank decides which object fills it** (`modules/selection/rerank_strategy.py`), from that query's unseen objects (`select(…, among=<the group's ids>)`). It sees the whole pool and history, so a keep from any query steers every query.
+**Feedback against surprise, in every chunk.** Before the first keep or ×, a chunk is simply the next k unseen objects in the sampled order (§5.2). At a high *s* the first chunks are therefore already varied. After feedback, each chunk is split (`modules/selection/rerank_strategy.py`):
+- a share 1 − s is **ranked**: rerank's best unseen objects by the score below;
+- a share *s* are **surprise cards**: the next unseen objects in the sampled order, whatever the feedback. The share is rounded at random: s = 0.25 of 30 cards gives 7 or 8.
 
 ```
-chunk of 9, s = 0.3
-slot:     1    2    3    4    5    6    7    8    9
-query:    q0   alt  q0   q0   q0   alt  q0   alt  q0   ← surprise: a weighted coin per slot
-object:   rerank's best unseen object from that query
+chunk of 10 after a keep, s = 0.3
+ranked:    7 cards   ← most like what was kept (blended with the sampled order)
+surprise:  3 cards   ← the next ones in the sampled order, feedback ignored
+shown shuffled together
 ```
 
-**Why two steps.** If rerank chose the whole chunk, feedback would eat the surprise: after a few main-query keeps, the unseen objects most like them are main-query objects, and the alternatives sink out of view. With the slots fixed first, the alternative slots go to the alternative objects most like what was kept (e.g. masks from the wider Guinee-kust region).
+**Why.** Without the surprise cards, feedback would eat the surprise: after a few keeps, every chunk would be the objects most like them. With them, every chunk holds a tension between what the curator asked for and some randomness, and *s* sets the balance:
+
+| s | Before feedback | After feedback |
+|---|---|---|
+| 0 | by relevance | ranked by the feedback score; no surprise cards |
+| 0.5 | sampled at τ = 1 | half ranked, half surprise cards |
+| 1 | uniform random (`pooled`) | only surprise cards: feedback has no effect, every chunk is random |
+
+An earlier version gave each slot of a chunk to a query (q₀ with 1 − s, the alternatives with *s*; `SurpriseMix`), so that the alternatives kept their share after feedback. The surprise cards replace it. With `SAMPLING=by_query` they still bring the alternatives at a share *s*.
 
 **Rerank's score:**
 
@@ -266,14 +288,14 @@ $$\text{score}_i = (1-\alpha)\, z(\text{prior}_i) + \alpha\, z(f_i), \qquad \alp
 - $\text{prior}_i$ is the object's place in the sampled order (§5.2), earlier = higher. Without feedback (α = 0) the feed simply follows the sampled order.
 - $f_i$ is the feedback score: Rocchio or kNN on the `EMBEDDING` vectors (with `multimodal`, fused image + text), where kept objects pull and rejected ones push. Objects not encoded yet get 0 and keep their place in the order.
 - *F* is the set of encoded feedback objects (kept and not relevant). With m = 3 (`RERANK_PRIOR_WEIGHT`), one keep gives α = 0.25, three 0.5, nine 0.75.
-- **Exploration:** once there is feedback, 10 % of the slots (`RERANK_EXPLORE`, rounded at random) get a random object from the same query, so feedback keeps coming from the whole pool. The chunk is shuffled, so explored cards cannot be told apart by position.
-- **Near-duplicates** (cosine above 0.97, or identical title, type, material, place, date and maker) are not shown in the same chunk. A refused object's slot goes to the next object of the *same query*, so the shares hold even when one query returns a long series of near-identical objects. This replaces the MMR step rerank had before.
+- **Near-duplicates** (cosine above 0.97, or identical title, type, material, place, date and maker) are never shown in the same chunk, whether ranked or surprise cards. A refused object is skipped for the next one. This replaces the MMR step rerank had before.
+- The chunk is shuffled, so ranked and surprise cards can't be told apart by position.
 
-At s = 0, or when no alternative query found anything, there is one group and the feed is pure rerank. Without an embedding, rerank keeps the sampled order. The other strategies (`clustering`, `random`) also run inside SurpriseMix and serve as baselines.
+Without an embedding, rerank keeps the sampled order. The other strategies (`clustering`, `random`) serve as baselines and ignore *s* in the feed; clustering has its own exploration.
 
 **Making changes visible** (Implemented):
 - a thin divider before the first chunk after feedback changed the order ("Re-ranked from your 2 kept");
-- a small tag on each card from an alternative query, naming it ("broader place: Guinee-kust");
+- a small tag on each card from an alternative query, naming it in full ("broader place: Guinee-kust"), wrapped over two lines when it is long;
 - a row of the search's queries above the feed, each with the number of its objects in the pool.
 
 A card counts as *seen* once it is rendered. Negatives stay explicit: the × on a card, as today.
@@ -333,7 +355,7 @@ Actions appear as chips under the reply, and nothing happens until the curator c
 
 ### 8.3 Later: adaptive source weights
 
-The group weights π could learn from what the curator keeps, e.g. a Beta–Bernoulli estimate per source with Thompson sampling. The risk is that adaptivity works against surprise: a curator who keeps only main-query objects would make the alternatives disappear. If we add it, π_alt should have a floor (e.g. π_alt ≥ s/2). Not in the first version.
+With `SAMPLING=by_query`, the group weights π could learn from what the curator keeps, e.g. a Beta–Bernoulli estimate per source with Thompson sampling. The risk is that adaptivity works against surprise: a curator who keeps only main-query objects would make the alternatives disappear. If we add it, π_alt should have a floor (e.g. π_alt ≥ s/2). Not in the first version.
 
 ## 9. State and API
 
@@ -352,7 +374,7 @@ Before phase 1 the server was stateless: the browser sent the whole pool, 100 ob
 - **Curator decisions** never live on the server: what was kept, rejected or seen comes with every request, as before.
 - **Concurrency.** Different searches never share a session. Within one, each request holds the session's lock while it reads or changes it, which takes milliseconds. Scrolling only reads (the strategy writes a score on each item). The pool changes only when it grows. Slow work (SPARQL, encoding) happens before taking the lock. Loading a session from disk holds the store's lock, so two requests always get the same session object.
 - **Refresh.** The page saves `search_id`, the inputs, the cards, the history and the selection in `sessionStorage`, and redraws the feed from there without asking the server. If the server has lost the session anyway, `/feed/next` answers `410`. The page then reruns the search with the same inputs and seed, which gives the same pool, and continues; cards already shown never return.
-- **Repeatable.** The seed fixes the pool and also the feed: each chunk's random choices (which query fills each slot, rerank's exploration and shuffle) come from the search seed and the number of cards seen. The same inputs, seed, keeps and rejections give the same cards, which makes demos and evaluation runs repeatable.
+- **Repeatable.** The seed fixes the pool and also the feed: each chunk's random choices (how many surprise cards, rerank's shuffle) come from the search seed and the number of cards seen. The same inputs, seed, keeps and rejections give the same cards, which makes demos and evaluation runs repeatable.
 - **Ids** are random 32-character hex strings and are checked before use, so a crafted id can never become a file path.
 
 | Method | Path | Request | Response |
@@ -407,17 +429,17 @@ So the first feed chunk would arrive after **~35 s**, and the fused vectors take
    - q₀ with `POOL_LIMIT`, concepts expanded before querying;
    - adaptive broader alternative queries;
    - the text score with mpnet, shrunk for short records;
-   - two-level surprise sampling;
+   - surprise sampling (`pooled`, or `by_query`);
    - the search session;
-   - the infinite-scroll feed: slots per query by *s* (SurpriseMix), filled by rerank, source tags and the re-ranked divider;
+   - the infinite-scroll feed: rerank with a share *s* of surprise cards per chunk, source tags and the re-ranked divider;
    - thumbnail prefetch.
 
-   Tests: `tests/test_sampling.py`, `test_alternative_queries.py`, `test_search_session.py`, `test_rerank_strategy.py`, `test_surprise_mix.py`.
+   Tests: `tests/test_sampling.py`, `test_alternative_queries.py`, `test_search_session.py`, `test_rerank_strategy.py`.
    Not done yet: the progressive first chunk.
 2. **Next phase** — everything below is designed (or discussed) but not built yet:
    - **The map tab** (§7.2): "Feed | Map" inside the pool panel, a 2D projection of the working pool's vectors with thumbnails, coloured by query, click to keep or reject, positions fixed per pool. Decision: the projection (§12).
    - **Progressive first chunk** (§10): show the main query's first chunk while the alternative queries still run; cold searches take 10–60 s, mostly the alternatives.
-   - **Chat actions** (§8.2): the assistant proposes a new search or a sharper description as buttons; nothing happens until the curator clicks. Its suggestions must be mapped to thesaurus terms (today it suggests free words the keyword box may not match). `/query/add`, `/description`. A chat-added query becomes one more query group in SurpriseMix.
+   - **Chat actions** (§8.2): the assistant proposes a new search or a sharper description as buttons; nothing happens until the curator clicks. Its suggestions must be mapped to thesaurus terms (today it suggests free words the keyword box may not match). `/query/add`, `/description`. A chat-added query becomes one more source (one more group for `by_query` sampling).
    - **Description vs. image** before the first keep (§6, decision 12): maybe.
    - **`POOL_LIMIT`**: random order or paging when the main query has more matches (§4).
 3. **Extensions:** more kinds of alternative queries (relaxation, provenance, curated sets, description-driven; §4) and adaptive source weights (§8.3).
@@ -438,7 +460,7 @@ Reused as they are: ConceptMatcher, ConceptQuery (as q₀), ArtifactFetcher, Ima
 2. `POOL_LIMIT` (now 1,000); random order or paging when q₀ has more matches.
 3. N (now 300) and the number of image tokens (the compute budget).
 4. The stage-2 text model: mpnet (used now) or EmbeddingGemma 2.
-5. τ_min and τ_max (now 0.25 and 2); an equal (now) or relevance-weighted split of π among the alternatives.
+5. The sampling method (now `pooled`; `by_query` is one setting away) and τ½ (now 1). With `by_query`: an equal (now) or relevance-weighted split of π among the alternatives.
 6. The map projection: t-SNE, UMAP or PCA.
 7. ~~A server-side search session~~ → *decided and built* (§9).
 8. The chunk size k (now 9). Cards now show their source.

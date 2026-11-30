@@ -47,7 +47,7 @@ def _clusters(sizes: dict, seed: int = 0) -> dict:
 
 def _strategy(rep, **kw):
     # duplicate_threshold > 1: the synthetic clusters are tight enough to count as near-duplicates
-    kw = {"explore": 0.0, "wait": 0.0, "duplicate_threshold": 1.01, "rng": random.Random(0), **kw}
+    kw = {"wait": 0.0, "duplicate_threshold": 1.01, "rng": random.Random(0), **kw}
     return RerankStrategy(rep, **kw)
 
 
@@ -143,24 +143,47 @@ def test_one_keep_only_nudges_the_order():
     assert all(item["id"].startswith("b") for item in batch)
 
 
-def test_exploration_takes_its_share():
+def test_surprise_share_continues_the_sampled_order():
+    """With feedback, a share s of the chunk is the next objects in the sampled
+    order (b…), whatever the feedback; the rest follows the keep (a…)."""
     vecs = _clusters({"a": 20, "b": 20})
-    strategy = _strategy(FakeEmbedding(vecs), explore=0.2)
-    batch = strategy.select(_pool(vecs), 10, SelectionHistory(accepted=["a0"], seen=["a0"]))
+    order = [f"b{i}" for i in range(20)] + [f"a{i}" for i in range(20)]
+    strategy = _strategy(FakeEmbedding(vecs), prior_weight=0.01)
+    batch = strategy.select(_pool(vecs, order), 10, SelectionHistory(accepted=["a0"], seen=["a0"]),
+                            surprise=0.2)
     assert len(batch) == 10
-    assert len(strategy.last_debug["explored_ids"]) == 2
-    assert len(strategy.last_debug["ranked_ids"]) == 8
+    assert strategy.last_debug["surprise_ids"] == ["b0", "b1"]
+    assert all(i.startswith("a") for i in strategy.last_debug["ranked_ids"])
 
 
-def test_exploration_is_rounded_at_random():
+def test_surprise_share_is_rounded_at_random():
     vecs = _clusters({"a": 40, "b": 40})
-    explored = []
+    counts = []
     for seed in range(200):
-        strategy = _strategy(FakeEmbedding(vecs), explore=0.1, rng=random.Random(seed))
-        strategy.select(_pool(vecs), 3, SelectionHistory(accepted=["a0"], seen=["a0"]))
-        explored.append(len(strategy.last_debug["explored_ids"]))
-    assert set(explored) == {0, 1}
-    assert abs(np.mean(explored) - 0.3) < 0.1
+        strategy = _strategy(FakeEmbedding(vecs), rng=random.Random(seed))
+        strategy.select(_pool(vecs), 3, SelectionHistory(accepted=["a0"], seen=["a0"]), surprise=0.1)
+        counts.append(len(strategy.last_debug["surprise_ids"]))
+    assert set(counts) == {0, 1}
+    assert abs(np.mean(counts) - 0.3) < 0.1
+
+
+def test_full_surprise_ignores_the_feedback():
+    vecs = _clusters({"a": 20, "b": 20})
+    order = [f"b{i}" for i in range(20)] + [f"a{i}" for i in range(20)]
+    strategy = _strategy(FakeEmbedding(vecs), prior_weight=0.01)
+    batch = strategy.select(_pool(vecs, order), 10, SelectionHistory(accepted=["a0"], seen=["a0"]),
+                            surprise=1.0)
+    assert set(_ids(batch)) == {f"b{i}" for i in range(10)}
+    assert strategy.last_debug["mode"] == "order"
+
+
+def test_same_seed_same_chunk():
+    vecs = _clusters({"a": 20, "b": 20})
+    history = SelectionHistory(accepted=["a0"], seen=["a0", "b0"])
+    chunks = [_ids(_strategy(FakeEmbedding(vecs), rng=random.Random(instance)).select(
+                  _pool(vecs), 8, history, seed=42, surprise=0.4))
+              for instance in (1, 2)]
+    assert chunks[0] == chunks[1]
 
 
 def test_kept_under_earlier_query_counts_as_positive():
@@ -183,7 +206,7 @@ def test_negatives_are_never_shown():
     vecs = _clusters({"a": 10, "b": 10})
     # b1..b3 were marked not relevant under an earlier query, so never seen here
     history = SelectionHistory(accepted=["a0"], rejected=["b1", "b2", "b3"], seen=["a0"])
-    batch = _strategy(FakeEmbedding(vecs), explore=1.0).select(_pool(vecs), 19, history)
+    batch = _strategy(FakeEmbedding(vecs)).select(_pool(vecs), 19, history, surprise=1.0)
     assert not {"b1", "b2", "b3"} & set(_ids(batch))
     assert len(batch) == 16
 
@@ -227,16 +250,6 @@ def test_scores_are_written_to_items():
     assert scores["a0"] is None                      # seen: not a candidate
 
 
-def test_among_restricts_the_candidates_but_not_the_feedback():
-    vecs = _clusters({"a": 10, "b": 10, "c": 10})
-    order = [f"c{i}" for i in range(10)] + [f"b{i}" for i in range(10)] + [f"a{i}" for i in range(10)]
-    among = {f"b{i}" for i in range(10)} | {f"a{i}" for i in range(1, 10)}
-    strategy = _strategy(FakeEmbedding(vecs), prior_weight=0.01)
-    batch = strategy.select(_pool(vecs, order), 4, SelectionHistory(accepted=["a0"], seen=["a0"]), among=among)
-    assert set(_ids(batch)) <= among
-    assert all(i.startswith("a") for i in _ids(batch))    # a0 (outside `among`) still steers
-
-
 # ── Near-duplicates ──────────────────────────────────────────────────────────
 
 def _spread(names, dim=DIM, seed=1):
@@ -274,13 +287,13 @@ def test_duplicates_fill_up_when_nothing_else_is_left():
     assert len(batch) == 3
 
 
-def test_explored_cards_skip_duplicates_too():
+def test_surprise_cards_skip_duplicates_too():
     base = _spread(["base"])["base"]
     vecs = {f"dup{i}": base.copy() for i in range(6)}
     vecs.update(_spread([f"x{i}" for i in range(10)]))
     history = SelectionHistory(seen=["x0"], accepted=["x0"])
-    strategy = _strategy(FakeEmbedding(vecs), duplicate_threshold=0.97, explore=1.0)
-    batch = strategy.select(_pool(vecs), 8, history)   # every card explored
+    strategy = _strategy(FakeEmbedding(vecs), duplicate_threshold=0.97)
+    batch = strategy.select(_pool(vecs), 8, history, surprise=1.0)   # every card a surprise card
     assert len(batch) == 8
     assert sum(i.startswith("dup") for i in _ids(batch)) <= 1
 

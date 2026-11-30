@@ -71,8 +71,8 @@ N_PER_BATCH = int(os.getenv("N_PER_BATCH", "9"))   # cards per feed chunk
 POOL_LIMIT        = int(os.getenv("POOL_LIMIT", "1000"))          # objects from the main query
 WORKING_POOL_SIZE = int(os.getenv("WORKING_POOL_SIZE", "300"))    # N: objects sampled for the feed
 DEFAULT_SURPRISE  = float(os.getenv("DEFAULT_SURPRISE", "0.25"))  # the slider's starting value
-SURPRISE_TAU_MIN  = float(os.getenv("SURPRISE_TAU_MIN", "0.25"))  # temperature at s = 0 …
-SURPRISE_TAU_MAX  = float(os.getenv("SURPRISE_TAU_MAX", "2.0"))   # … and at s = 1 (in std. dev. of z)
+SAMPLING          = os.getenv("SAMPLING", "pooled").strip() or "pooled"   # pooled | by_query (modules/sampling.py)
+SURPRISE_TAU      = float(os.getenv("SURPRISE_TAU", "1.0"))       # pooled: temperature at s = ½ (std. dev. of z)
 SPARQL_TIMEOUT    = float(os.getenv("SPARQL_TIMEOUT", "60"))      # seconds without an answer per query
 
 
@@ -156,7 +156,6 @@ def rerank_kwargs() -> dict:
         "gamma":       float(os.getenv("RERANK_GAMMA", "0.5")),
         "k":           int(os.getenv("RERANK_K", "3")),
         "prior_weight": float(os.getenv("RERANK_PRIOR_WEIGHT", "3")),
-        "explore":     float(os.getenv("RERANK_EXPLORE", "0.1")),
         "duplicate_threshold": float(os.getenv("RERANK_DUPLICATE_THRESHOLD", "0.97")),
         "wait":        float(os.getenv("RERANK_WAIT", "1.0")),
         "cross_query": os.getenv("RERANK_CROSS_QUERY", "true").strip().lower() != "false",
@@ -323,8 +322,11 @@ def build_modules() -> dict:
     qg_key  = os.getenv("QUERY_GENERATION", "concept_query")
     kb_key  = os.getenv("KNOWLEDGE_BASE", "sparql_endpoint")
     sel_key = os.getenv("SELECTION", "rerank").strip() or "rerank"
-    if sel_key == "surprise":   # phase-1 name; the surprise share is now SurpriseMix, around any strategy
+    if sel_key == "surprise":   # phase-1 name; the feed's surprise share is now part of rerank
         sel_key = "rerank"
+    from modules.sampling import METHODS
+    if SAMPLING not in METHODS:
+        raise ValueError(f"Unknown SAMPLING: {SAMPLING!r} ({' | '.join(METHODS)})")
     exp_key = os.getenv("EXPORTER", "json")
     eb_key  = os.getenv("EXHIBITION_BUILDER", "digital_wall")
     chat_key = os.getenv("CHAT_MODEL", "local_hf").strip()
@@ -356,10 +358,8 @@ def build_modules() -> dict:
         modules["pool_cache"] = PoolCache(os.getenv("POOL_CACHE_DIR", ".cache/pools"))
     if emb_key:
         modules["embedding"] = build_embedding(emb_key, modules["image_cache"])
-    # After the embedding: embedding-based strategies get it injected. Every
-    # strategy runs inside SurpriseMix, which keeps the surprise share per chunk.
-    from modules.selection.surprise_mix import SurpriseMix
-    modules["selection"] = SurpriseMix(_build_selection(sel_key, modules.get("embedding"), emb_key))
+    # After the embedding: embedding-based strategies get it injected.
+    modules["selection"] = _build_selection(sel_key, modules.get("embedding"), emb_key)
     if chat_key:
         modules["curation_assistant"] = _build_curation_assistant(chat_key)
         modules["chat_model_key"]     = chat_key

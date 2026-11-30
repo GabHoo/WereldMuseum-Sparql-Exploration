@@ -103,10 +103,6 @@ class SelectionStrategy(ABC):
     in the order the surprise sampling drew it; the browser sends the history
     (seen, kept, not relevant) with every /feed/next.
 
-    In the app every strategy runs inside SurpriseMix
-    (modules/selection/surprise_mix.py), which gives each slot of a chunk to a
-    query group and calls select() once per group with `among`.
-
     Anything a strategy needs to remember about an item is stored *on the
     item*, as JSON-serialisable data (saved with the session):
       item["score"]      float, free to use for scores
@@ -124,16 +120,18 @@ class SelectionStrategy(ABC):
         """
 
     @abstractmethod
-    def select(self, pool: list, n: int, history: SelectionHistory, among=None,
-               seed: int | None = None) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory,
+               seed: int | None = None, surprise: float = 0.0) -> list:
         """
         Pick up to n items to display from pool, excluding history.seen and
-        history.rejected; with `among` (a set of ids), only from those. The
-        rest of the pool stays context (e.g. for feedback).
+        history.rejected.
         history.accepted / rejected hold the ids the user kept / passed over.
         seed: when given, every random choice of this call comes from it, so
         the same call draws the same (app.py derives it from the search seed
         and the number of cards seen); None = the strategy's own generator.
+        surprise: the search's s. Rerank gives this share of every chunk to
+        the sampled order instead of the feedback; other strategies may
+        ignore it.
         May mutate item["score"] / item["selection"].
         """
 
