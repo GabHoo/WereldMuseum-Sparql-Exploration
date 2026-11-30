@@ -40,7 +40,8 @@ Tests (no model or endpoint needed): `pip install pytest`, then `python -m pytes
    - Above 0, alternative queries also look one concept broader (a neighbouring place or type), and get a share *s* of the feed.
    - The same share of every feed chunk ignores your keeps.
 4. **The feed** loads in chunks as you scroll. Keep (✓) what fits and mark what doesn't (×); the next chunks follow your choices. Cards from the text query carry a green tag, cards from an alternative query a purple one.
-5. **With the selection:** export it as JSON, ask the chat assistant about it, or build an exhibition wall.
+5. **The map** (the tab next to *Feed*): the same objects as thumbnails, placed by similarity. Scroll or pinch to zoom, drag to move, hover a thumbnail for its card. With `EMBEDDING=multimodal` it appears about a minute after a new search.
+6. **With the selection:** export it as JSON, ask the chat assistant about it, or build an exhibition wall.
 
 ---
 
@@ -104,6 +105,7 @@ modules/
   relevance.py      Text score: description vs. each object's metadata
   sampling.py       The sampled order (by_query | pooled)
   search_session.py A search's candidates, order and working pool
+  map_layout.py     The map: 2D positions of the object vectors
   concept_hierarchy.py  Concepts expanded with everything below them
   image_cache.py    Cached card thumbnails (/thumb) + placeholder detection
   query_generation/ Your search: concepts → SPARQL

@@ -1,13 +1,14 @@
 # Exhibition Curation Tool — Documentation
 
-> **Status: phase 1 implemented, 26 November 2026; the text query added on 30 November** (branch `hitl-exploration`).
+> **Status: phase 1 implemented, 26 November 2026; the text query and a first map added on 30 November** (branch `hitl-exploration`).
 > Part I proposes the next version of the tool: human-in-the-loop, multimodal exploration with a surprise control. Part II describes the Wereld Museum dataset it runs on.
 > **Phase 1 is built:**
 > - keywords, description and a surprise slider;
 > - the main query, the text query (the keywords as words in the records) and adaptive broader alternative queries;
 > - text relevance and surprise-aware sampling into a working pool;
 > - a server-side search session;
-> - an infinite-scroll feed re-ranked by feedback.
+> - an infinite-scroll feed re-ranked by feedback;
+> - a map tab: the same pool as thumbnails, placed by similarity.
 >
 > Sections marked **Implemented** describe the code. The rest is still a proposal.
 > `DESIGN.md` describes the parts of the tool that phase 1 did not change; the two will be merged once this design settles.
@@ -97,7 +98,7 @@ They are easy to mix up:
 | Vectors | Of what | Used for | When |
 |---|---|---|---|
 | **Text score** (`RELEVANCE_MODEL`, mpnet) | the description, and each candidate's metadata text | ordering each query's objects, best first, before any feedback (§5) | every candidate, during the search |
-| **Object vectors** (`EMBEDDING`: `multimodal` = image + text, or `metadata_text`) | each working-pool object | comparing unseen objects with what you kept or rejected (§7.1); later the map (§7.2) | in the background, only for the working pool |
+| **Object vectors** (`EMBEDDING`: `multimodal` = image + text, or `metadata_text`) | each working-pool object | comparing unseen objects with what you kept or rejected (§7.1); placing objects on the map (§7.2) | in the background, only for the working pool |
 
 ## 3. Inputs
 
@@ -334,7 +335,7 @@ The vectors are used three times:
 | Use | Built |
 |---|---|
 | **Feedback.** Rerank compares unseen objects with the kept and rejected ones (§7.1). With fused vectors, an object can be pulled up because it *looks* like a kept one, whatever its record says | phase 1 |
-| **The map** (§7.2) | next phase |
+| **The map** (§7.2) | first version, 30 November |
 | **Description vs. image**, before any feedback (below) | maybe, next phase (§12) |
 
 **Description vs. image.** Until the curator keeps something, the feed's order comes from the text score alone (§5). A record like "kokosnoot · Liberia" gets a score near the average: it is not buried, but nothing lifts it either. EmbeddingGemma 2 puts text and images in one space, so the description can also be compared with each object's fused vector:
@@ -347,7 +348,7 @@ As vectors arrive, the unseen part of the working pool is sampled again with $r^
 
 **Cost.** A fused vector takes 0.3–0.8 s per object at 280 image tokens on Apple MPS. For N = 300 that is 1.5–4 minutes; at 70 image tokens it is about 4× faster (≈ 25–60 s). The interface doesn't wait:
 - The feed starts in the sampled order; objects without a vector yet keep their place in it, and rerank already handles them (§7.1).
-- The map draws the points that have vectors and fills in the rest as they arrive.
+- The map waits until half the working pool has vectors, then fills in the rest as they arrive (§7.2).
 
 **Decision:** N, and `EMBEDDING_IMAGE_TOKENS` for this mode (proposal: 70 or 140).
 
@@ -403,29 +404,40 @@ A card counts as *seen* once it is rendered. Negatives stay explicit: the × on 
 
 **When feedback takes effect.** The next chunk is requested when the end of the feed comes within 400 px of view, so it is usually loaded while the curator still looks at the last cards. A keep therefore shapes the chunk after the one already loaded below them, and every chunk after that.
 
-### 7.2 Map (not built yet)
+### 7.2 Map (Implemented: a first version)
 
-**Layout.** A tab switch inside the pool panel, "Feed | Map". Everything around it stays in view and unchanged: the query bar, the matched concepts, the row of queries, the pool statistics, the selection and the chat. Both tabs show the same working pool and write to the same history.
+**Layout.** A tab switch at the top of the pool panel, "Feed | Map". Everything around it stays in view and unchanged: the query bar, the matched concepts, the row of queries, the pool statistics, the selection and the chat. Both tabs show the same working pool and write to the same history.
 
-A 2D projection of the working pool's vectors, as a different way to explore the same objects. Which image-based vectors are used matters little (fused, image only, or another vision-language model); the map uses whatever the Embedding module has:
-- **points:** thumbnails when zoomed in, dots when zoomed out;
-- **colour:** the source (main query, or which alternative). This shows where the surprising objects land relative to the main ones;
-- **ring:** kept;
+A 2D projection of the working pool's vectors, as a different way to explore the same objects. Which image-based vectors are used matters little (fused, image only, or another vision-language model); the map uses whatever the Embedding module has. Without `EMBEDDING` there is no map.
+
+**What is built** (`modules/map_layout.py`, `GET /map/<search_id>`, the map part of `templates/index.html`):
+- **points:** a small thumbnail per object (128 px, `/thumb?size=128`, made from the cached 480 px one; ~2 KB each);
+- **projection:** t-SNE from scikit-learn on the `EMBEDDING` vectors (cosine), under 1 s for 300 objects; PCA below 10 objects;
+- **zoom and pan:** the mouse wheel, two-finger scroll or a trackpad pinch zooms around the pointer; dragging moves the map; the buttons + − and *fit* do the same. Thumbnails grow more slowly than the map, so zooming in spreads them apart;
+- **hover:** the thumbnail grows and its card appears beside it: the feed's own card, with the same ✓ and ×. An object kept or rejected on the map counts as seen, so the feed won't show it later. Hovering alone doesn't count;
+- **marks:** a green ring when kept, faded when not relevant. The border is green for the text query and purple for an alternative query, as on the feed cards.
+
+**Stability.** Positions are computed once per working pool and never move. A map that rearranges itself destroys orientation.
+- The first layout waits until half the working pool has a vector (a pool of 20 or fewer waits for all of it). Until then the map shows how many are ready.
+- Objects whose vector arrives later, and objects that join when the pool grows, are placed at the similarity-weighted mean position of their 5 most similar placed objects, with a small random jitter so they don't pile up on one spot. That works with any projection and needs no re-layout.
+- The positions are saved in the search session, so a reload or a server restart shows the same map.
+- The page asks for new points every 3 s (`?from=k`: only the points after the first k) until every object is placed. It stops after a minute without progress.
+
+Measured on "masker, Ivoorkust", s = 0.5, with `multimodal` (cold): the first 152 objects appeared after 62 s, all 300 after about 2 minutes.
+
+**Not built yet:**
+- dots instead of thumbnails when zoomed out;
+- **colour** by source beyond the border, with a legend. This would show where the surprising objects land relative to the main ones;
 - **opacity:** the current score, which shows where feedback is pulling;
-- **captions:** cluster labels from the existing `ClusteringStrategy` (the most common title in each cluster).
-
-Clicking an object keeps or rejects it, the same as in the feed.
-
-**Stability.** Positions are computed once per working pool and do not move when the curator selects. A map that rearranges itself destroys orientation. Objects added later (by chat queries) are placed at the similarity-weighted mean position of their 5 nearest existing objects. That works with any projection and needs no re-layout.
+- **captions:** cluster labels from the existing `ClusteringStrategy` (the most common title in each cluster);
+- objects added by chat queries (§8.2): they would be placed like the late arrivals above.
 
 **Decision: which projection.**
-- t-SNE: already available in scikit-learn; ~1–2 s for 300 points.
+- t-SNE: already available in scikit-learn; under 1 s for 300 points. Used now.
 - UMAP: often keeps clusters better separated, but adds `umap-learn` as a dependency.
-- PCA: instant, but crowded.
+- PCA: instant, but crowded. Used for fewer than 10 objects.
 
-Recommendation: start with t-SNE.
-
-Rendering: a canvas with zoom and pan. 300 thumbnails at today's 480 px are 6–12 MB, so the map should use a smaller thumbnail size (e.g. 128 px) from the ImageCache.
+Rendering: no canvas. Each point is an `<img>` placed by CSS from the zoom and the map's centre, so zooming and panning only change those three values.
 
 ## 8. Feedback loops
 
@@ -482,7 +494,7 @@ Before phase 1 the server was stateless: the browser sent the whole pool, 100 ob
 |---|---|---|---|
 | `POST` | `/search` | `{keywords, description?, surprise?, n?, seed?}` | `{search_id, seed, sparql, concepts, sources (each with its side), displayed (first chunk), pool_size, candidates, stats, timings}` |
 | `POST` | `/feed/next` | `{search_id, n?, history, feedback_items}` | `{displayed, pool_size, remaining, stats (when the pool grew), debug}`; `410 {expired}` without the session |
-| `GET` | `/map/<search_id>` | — | *next phase:* `{points: [{id, x, y, cluster, source}], ready, total}`, polled until every vector is ready |
+| `GET` | `/map/<search_id>` | `?from=k`: only the points after the first k | `{points: [{x, y, item}], placed, ready, total}` (x, y in [−1, 1]; ready: objects with a vector), polled until placed = total; `410 {expired}` without the session, `503` without `EMBEDDING` |
 | `POST` | `/query/add` | `{search_id, keywords}` | *next phase:* `{source, added}` |
 | `POST` | `/description` | `{search_id, description}` | *next phase:* `{ok}` |
 | `POST` | `/api/chat` | `{message, items, exhibition_theme}` | `{reply}`, plain text; *next phase:* `{reply, actions}` |
@@ -545,12 +557,13 @@ The text query itself takes 2.7–9.9 s cold, in parallel with the other queries
    - surprise sampling (`by_query`, or `pooled`);
    - the search session;
    - the infinite-scroll feed: rerank with a share *s* of surprise cards per chunk, source tags and the re-ranked divider;
-   - thumbnail prefetch.
+   - thumbnail prefetch;
+   - *30 November:* a first map tab (§7.2): t-SNE of the object vectors, thumbnails, zoom and pan, the feed's card on hover, positions fixed per pool.
 
-   Tests: `tests/test_sampling.py`, `test_alternative_queries.py`, `test_text_query.py`, `test_words.py`, `test_search_session.py`, `test_rerank_strategy.py`.
+   Tests: `tests/test_sampling.py`, `test_alternative_queries.py`, `test_text_query.py`, `test_words.py`, `test_search_session.py`, `test_rerank_strategy.py`, `test_map_layout.py`.
    Not done yet: the progressive first chunk.
 2. **Next phase** — everything below is designed (or discussed) but not built yet:
-   - **The map tab** (§7.2): "Feed | Map" inside the pool panel, a 2D projection of the working pool's vectors with thumbnails, coloured by query, click to keep or reject, positions fixed per pool. Decision: the projection (§12).
+   - **The map, further** (§7.2): dots when zoomed out, colour by query with a legend, opacity by score, cluster captions, chat-added objects. Decision: the projection (§12).
    - **Progressive first chunk** (§10): show the main query's first chunk while the alternative queries still run; cold searches take 10–60 s, mostly the alternatives.
    - **Chat actions** (§8.2): the assistant proposes a new search or a sharper description as buttons; nothing happens until the curator clicks. Its suggestions must be mapped to thesaurus terms (today it suggests free words the keyword box may not match). `/query/add`, `/description`. A chat-added query becomes one more source (one more group for `by_query` sampling).
    - **Description vs. image** before the first keep (§6, decision 12): maybe.
@@ -576,7 +589,7 @@ Reused as they are: ConceptMatcher, ConceptQuery (as q₀), ArtifactFetcher, Ima
 3. N (now 300) and the number of image tokens (the compute budget).
 4. The stage-2 text model: mpnet (used now) or EmbeddingGemma 2.
 5. The sampling method (now `by_query`; `pooled` is one setting away, with τ½ = 1). With `by_query`: an equal (now) or relevance-weighted split of π among the alternatives.
-6. The map projection: t-SNE, UMAP or PCA.
+6. The map projection: t-SNE (now), UMAP or PCA.
 7. ~~A server-side search session~~ → *decided and built* (§9).
 8. The chunk size k (now 9). Cards now show their source.
 9. Δ, the number of objects a chat-added query brings into the working pool.

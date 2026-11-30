@@ -693,7 +693,8 @@ A single page. The pool lives in the server's search session; the curator's stat
 ├ Pool section ──────────────────────────────────────────────────────────────┤
 │  EXPLORING  40 shown · 300 in the pool, sampled from 1,414 candidates      │
 │  QUERIES  your search · 218   broader type: kleding naar functie · 82      │
-│ ┌ In this pool ┐ ┌ Feed: cards in their own scroll area ─────────────────┐ │
+│ ┌ In this pool ┐ ┌ FEED | MAP ───────────────────────────────────────────┐ │
+│ │              │ │ Feed: cards in their own scroll area                  │ │
 │ │ TYPE         │ │ thumbnail · query tag · title · Keep / ×              │ │
 │ │  [searched]  │ │ …                                                     │ │
 │ │ MATERIAL  ▾  │ │ ── Re-ranked from your 3 kept ──                      │ │
@@ -713,6 +714,8 @@ The RetrievalEvaluator's diversity and surprise are not shown on the page and no
 
 **Feed** (since phase 1; replaces the batches with Previous / Next). The query bar has Keywords, Description (formerly "Theme") and a Surprise slider. `/search` returns the first `N` cards (`N_PER_BATCH`, default 9); the feed asks `/feed/next` for `N` more whenever its end comes within 400 px of view, in its own scroll area, so the selection and chat below stay within reach. Cards are only appended. Feedback changes the cards that come next, and a divider marks where re-ranking started. Cards from alternative queries carry the query's label, and the queries are listed above the feed. Details: documentation/README.md §7.1 and §9.
 
+**Map** (the *Map* tab; documentation/README.md §7.2). The same working pool as 128 px thumbnails at 2D positions of their `EMBEDDING` vectors, from `GET /map/<search_id>` (`modules/map_layout.py`: t-SNE, positions fixed per pool and saved in the session). The page polls every 3 s until every object is placed. Wheel or pinch zooms, dragging pans. Hovering a thumbnail shows its card from the feed's own `cardHTML()`, with the same ✓ and ×; an object kept or rejected there is added to `seen`, so the feed won't show it later.
+
 **Card grid.** CSS `auto-fill` columns of at least 140 px.
 
 **Images: thumbnails, placeholders, prefetch.** The museum's image proxy only serves full-size originals (often 0.5–3 MB, no resize parameters). Cards therefore load `/thumb?url=<original>` instead (see *ImageCache* below), ~20–40 KB each, lazily. After a search, the server prefetches the first real thumbnail of every working-pool object in feed order, 4 at a time (a newer search supersedes the queue), so `/thumb` answers from disk. Without that, the browser would queue `/feed/next` behind slow image requests. If an image is the collection's "image not available" placeholder, `/thumb` answers 404 and the card falls through to the object's next image; only when every image is a placeholder does it show a neutral *no image* box.
@@ -721,7 +724,7 @@ The RetrievalEvaluator's diversity and surprise are not shown on the page and no
 
 ### ImageCache (`modules/image_cache.py`)
 
-Infrastructure behind `/thumb`. On the first request for an image URL it downloads the original once, shrinks it to a JPEG thumbnail (`THUMBNAIL_SIZE`, default 480 px longest side) and stores it under `THUMBNAIL_CACHE_DIR` (default `.cache/thumbnails/`, gitignored) as `<sha1(url)>.jpg`; later requests are served from disk in ~2 ms, across server restarts. The same download is compared (perceptual average hash, Hamming distance ≤ 5) with `PLACEHOLDER_IMAGE_FILE`; a match is recorded as `<sha1(url)>.placeholder` and the image is never shown. `_build_pool` drops images already known to be placeholders, and artifacts left with no image at all. A per-URL lock makes concurrent requests download an image only once. Only `http(s)` URLs on `IMAGE_HOSTS` (default `collectie.wereldculturen.nl`) are fetched, so `/thumb` is not an open proxy.
+Infrastructure behind `/thumb`. On the first request for an image URL it downloads the original once, shrinks it to a JPEG thumbnail (`THUMBNAIL_SIZE`, default 480 px longest side) and stores it under `THUMBNAIL_CACHE_DIR` (default `.cache/thumbnails/`, gitignored) as `<sha1(url)>.jpg`; later requests are served from disk in ~2 ms, across server restarts. `/thumb?size=128` serves a smaller copy for the map, made once from that thumbnail (`<sha1(url)>-128.jpg`, ~2 KB). The same download is compared (perceptual average hash, Hamming distance ≤ 5) with `PLACEHOLDER_IMAGE_FILE`; a match is recorded as `<sha1(url)>.placeholder` and the image is never shown. `_build_pool` drops images already known to be placeholders, and artifacts left with no image at all. A per-URL lock makes concurrent requests download an image only once. Only `http(s)` URLs on `IMAGE_HOSTS` (default `collectie.wereldculturen.nl`) are fetched, so `/thumb` is not an open proxy.
 
 ---
 
@@ -739,7 +742,8 @@ Infrastructure behind `/thumb`. On the first request for an image URL it downloa
 | `POST` | `/exhibition/render` | multipart: `scene` (PNG), `description`, `variation` | Rendered PNG; `501` if the builder doesn't render, `500` with `{error}` on failure |
 | `POST` | `/api/chat` | `{ message: str, items: [...], exhibition_theme: str }` | `{ reply: str }`; `503` with `{ error }` when no model is configured or it cannot answer |
 | `GET` | `/embedding/status` | — | `{enabled, views, cached, queued}` (+ `preload` with `PRELOAD_QUERIES`), or `{enabled: false}` |
-| `GET` | `/thumb?url=…` | — | Cached JPEG thumbnail; `404` if the image is a placeholder, `403` if the host is not allowed, `502` if it can't be fetched |
+| `GET` | `/map/<search_id>?from=k` | — | `{ points: [{x, y, item}], placed, ready, total }`: the map's positions after the first `k`; `410` without the session, `503` without `EMBEDDING` |
+| `GET` | `/thumb?url=…[&size=128]` | — | Cached JPEG thumbnail (480 px, or the map's 128 px); `404` if the image is a placeholder, `403` if the host is not allowed, `502` if it can't be fetched |
 
 ---
 
@@ -759,6 +763,7 @@ museum_curation/
 │   ├── relevance.py                     # text score: description vs. each candidate's metadata
 │   ├── sampling.py                      # sampled order: by_query (sides, shares) | pooled
 │   ├── search_session.py                # a search's candidates, order and working pool (memory + disk)
+│   ├── map_layout.py                    # the map: t-SNE positions, late arrivals placed near similar ones
 │   ├── preload.py                       # demo queries warmed at startup (PRELOAD_QUERIES)
 │   ├── alternative_queries/             # surprise side (README.md)
 │   │   ├── base.py                      # Source (id, label, side, ids), AlternativeQueries ABC
