@@ -1,6 +1,6 @@
 # Text query: your keywords as words in the records
 
-The main query ("your search", q₀) finds the objects that the museum *catalogued* under the concepts you typed. The text query runs next to it and looks your keywords up as plain words in the objects' **titles and descriptions**, within the places and materials you gave. It runs at every surprise level, also at s = 0. Its cards carry a green tag, *your words in the records: …*.
+The main query ("your search", q₀) finds the objects that the museum *catalogued* under the concepts you typed. The text query runs next to it and looks your keywords up as plain words in the objects' **titles and descriptions**, within the places and materials you gave. It runs at every surprise level, also at s = 0. Its cards carry a green tag, *words*; the full label, *your words in the records: …*, is in the tooltip, the detail view (hover) and the query chips above the feed.
 
 | Keywords | Constraint (kept) | Words looked for | What it adds |
 |---|---|---|---|

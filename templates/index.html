@@ -374,28 +374,76 @@
       text-transform: uppercase;
     }
 
-    /* Card found by another query than "your search": which one. Purple: an
-       alternative query (surprise); green: your words in the records. The
-       whole label is shown, wrapped over as many lines as it needs. */
+    /* The query that found a card, in one word: main (your search), words
+       (your words in the records, green) or the alternative's kind (broader,
+       purple). The query's full label is in the tooltip and the detail view. */
     .artifact-card.alt { border-color: #a898c4; }
     .artifact-card.words { border-color: #9cc4ab; }
     .card-source {
       align-self: flex-start;
-      max-width: 100%;
       border: 1px solid rgba(90, 63, 138, 0.3);
       background: rgba(90, 63, 138, 0.07);
       border-radius: 6px;
       color: #4d3680;
       font-size: 0.55rem;
+      letter-spacing: 0.06em;
       line-height: 1.3;
-      padding: 1px 6px;
-      overflow-wrap: anywhere;
+      padding: 0 6px;
     }
     .card-source.words {
       border-color: rgba(47, 110, 74, 0.35);
       background: rgba(47, 110, 74, 0.07);
       color: #2f6e4a;
     }
+    .card-source.main {
+      border-color: rgba(106, 80, 22, 0.3);
+      background: rgba(106, 80, 22, 0.06);
+      color: var(--accent);
+    }
+
+    /* ── Detail view: a card with a bigger picture and every metadata field.
+       In the feed it floats beside the hovered card, to look at only (the
+       card's own buttons stay where they are); on the map it is the hover
+       card, buttons included. ─────────────────────────────────────────── */
+    #detail-pop {
+      position: fixed;
+      z-index: 50;
+      width: 300px;
+      pointer-events: none;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+    }
+    #detail-pop[hidden] { display: none; }
+    #detail-pop .artifact-card { max-height: calc(100vh - 16px); }
+    #detail-pop .card-body { overflow: hidden; }
+    #detail-pop .card-actions,
+    #detail-pop .neg-btn { display: none !important; }
+    #detail-pop .detail-desc {
+      display: -webkit-box;
+      -webkit-line-clamp: 14;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .artifact-card.detail .card-img,
+    .artifact-card.detail .card-no-img {
+      aspect-ratio: auto;
+      height: 240px;
+      flex: none;
+      object-fit: contain;
+      background: #ece5d8;
+    }
+    .artifact-card.detail .card-body { min-height: 0; overflow-y: auto; }
+    .artifact-card.detail .card-title { font-size: 0.85rem; }
+    .card-detail {
+      margin: 0;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 3px 8px;
+      font-size: 0.62rem;
+      line-height: 1.4;
+    }
+    .card-detail dt { color: var(--text-muted); }
+    .card-detail dd { margin: 0; color: #1a1510; overflow-wrap: anywhere; }
+    .card-detail .detail-desc { grid-column: 1 / -1; font-family: var(--serif); font-size: 0.68rem; }
 
     .artifact-card {
       position: relative;
@@ -507,11 +555,16 @@
        --k (px per map unit) and --tx/--ty (the centre) place every point, so
        zoom and pan only set those; thumbnails grow slower than the map. ── */
     #map-view[hidden] { display: none; }
+    /* The map's background: depot shelving (uprights and boards), one
+       260 × 150 px bay repeated without end. applyMapView moves it at half the
+       map's speed and grows it slower than the thumbnails, so it reads as the back wall. */
     #map-box {
       position: relative;
       height: 72vh;
       overflow: hidden;
-      background: rgba(250, 247, 242, 0.55);
+      background-color: rgba(250, 247, 242, 0.55);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='150'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%238c7346' stop-opacity='.13'/%3E%3Cstop offset='1' stop-color='%238c7346' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cpattern id='h' width='8' height='10' patternUnits='userSpaceOnUse'%3E%3Crect x='3' y='3' width='2' height='4' rx='1' fill='%23d4c6aa'/%3E%3C/pattern%3E%3C/defs%3E%3Crect y='106' width='260' height='5' fill='%23ebe2cf'/%3E%3Crect y='111' width='260' height='7' fill='%23e0d4bc'/%3E%3Crect y='118' width='260' height='1' fill='%23d2c3a6'/%3E%3Crect y='119' width='260' height='12' fill='url(%23s)'/%3E%3Crect x='121' y='112.5' width='26' height='4' fill='%23f7f2e8' stroke='%23d2c3a6' stroke-width='.6'/%3E%3Crect width='8' height='150' fill='%23e6dbc6'/%3E%3Crect width='8' height='150' fill='url(%23h)'/%3E%3Crect x='8' width='1' height='150' fill='%23d6c8ad'/%3E%3C/svg%3E");
+      background-size: 260px 150px;
       border: 1px solid #d4c8aa;
       cursor: grab;
       touch-action: none;
@@ -546,11 +599,12 @@
     #map-card {
       position: absolute;
       z-index: 3;
-      width: 180px;
+      width: 300px;
       cursor: default;
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
     }
     #map-card[hidden] { display: none; }
+    #map-card .artifact-card { max-height: calc(72vh - 10px); }
     #map-empty {
       position: absolute;
       inset: 0;
@@ -817,6 +871,7 @@
 <div id="concept-tags" hidden></div>
 
 <main>
+  <div id="detail-pop" hidden></div>
   <div id="pool-section" hidden>
     <canvas id="cobweb" aria-hidden="true"></canvas>
     <div id="spider" aria-hidden="true">🕷</div>
@@ -1013,21 +1068,61 @@
     return group && group !== 'q0' ? sources.find(s => s.id === group) || null : null;
   }
 
-  function cardHTML(item) {
+  // The query that found an item, in one word: 'main' (your search), 'words'
+  // (the text query) or the alternative's kind, the start of its id
+  // ('broader' for "broader:place").
+  function sourceWord(src) {
+    if (!src) return 'main';
+    return src.id === 'text' ? 'words' : src.id.split(':')[0];
+  }
+
+  // The detail view's fields, in this order; any other field the fetcher
+  // returns follows, except the images and the concept URIs.
+  const DETAIL_FIELDS = [
+    ['inventory_number', 'Inventory no.'], ['type', 'Type'], ['material', 'Material'],
+    ['place', 'Place'], ['date', 'Date'], ['maker', 'Maker'], ['dimensions', 'Dimensions'],
+    ['intended_use', 'Intended use'], ['acquisition', 'Acquisition'], ['acquired_from', 'Acquired from'],
+    ['description', 'Description'],
+  ];
+
+  function detailHTML(item, src) {
+    const props = item.properties || {};
+    const known = new Set(DETAIL_FIELDS.map(([key]) => key));
+    const extra = Object.keys(props)
+      .filter(key => !known.has(key) && !['id', 'title', 'images'].includes(key) && !key.endsWith('_uris'))
+      .map(key => [key, key.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())]);
+    const fields = [...DETAIL_FIELDS.slice(0, -1), ...extra, DETAIL_FIELDS.at(-1)];   // description last
+    const rows = fields.map(([key, name]) => {
+      const value = props[key];
+      const values = (Array.isArray(value) ? value : [value]).filter(v => typeof v === 'string' && v.trim());
+      if (!values.length) return '';
+      return key === 'description'
+        ? `<dt>${name}</dt><dd class="detail-desc">${values.map(esc).join('<br><br>')}</dd>`
+        : `<dt>${name}</dt><dd>${esc(values.join('; '))}</dd>`;
+    }).join('');
+    return `<dl class="card-detail"><dt>Found by</dt><dd>${esc(src ? src.label : 'your search')}</dd>${rows}</dl>`;
+  }
+
+  // A card. detail: the bigger picture and every metadata field (the
+  // feed's hover view and the map's hover card).
+  function cardHTML(item, detail = false) {
     const kept = isKept(item.id);
     const neg  = isNegative(item.id);
     const src  = sourceOf(item);
-    const words = src?.side === 'main';
-    const why  = words ? 'Found by your keywords in its title or description' : 'Found by an alternative query';
-    const tag  = src ? `<div class="card-source${words ? ' words' : ''}" title="${why}: ${esc(src.label)}">${esc(src.label)}</div>` : '';
-    const kind = src ? (words ? ' words' : ' alt') : '';
+    const word = sourceWord(src);
+    const kind = !src ? ' main' : word === 'words' ? ' words' : ' alt';
+    const tip  = !src ? 'Found by your search'
+               : word === 'words' ? `Found by your keywords in its title or description (${src.label})`
+               : `Found by an alternative query: ${src.label}`;
+    const tag  = `<div class="card-source${kind === ' alt' ? '' : kind}" title="${esc(tip)}">${esc(word)}</div>`;
     return `
-      <div class="artifact-card${kept ? ' kept' : ''}${neg ? ' negative' : ''}${kind}" data-id="${esc(item.id)}">
+      <div class="artifact-card${kept ? ' kept' : ''}${neg ? ' negative' : ''}${kind === ' main' ? '' : kind}${detail ? ' detail' : ''}" data-id="${esc(item.id)}">
         <button class="sel-remove neg-btn" title="Not relevant">×</button>
         ${imgTag(item, 'card-img', 'card-no-img', 'no image')}
         <div class="card-body">
           ${tag}
           <div class="card-title">${esc(item.title)}</div>
+          ${detail ? detailHTML(item, src) : ''}
           <div class="card-id"><a href="${esc(item.id)}" target="_blank" rel="noopener">${esc(shortId(item.id))}</a></div>
           <div class="card-actions">
             <button class="keep-btn${kept ? ' on' : ''}" title="${kept ? 'Click to unkeep' : 'Keep'}">${kept ? '✓ Kept' : 'Keep'}</button>
@@ -1069,7 +1164,48 @@
     updateStatus();
   }
 
+  // Hovering a feed card shows its detail view beside it, after a short
+  // pause so that moving the mouse across the feed doesn't flash every card.
+  const DETAIL_DELAY_MS = 300;
+  const detailPop = document.getElementById('detail-pop');
+  let detailTimer = null, detailFor = null;
+
+  function showDetail(card) {
+    const item = feed.find(e => e.item?.id === card.dataset.id)?.item;
+    if (!item || !card.isConnected) return;
+    detailPop.innerHTML = cardHTML(item, true);
+    detailPop.hidden = false;
+    const r = card.getBoundingClientRect();
+    const w = detailPop.offsetWidth, h = detailPop.offsetHeight;
+    let left = r.right + 8;
+    if (left + w > window.innerWidth - 8) left = r.left - 8 - w;   // no room on the right
+    detailPop.style.left = Math.max(8, left) + 'px';
+    detailPop.style.top  = Math.max(8, Math.min(r.top, window.innerHeight - h - 8)) + 'px';
+  }
+
+  function hideDetail() {
+    clearTimeout(detailTimer);
+    detailFor = null;
+    detailPop.hidden = true;
+    detailPop.innerHTML = '';
+  }
+
+  poolGrid.addEventListener('mouseover', e => {
+    const card = e.target.closest('.artifact-card');
+    if (!card || card.dataset.id === detailFor) return;
+    hideDetail();
+    detailFor = card.dataset.id;
+    detailTimer = setTimeout(() => showDetail(card), DETAIL_DELAY_MS);
+  });
+  poolGrid.addEventListener('mouseout', e => {
+    const card = e.target.closest('.artifact-card');
+    if (card && !card.contains(e.relatedTarget)) hideDetail();
+  });
+  feedScroll.addEventListener('scroll', hideDetail, { passive: true });
+  window.addEventListener('scroll', hideDetail, { passive: true });
+
   function renderFeed() {
+    hideDetail();
     poolGrid.innerHTML = '';
     appendToFeed(feed);
     updateStatus();
@@ -1584,6 +1720,7 @@
 
   function showPoolView(v) {
     poolView = v;
+    hideDetail();
     document.querySelectorAll('.pool-tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
     feedScroll.hidden = v !== 'feed';
     statusMsg.hidden  = v !== 'feed';
@@ -1705,6 +1842,9 @@
     s.setProperty('--ty', v.ty);
     s.setProperty('--size', v.size.toFixed(1));
     s.setProperty('--hs', v.hs.toFixed(2));
+    const shelf = Math.sqrt(v.size / 26);   // the shelves grow slower still than the thumbnails
+    mapBox.style.backgroundSize = `${(260 * shelf).toFixed(1)}px ${(150 * shelf).toFixed(1)}px`;
+    mapBox.style.backgroundPosition = `${(v.tx / 2).toFixed(1)}px ${(v.ty / 2).toFixed(1)}px`;
   }
 
   function fitMap() {
@@ -1737,7 +1877,7 @@
       if (mapActive) mapPoints.get(mapActive)?.el.classList.remove('active');
       mapActive = itemId;
       p.el.classList.add('active');
-      mapCard.innerHTML = cardHTML(p.item);
+      mapCard.innerHTML = cardHTML(p.item, true);
       wireCard(mapCard.firstElementChild, p.item, true);
       mapCard.hidden = false;
     }
@@ -1776,6 +1916,7 @@
 
   // Mouse wheel, two-finger scroll and (Chrome, Firefox: ctrl + wheel) pinch zoom.
   mapBox.addEventListener('wheel', e => {
+    if (e.target.closest('#map-card')) return;   // scrolls the card's metadata instead
     e.preventDefault();
     if (mapGesture) return;
     const r = mapBox.getBoundingClientRect();

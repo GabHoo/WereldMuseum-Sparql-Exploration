@@ -1,6 +1,6 @@
 # Alternative queries: the surprise side
 
-When the surprise slider is above 0, a search runs **alternative queries** next to your own. Each finds objects *near* what you asked for, which your search could not return. Their cards carry a purple tag naming the query, e.g. *broader place: Guinee-kust*.
+When the surprise slider is above 0, a search runs **alternative queries** next to your own. Each finds objects *near* what you asked for, which your search could not return. Their cards carry a purple tag with the kind of query, *broader*; the full label, e.g. *broader place: Guinee-kust*, is in the tag's tooltip, in the card's detail view (hover) and on the query chips above the feed.
 
 ## Sources and sides
 

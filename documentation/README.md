@@ -397,7 +397,8 @@ Without an embedding, rerank keeps the sampled order. The other strategies (`clu
 
 **Making changes visible** (Implemented):
 - a thin divider before the first chunk after feedback changed the order ("Re-ranked from your 2 kept");
-- a small tag on each card that another query than your search brought in, naming the query in full and wrapped over two lines when it is long: **green** for the text query ("your words in the records: amulet"), **purple** for an alternative query ("broader place: Guinee-kust");
+- a small tag on each card naming the query that found it in one word: **main** (your search), **words** (the text query, green) or the alternative's kind, **broader** (purple). The query's full label ("broader place: Guinee-kust") is in the tag's tooltip and in the detail view;
+- **the detail view:** hovering a card for a moment shows it beside the card with a bigger picture (the whole object, not cropped) and every metadata field the fetcher returned: the query that found it, inventory number, type, material, place, date, maker, dimensions, intended use, acquisition, previous owners and the description. It is for looking only; the card's own ✓ and × stay where they are;
 - a row of the search's queries above the feed, each with the number of its objects in the working pool ("· 119 in pool"; hover for found and candidates).
 
 A card counts as *seen* once it is rendered. Negatives stay explicit: the × on a card, as today.
@@ -414,7 +415,8 @@ A 2D projection of the working pool's vectors, as a different way to explore the
 - **points:** a small thumbnail per object (128 px, `/thumb?size=128`, made from the cached 480 px one; ~2 KB each);
 - **projection:** t-SNE from scikit-learn on the `EMBEDDING` vectors (cosine), under 1 s for 300 objects; PCA below 10 objects;
 - **zoom and pan:** the mouse wheel, two-finger scroll or a trackpad pinch zooms around the pointer; dragging moves the map; the buttons + − and *fit* do the same. Thumbnails grow more slowly than the map, so zooming in spreads them apart;
-- **hover:** the thumbnail grows and its card appears beside it: the feed's own card, with the same ✓ and ×. An object kept or rejected on the map counts as seen, so the feed won't show it later. Hovering alone doesn't count;
+- **hover:** the thumbnail grows and the detail view appears beside it (§7.1: the bigger picture and every metadata field), with the same ✓ and × as a feed card. A long description scrolls inside it. An object kept or rejected on the map counts as seen, so the feed won't show it later. Hovering alone doesn't count;
+- **background:** light depot shelving (uprights and boards), one bay repeated without end. It moves at half the map's speed and grows slower than the thumbnails, so it reads as the back wall of a depot rather than as a grid the objects sit on;
 - **marks:** a green ring when kept, faded when not relevant. The border is green for the text query and purple for an alternative query, as on the feed cards.
 
 **Stability.** Positions are computed once per working pool and never move. A map that rearranges itself destroys orientation.
