@@ -1,83 +1,66 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="870" viewBox="0 0 1240 870" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="830" viewBox="0 0 1240 830" font-family="Helvetica, Arial, sans-serif">
 <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3B4252"/></marker><marker id="arrp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7A4FBF"/></marker></defs>
-<rect width="1240" height="870" fill="#FFFFFF"/>
-<text x="620.0" y="34.0" text-anchor="middle" font-size="17" font-weight="700" fill="#1F2430">The funnel: each step narrows the pool, each time through another modality</text>
-<text x="620.0" y="56.0" text-anchor="middle" font-size="12" fill="#4A5368">Left: your input decides what passes each step.  Right, dashed: surprise s lets objects in from beside the funnel.</text>
-<polygon points="240.0,92.0 1000.0,92.0 950.0,172.0 290.0,172.0" fill="#E6E9F0" stroke="#8E97AB" stroke-width="1.5" stroke-linejoin="round"/>
-<text x="620.0" y="128.6" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">THE WHOLE COLLECTION</text>
-<text x="620.0" y="146.8" text-anchor="middle" font-size="11" fill="#4A5368">~430,000 catalogue records, 392,423 with an image link</text>
-<line x1="620" y1="173" x2="620" y2="191" stroke="#3B4252" stroke-width="1.5" marker-end="url(#arr)"/>
-<polygon points="310.0,192.0 930.0,192.0 860.0,304.0 380.0,304.0" fill="#DCE8F8" stroke="#5B7DB8" stroke-width="1.5" stroke-linejoin="round"/>
-<text x="620.0" y="237.2" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">1 · RETRIEVE</text>
-<text x="620.0" y="255.3" text-anchor="middle" font-size="11" fill="#4A5368">metadata: thesaurus concepts and words in the records</text>
-<text x="620.0" y="271.3" text-anchor="middle" font-size="11" fill="#4A5368">10²–10³ candidates (at most 1,000 per query)</text>
-<line x1="620" y1="305" x2="620" y2="323" stroke="#3B4252" stroke-width="1.5" marker-end="url(#arr)"/>
-<polygon points="390.0,324.0 850.0,324.0 790.0,436.0 450.0,436.0" fill="#E9E1F7" stroke="#7A62B0" stroke-width="1.5" stroke-linejoin="round"/>
-<text x="620.0" y="369.2" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">2 · SAMPLE</text>
-<text x="620.0" y="387.3" text-anchor="middle" font-size="11" fill="#4A5368">text: the description against each record</text>
-<text x="620.0" y="403.3" text-anchor="middle" font-size="11" fill="#4A5368">working pool of 300</text>
-<line x1="620" y1="437" x2="620" y2="455" stroke="#3B4252" stroke-width="1.5" marker-end="url(#arr)"/>
-<polygon points="460.0,456.0 780.0,456.0 728.0,568.0 512.0,568.0" fill="#DAF0E3" stroke="#3F8F63" stroke-width="1.5" stroke-linejoin="round"/>
-<text x="620.0" y="501.2" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">3 · EXPLORE</text>
-<text x="620.0" y="519.3" text-anchor="middle" font-size="11" fill="#4A5368">image + text vectors</text>
-<text x="620.0" y="535.3" text-anchor="middle" font-size="11" fill="#4A5368">chunks of 30 cards</text>
-<line x1="620" y1="569" x2="620" y2="587" stroke="#3B4252" stroke-width="1.5" marker-end="url(#arr)"/>
-<polygon points="522.0,588.0 718.0,588.0 684.0,680.0 556.0,680.0" fill="#FAE6CF" stroke="#C08A4A" stroke-width="1.5" stroke-linejoin="round"/>
-<text x="620.0" y="623.2" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1F2430">4 · SELECT</text>
-<text x="620.0" y="641.3" text-anchor="middle" font-size="11" fill="#4A5368">your selection</text>
-<text x="620.0" y="657.3" text-anchor="middle" font-size="11" fill="#4A5368">tens of objects</text>
-<rect x="40" y="210.0" width="250" height="76" rx="10" fill="#1F2A44" stroke="#1F2A44"/>
-<text x="165.0" y="235.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">Keywords</text>
-<text x="165.0" y="254.0" text-anchor="middle" font-size="11" fill="#C9D3E8">e.g. Ghana, begrafenis, rouw</text>
-<text x="165.0" y="272.0" text-anchor="middle" font-size="11" font-style="italic" fill="#FFFFFF">→ which concepts and words</text>
-<line x1="290" y1="248.0" x2="343.0" y2="248.0" stroke="#3B4252" stroke-width="1.8" marker-end="url(#arr)"/>
-<rect x="40" y="342.0" width="250" height="76" rx="10" fill="#1F2A44" stroke="#1F2A44"/>
-<text x="165.0" y="367.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">Description</text>
-<text x="165.0" y="386.0" text-anchor="middle" font-size="11" fill="#C9D3E8">what the exhibition is about</text>
-<text x="165.0" y="404.0" text-anchor="middle" font-size="11" font-style="italic" fill="#FFFFFF">→ which objects come first</text>
-<line x1="290" y1="380.0" x2="418.0" y2="380.0" stroke="#3B4252" stroke-width="1.8" marker-end="url(#arr)"/>
-<rect x="40" y="474.0" width="250" height="76" rx="10" fill="#1F2A44" stroke="#1F2A44"/>
-<text x="165.0" y="499.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">Keep ✓ · not relevant ×</text>
-<text x="165.0" y="518.0" text-anchor="middle" font-size="11" fill="#C9D3E8">on the cards you see</text>
-<text x="165.0" y="536.0" text-anchor="middle" font-size="11" font-style="italic" fill="#FFFFFF">→ what looks and reads alike</text>
-<line x1="290" y1="512.0" x2="484.0" y2="512.0" stroke="#3B4252" stroke-width="1.8" marker-end="url(#arr)"/>
-<rect x="40" y="596.0" width="250" height="76" rx="10" fill="#1F2A44" stroke="#1F2A44"/>
-<text x="165.0" y="621.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">Your decision</text>
-<text x="165.0" y="640.0" text-anchor="middle" font-size="11" fill="#C9D3E8">keep, ask the chat assistant</text>
-<text x="165.0" y="658.0" text-anchor="middle" font-size="11" font-style="italic" fill="#FFFFFF">→ what goes into the exhibition</text>
-<line x1="290" y1="634.0" x2="537.0" y2="634.0" stroke="#3B4252" stroke-width="1.8" marker-end="url(#arr)"/>
-<rect x="950" y="213.0" width="250" height="70" rx="10" fill="#F7F3FD" stroke="#7A4FBF" stroke-width="1.3" stroke-dasharray="5 4"/>
-<text x="1075.0" y="236.0" text-anchor="middle" font-size="12" font-weight="700" fill="#4D3680">s &gt; 0 · alternative queries</text>
-<text x="1075.0" y="254.0" text-anchor="middle" font-size="11" fill="#4D3680">one concept broader:</text>
-<text x="1075.0" y="270.0" text-anchor="middle" font-size="11" fill="#4D3680">a neighbouring type or place</text>
-<line x1="950" y1="248.0" x2="897.0" y2="248.0" stroke="#7A4FBF" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrp)"/>
-<rect x="950" y="345.0" width="250" height="70" rx="10" fill="#F7F3FD" stroke="#7A4FBF" stroke-width="1.3" stroke-dasharray="5 4"/>
-<text x="1075.0" y="368.0" text-anchor="middle" font-size="12" font-weight="700" fill="#4D3680">s · their share of the order</text>
-<text x="1075.0" y="386.0" text-anchor="middle" font-size="11" fill="#4D3680">per position: an alternative</text>
-<text x="1075.0" y="402.0" text-anchor="middle" font-size="11" fill="#4D3680">with probability s</text>
-<line x1="950" y1="380.0" x2="822.0" y2="380.0" stroke="#7A4FBF" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrp)"/>
-<rect x="950" y="477.0" width="250" height="70" rx="10" fill="#F7F3FD" stroke="#7A4FBF" stroke-width="1.3" stroke-dasharray="5 4"/>
-<text x="1075.0" y="500.0" text-anchor="middle" font-size="12" font-weight="700" fill="#4D3680">s · surprise cards</text>
-<text x="1075.0" y="518.0" text-anchor="middle" font-size="11" fill="#4D3680">a share s of every chunk</text>
-<text x="1075.0" y="534.0" text-anchor="middle" font-size="11" fill="#4D3680">ignores your keeps</text>
-<line x1="950" y1="512.0" x2="756.0" y2="512.0" stroke="#7A4FBF" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrp)"/>
-<line x1="620" y1="681" x2="620" y2="715" stroke="#3B4252" stroke-width="1.5" marker-end="url(#arr)"/>
-<rect x="430" y="716" width="380" height="46" rx="10" fill="#FFFFFF" stroke="#C08A4A" stroke-width="1.5"/>
-<text x="620.0" y="744.0" text-anchor="middle" font-size="11.5" fill="#1F2430">exhibition wall  ·  JSON export  ·  chat about the selection</text>
-<text x="165.0" y="814.0" text-anchor="end" font-size="11" font-weight="700" fill="#4A5368">Works on:</text>
-<rect x="175" y="800" width="28" height="18" rx="3" fill="#E6E9F0" stroke="#8E97AB" stroke-width="1.3"/>
-<text x="211.0" y="814.0" text-anchor="start" font-size="11" fill="#4A5368">the whole collection</text>
-<rect x="357.0" y="800" width="28" height="18" rx="3" fill="#DCE8F8" stroke="#5B7DB8" stroke-width="1.3"/>
-<text x="393.0" y="814.0" text-anchor="start" font-size="11" fill="#4A5368">metadata</text>
-<rect x="464.6" y="800" width="28" height="18" rx="3" fill="#E9E1F7" stroke="#7A62B0" stroke-width="1.3"/>
-<text x="500.6" y="814.0" text-anchor="start" font-size="11" fill="#4A5368">text</text>
-<rect x="547.4" y="800" width="28" height="18" rx="3" fill="#DAF0E3" stroke="#3F8F63" stroke-width="1.3"/>
-<text x="583.4" y="814.0" text-anchor="start" font-size="11" fill="#4A5368">image + text</text>
-<rect x="679.8" y="800" width="28" height="18" rx="3" fill="#FAE6CF" stroke="#C08A4A" stroke-width="1.3"/>
-<text x="715.8" y="814.0" text-anchor="start" font-size="11" fill="#4A5368">the curator</text>
-<rect x="806.0" y="800" width="28" height="18" rx="3" fill="#1F2A44"/>
-<text x="842.0" y="814.0" text-anchor="start" font-size="11" fill="#4A5368">your input</text>
-<line x1="926.0" y1="809" x2="960.0" y2="809" stroke="#7A4FBF" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrp)"/>
-<text x="968.0" y="814.0" text-anchor="start" font-size="11" fill="#4A5368">surprise s</text>
-<text x="620.0" y="850.0" text-anchor="middle" font-size="10.5" fill="#6B7385">Counts: the Wereld Museum graph (documentation §15) and typical searches (§16).</text>
+<rect width="1240" height="830" fill="#FFFFFF"/>
+<text x="620" y="42" text-anchor="middle" font-size="25" font-weight="700" fill="#1F2430">The funnel: each step narrows the pool through another modality</text>
+<text x="156.0" y="186.0" text-anchor="middle" font-size="16" font-weight="700" fill="#1F2A44">YOUR INPUT</text>
+<text x="1084.0" y="186.0" text-anchor="middle" font-size="16" font-weight="700" fill="#4D3680">SURPRISE  s</text>
+<polygon points="280.0,78.0 960.0,78.0 920.0,162.0 320.0,162.0" fill="#E6E9F0" stroke="#8E97AB" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="620.0" y="114.0" text-anchor="middle" font-size="20" font-weight="700" fill="#1F2430">THE COLLECTION</text>
+<text x="620.0" y="140.8" text-anchor="middle" font-size="18" fill="#3E4759">~430,000 records</text>
+<line x1="620" y1="163" x2="620" y2="183" stroke="#3B4252" stroke-width="1.6" marker-end="url(#arr)"/>
+<polygon points="320.0,184.0 920.0,184.0 870.0,308.0 370.0,308.0" fill="#DCE8F8" stroke="#5B7DB8" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="620.0" y="226.9" text-anchor="middle" font-size="20" font-weight="700" fill="#1F2430">1 · RETRIEVE</text>
+<text x="620.0" y="253.8" text-anchor="middle" font-size="18" fill="#3E4759">metadata: concepts and words</text>
+<text x="620.0" y="279.9" text-anchor="middle" font-size="18" fill="#3E4759">10²–10³ candidates</text>
+<line x1="620" y1="309" x2="620" y2="329" stroke="#3B4252" stroke-width="1.6" marker-end="url(#arr)"/>
+<polygon points="370.0,330.0 870.0,330.0 825.0,454.0 415.0,454.0" fill="#E9E1F7" stroke="#7A62B0" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="620.0" y="372.9" text-anchor="middle" font-size="20" font-weight="700" fill="#1F2430">2 · SAMPLE</text>
+<text x="620.0" y="399.8" text-anchor="middle" font-size="18" fill="#3E4759">text: description vs. record</text>
+<text x="620.0" y="425.9" text-anchor="middle" font-size="18" fill="#3E4759">300 objects</text>
+<line x1="620" y1="455" x2="620" y2="475" stroke="#3B4252" stroke-width="1.6" marker-end="url(#arr)"/>
+<polygon points="415.0,476.0 825.0,476.0 780.0,600.0 460.0,600.0" fill="#DAF0E3" stroke="#3F8F63" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="620.0" y="518.9" text-anchor="middle" font-size="20" font-weight="700" fill="#1F2430">3 · EXPLORE</text>
+<text x="620.0" y="545.7" text-anchor="middle" font-size="18" fill="#3E4759">image + text: feed and map</text>
+<text x="620.0" y="571.8" text-anchor="middle" font-size="18" fill="#3E4759">30 cards at a time</text>
+<line x1="620" y1="601" x2="620" y2="621" stroke="#3B4252" stroke-width="1.6" marker-end="url(#arr)"/>
+<polygon points="460.0,622.0 780.0,622.0 740.0,722.0 500.0,722.0" fill="#FAE6CF" stroke="#C08A4A" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="620.0" y="666.0" text-anchor="middle" font-size="20" font-weight="700" fill="#1F2430">4 · SELECT</text>
+<text x="620.0" y="692.8" text-anchor="middle" font-size="18" fill="#3E4759">tens of objects</text>
+<rect x="20" y="200.0" width="272" height="92" rx="10" fill="#1F2A44" stroke="#1F2A44"/>
+<text x="156.0" y="229.5" text-anchor="middle" font-size="19" font-weight="700" fill="#FFFFFF">Keywords</text>
+<text x="156.0" y="253.8" text-anchor="middle" font-size="16" fill="#D3DBEC">Ghana, begrafenis, rouw</text>
+<text x="156.0" y="277.0" text-anchor="middle" font-size="16" font-style="italic" fill="#FFFFFF">→ concepts and words</text>
+<line x1="292" y1="246.0" x2="342.0" y2="246.0" stroke="#3B4252" stroke-width="1.8" marker-end="url(#arr)"/>
+<rect x="20" y="346.0" width="272" height="92" rx="10" fill="#1F2A44" stroke="#1F2A44"/>
+<text x="156.0" y="375.4" text-anchor="middle" font-size="19" font-weight="700" fill="#FFFFFF">Description</text>
+<text x="156.0" y="399.8" text-anchor="middle" font-size="16" fill="#D3DBEC">what the exhibition is about</text>
+<text x="156.0" y="423.0" text-anchor="middle" font-size="16" font-style="italic" fill="#FFFFFF">→ which objects come first</text>
+<line x1="292" y1="392.0" x2="389.5" y2="392.0" stroke="#3B4252" stroke-width="1.8" marker-end="url(#arr)"/>
+<rect x="20" y="492.0" width="272" height="92" rx="10" fill="#1F2A44" stroke="#1F2A44"/>
+<text x="156.0" y="521.4" text-anchor="middle" font-size="19" font-weight="700" fill="#FFFFFF">Keep ✓ · not relevant ×</text>
+<text x="156.0" y="545.8" text-anchor="middle" font-size="16" fill="#D3DBEC">in the feed or on the map</text>
+<text x="156.0" y="569.0" text-anchor="middle" font-size="16" font-style="italic" fill="#FFFFFF">→ what looks and reads alike</text>
+<line x1="292" y1="538.0" x2="434.5" y2="538.0" stroke="#3B4252" stroke-width="1.8" marker-end="url(#arr)"/>
+<rect x="20" y="626.0" width="272" height="92" rx="10" fill="#1F2A44" stroke="#1F2A44"/>
+<text x="156.0" y="667.0" text-anchor="middle" font-size="19" font-weight="700" fill="#FFFFFF">Your decision</text>
+<text x="156.0" y="691.4" text-anchor="middle" font-size="16" font-style="italic" fill="#FFFFFF">→ what the exhibition holds</text>
+<line x1="292" y1="672.0" x2="477.0" y2="672.0" stroke="#3B4252" stroke-width="1.8" marker-end="url(#arr)"/>
+<rect x="948" y="200.0" width="272" height="92" rx="10" fill="#F7F3FD" stroke="#7A4FBF" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1084.0" y="229.5" text-anchor="middle" font-size="19" font-weight="700" fill="#4D3680">broader queries</text>
+<text x="1084.0" y="253.8" text-anchor="middle" font-size="16" fill="#4D3680">one concept up:</text>
+<text x="1084.0" y="277.0" text-anchor="middle" font-size="16" fill="#4D3680">a neighbouring type or place</text>
+<line x1="948" y1="246.0" x2="898.0" y2="246.0" stroke="#7A4FBF" stroke-width="1.6" stroke-dasharray="7 4" marker-end="url(#arrp)"/>
+<rect x="948" y="346.0" width="272" height="92" rx="10" fill="#F7F3FD" stroke="#7A4FBF" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1084.0" y="375.4" text-anchor="middle" font-size="19" font-weight="700" fill="#4D3680">a share s of the order</text>
+<text x="1084.0" y="399.8" text-anchor="middle" font-size="16" fill="#4D3680">1 − s stays with</text>
+<text x="1084.0" y="423.0" text-anchor="middle" font-size="16" fill="#4D3680">your search and words</text>
+<line x1="948" y1="392.0" x2="850.5" y2="392.0" stroke="#7A4FBF" stroke-width="1.6" stroke-dasharray="7 4" marker-end="url(#arrp)"/>
+<rect x="948" y="492.0" width="272" height="92" rx="10" fill="#F7F3FD" stroke="#7A4FBF" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1084.0" y="521.4" text-anchor="middle" font-size="19" font-weight="700" fill="#4D3680">surprise cards</text>
+<text x="1084.0" y="545.8" text-anchor="middle" font-size="16" fill="#4D3680">a share s of every chunk</text>
+<text x="1084.0" y="569.0" text-anchor="middle" font-size="16" fill="#4D3680">ignores your keeps</text>
+<line x1="948" y1="538.0" x2="805.5" y2="538.0" stroke="#7A4FBF" stroke-width="1.6" stroke-dasharray="7 4" marker-end="url(#arrp)"/>
+<line x1="620" y1="723" x2="620" y2="751" stroke="#3B4252" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="385.0" y="752" width="470" height="52" rx="10" fill="#FFFFFF" stroke="#C08A4A" stroke-width="1.6"/>
+<text x="620.0" y="784.3" text-anchor="middle" font-size="18" fill="#1F2430">exhibition wall  ·  JSON export  ·  chat</text>
 </svg>
