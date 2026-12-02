@@ -94,6 +94,9 @@ class LocalHFChatModel(ChatModel):
                 f"or restart the app in a terminal to get the login prompt, then request access "
                 f"on {page}.")
 
+    def describe(self) -> str:
+        return self._model_id
+
     def chat(self, messages: list[dict]) -> str:
         outputs = self._pipeline()(messages, max_new_tokens=self._max_new_tokens)
         return str(outputs[0]["generated_text"][-1]["content"])

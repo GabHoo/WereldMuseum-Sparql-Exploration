@@ -42,7 +42,7 @@ Tests (no model or endpoint needed): `pip install pytest`, then `python -m pytes
    - The same share of every feed chunk ignores your keeps.
 4. **The feed** loads in chunks as you scroll. Keep (✓) what fits and mark what doesn't (×); the next chunks follow your choices. Each card names the query that found it in one word: *main*, *words* (the text query, green) or *broader* (an alternative query, purple). Hover a card for a moment to see it bigger, with all its metadata.
 5. **The map** (the tab next to *Feed*): the same objects as thumbnails, placed by similarity. Scroll or pinch to zoom, drag to move, hover a thumbnail for the bigger picture, all its metadata and ✓ / ×. With `EMBEDDING=multimodal` it appears about a minute after a new search.
-6. **With the selection:** export it as JSON, ask the chat assistant about it, or build an exhibition wall.
+6. **With the selection:** export it as JSON, ask the chat assistant what to search next (it suggests searches, thesaurus terms and perspectives; you decide what to type), or build an exhibition wall.
 
 ---
 
@@ -59,7 +59,7 @@ ALTERNATIVE_QUERIES=broader       # alternative queries when surprise > 0 | blan
 SAMPLING=by_query                 # by_query | pooled
 SELECTION=rerank                  # rerank | clustering | random
 EMBEDDING=multimodal              # multimodal | metadata_text | blank = off (vectors for feedback)
-CHAT_MODEL=nebula                 # nebula | local_hf | blank = off (curation assistant)
+CHAT_MODEL=nebula                 # openai_compatible | nebula | local_hf | blank = off (curation assistant)
 EXPORTER=json
 EXHIBITION_BUILDER=digital_wall
 ```
@@ -78,7 +78,12 @@ Search settings: `POOL_LIMIT` (objects per main query, 1,000), `WORKING_POOL_SIZ
 - The server keeps each search's candidates and order in a search session (memory and `.cache/sessions/`).
 - The browser keeps your cards, keeps, rejections and selection, and sends them with each request, so several tabs work side by side.
 
-**Curation assistant.** The chat box under the selection answers questions about the kept objects, with your description as context. `nebula` uses the VU Nebula service (`NEBULA_API_KEY`); `local_hf` uses a Hugging Face model on this machine. `CHAT_CONTEXT_FIELDS` sets which fields the model sees.
+**Curation assistant.** The chat box under the selection suggests new searches, thesaurus terms and perspectives, from your description, your search, the objects you kept and the thesaurus terms around them. It runs nothing itself.
+- Any language model with an OpenAI-style API works through `.env` alone (`openai_compatible`: Ollama, LM Studio, OpenAI, …).
+- `nebula` uses the VU Nebula service (`NEBULA_API_KEY`); `local_hf` uses a Hugging Face model on this machine.
+- `CHAT_CONTEXT_FIELDS` sets which fields of the kept objects the model sees.
+- Errors appear in the chat with *Try again*.
+- How to plug in a model: [modules/chat_model/README.md](modules/chat_model/README.md).
 
 **Exhibition builder.** *Build Exhibition* opens the selection in a wall editor (`digital_wall`): arrange the objects, draw, add text and props. *Generate* renders the wall photorealistically with the OpenAI image API (`OPENAI_API_KEY`). *← Back to selection* returns to the curation page as you left it.
 
@@ -118,8 +123,8 @@ modules/
   embedding/        Object vectors (multimodal, metadata_text) + EmbeddingService
   retrieval_evaluator/ Diversity and surprise metrics (offline; not called by the app)
   exporter/         Export formats
-  chat_model/       Chat models for the curation assistant
-  curation_assistant.py  Chat prompt + selection context
+  chat_model/       Chat models for the curation assistant (README.md: plugging in a model)
+  curation_assistant.py  System prompt + context (selection, search, thesaurus terms)
   exhibition_builder/ Exhibition pages built from the selection (digital_wall)
 templates/          index.html (curation page), digital_wall.html (wall editor)
 static/             Wall editor script, styles and props

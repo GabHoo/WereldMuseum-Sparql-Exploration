@@ -449,7 +449,21 @@ Covered in §7: kept and rejected objects decide the next feed chunk and the map
 
 ### 8.2 Chat assistant → queries
 
-**Today** (Implemented) the assistant only talks: it receives the curator's message, the kept objects (one line each) and the description, and answers in short plain text (`modules/curation_assistant.py`). It does not see the feed, run queries or change the description, and earlier messages are not resent. **Next phase:** it can also return *proposed actions*:
+**Today** (Implemented, 2 December 2026): the assistant **suggests where to look next**, in the chat only (`modules/curation_assistant.py`; any language model, `modules/chat_model/README.md`).
+- **What it suggests**, at most four ideas per answer, one per line:
+  - *Search:* keywords to type, e.g. "rouwkleding, Ghana";
+  - *Term:* a thesaurus term that widens, narrows or shifts the search;
+  - *Perspective:* another angle on the theme, with the kind of object that would carry it.
+  Other questions (what connects the kept objects, what does not fit) get a direct answer.
+- **What it sees** with each question:
+  - the description, the current search (keywords and matched concepts), the kept objects (one line each) and the last objects marked not relevant;
+  - the last few chat messages;
+  - **thesaurus terms near all of these** (`modules/concept_matching/neighbourhood.py`): for each searched concept and each type, place and material of the kept objects, its broader term and a few narrower and related terms, plus the themes whose labels match words of the description. Every term is a real preferred label, so a suggested search matches. The whole thesaurus (23,000 concepts) would not fit.
+- **The system prompt** tells the model how a search works (Dutch thesaurus concepts; type AND place AND material; theme words only next to a place), to use the listed terms, to tie each idea to the description or the kept objects, not to invent objects or facts, and to answer briefly in plain text.
+- **It only suggests.** It runs no queries and calls no tools; the curator types a suggestion or not.
+- **Errors** (no key, model unavailable, too slow) appear in the chat as one readable sentence with *Try again*.
+
+**Next phase:** it can also return *proposed actions*:
 
 ```json
 {
@@ -499,7 +513,7 @@ Before phase 1 the server was stateless: the browser sent the whole pool, 100 ob
 | `GET` | `/map/<search_id>` | `?from=k`: only the points after the first k | `{points: [{x, y, item}], placed, ready, total}` (x, y in [−1, 1]; ready: objects with a vector), polled until placed = total; `410 {expired}` without the session, `503` without `EMBEDDING` |
 | `POST` | `/query/add` | `{search_id, keywords}` | *next phase:* `{source, added}` |
 | `POST` | `/description` | `{search_id, description}` | *next phase:* `{ok}` |
-| `POST` | `/api/chat` | `{message, items, exhibition_theme}` | `{reply}`, plain text; *next phase:* `{reply, actions}` |
+| `POST` | `/api/chat` | `{message, items (kept), exhibition_theme, keywords, concepts, negatives, history}` | `{reply}`, plain text; `{error}` (one sentence for the chat) with 503 when the model cannot answer; *next phase:* `{reply, actions}` |
 
 `/next` (the batch endpoint that received the whole pool) is gone. `/search` still accepts the old field names `query` and `exhibition_theme`.
 
@@ -562,7 +576,7 @@ The text query itself takes 2.7–9.9 s cold, in parallel with the other queries
    - thumbnail prefetch;
    - *30 November:* a first map tab (§7.2): t-SNE of the object vectors, thumbnails, zoom and pan, the feed's card on hover, positions fixed per pool.
 
-   Tests: `tests/test_sampling.py`, `test_alternative_queries.py`, `test_text_query.py`, `test_words.py`, `test_search_session.py`, `test_rerank_strategy.py`, `test_map_layout.py`.
+   Tests: `tests/test_sampling.py`, `test_alternative_queries.py`, `test_text_query.py`, `test_words.py`, `test_search_session.py`, `test_rerank_strategy.py`, `test_map_layout.py`, `test_thesaurus_matcher.py`, `test_curation_assistant.py`.
    Not done yet: the progressive first chunk.
 2. **Next phase** — everything below is designed (or discussed) but not built yet:
    - **The map, further** (§7.2): dots when zoomed out, colour by query with a legend, opacity by score, cluster captions, chat-added objects. Decision: the projection (§12).
@@ -575,6 +589,7 @@ The text query itself takes 2.7–9.9 s cold, in parallel with the other queries
    - *30 November, done:* three abstract themes (Winti amulets in Suriname, Akan funerals in Ghana, initiation in the Sepik), the plain search and an expert regex against the text query at s = 0, 0.25, 0.5 and 1, with three chunks of simulated feedback. Reports, protocol, verdicts and scripts: [evaluation/](evaluation/README.md); results in [evaluation/summary.md](evaluation/summary.md).
    - Still to do: the human check of the AI judge ([evaluation/human_check.csv](evaluation/human_check.csv)).
    - *1 December, done:* five abstract themes (jealousy, father and son, inequality, manual labour, gezelligheid), the plain search against the text query at s = 0 and 0.5, first chunk only ([evaluation/themes/](evaluation/themes/)). The text query did most of the work; two themes failed for technical reasons.
+   - *2 December:* the chat assistant suggests searches, thesaurus terms and perspectives from the description, the search, the kept objects and the thesaurus around them (§8.2); any language model with an OpenAI-style API through `.env`; errors shown in the chat.
    - *2 December, fixed after it:* the matcher keeps the concept the word names (*Japan*, *Marokko*); a failing q₀ no longer stops the search; the page says when a query failed, found nothing or did not run. Details and what is still open: `modules/concept_matching/README.md`, "Abstract themes".
 
 Evaluation measures:

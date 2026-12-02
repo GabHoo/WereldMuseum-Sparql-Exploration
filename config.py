@@ -46,6 +46,7 @@ REGISTRY = {
         "json": "modules.exporter.json_exporter.JSONExporter",
     },
     "chat_model": {
+        "openai_compatible": "modules.chat_model.openai_compatible.OpenAICompatibleChatModel",
         "local_hf": "modules.chat_model.local_hf.LocalHFChatModel",
         "nebula":   "modules.chat_model.nebula.NebulaChatModel",
     },
@@ -252,21 +253,36 @@ def _build_chat_model(key: str):
             model_id=os.getenv("CHAT_LOCAL_MODEL", "meta-llama/Llama-3.2-1B-Instruct"),
             device=os.getenv("CHAT_DEVICE", "").strip() or None,   # default: mps → cuda → cpu
         )
+    limits = {"timeout":    float(os.getenv("CHAT_TIMEOUT", "90")),
+              "max_tokens": int(os.getenv("CHAT_MAX_TOKENS", "1024"))}
+    if key == "openai_compatible":
+        return cls(
+            model=os.getenv("CHAT_MODEL_NAME", "").strip(),
+            base_url=os.getenv("CHAT_BASE_URL", "").strip(),   # empty: OpenAI
+            api_key=os.getenv("CHAT_API_KEY", "").strip(),
+            **limits,
+        )
     if key == "nebula":
         from modules.chat_model.nebula import NEBULA_BASE_URL
         return cls(
             api_key=os.getenv("NEBULA_API_KEY", ""),
             model=os.getenv("NEBULA_MODEL", "deepseek-r1:1.5b"),
             base_url=os.getenv("NEBULA_BASE_URL", NEBULA_BASE_URL),
+            **limits,
         )
     return cls()
 
 
 def _build_curation_assistant(chat_key: str):
+    from modules.concept_matching.neighbourhood import ThesaurusNeighbourhood
     from modules.curation_assistant import DEFAULT_CONTEXT_FIELDS, CurationAssistant
+    # The thesaurus terms the assistant may suggest: the matcher's own files.
+    files = [f.strip() for f in os.getenv("KEYWORD_MATCHING_THESAURUS_FILES", "").split(",") if f.strip()]
+    thesaurus = ThesaurusNeighbourhood.from_files(*files) if files else None
     return CurationAssistant(
         model=_build_chat_model(chat_key),
         context_fields=os.getenv("CHAT_CONTEXT_FIELDS", DEFAULT_CONTEXT_FIELDS),
+        thesaurus=thesaurus if thesaurus else None,   # empty when no file was found
     )
 
 

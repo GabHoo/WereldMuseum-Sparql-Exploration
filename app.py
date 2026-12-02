@@ -66,6 +66,7 @@ def index():
         n_per_batch=config.N_PER_BATCH,
         default_surprise=config.DEFAULT_SURPRISE,
         chat_model_key=MODULES.get("chat_model_key"),
+        chat_model_name=MODULES["curation_assistant"].model_name if "curation_assistant" in MODULES else "",
     )
 
 
@@ -513,27 +514,40 @@ def export():
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
-    """The curator's chat message about the current selection → assistant reply."""
+    """
+    The curator's chat message → the assistant's reply (modules/curation_assistant.py).
+    Body: {message, items (kept), exhibition_theme?, keywords?, concepts?,
+    negatives?, history?}. The assistant only suggests: no queries are run.
+    Errors come back as {error: one readable sentence}, shown in the chat.
+    """
     data = request.get_json(silent=True) or {}
-    message = data.get("message", "").strip()
-    items = data.get("items", [])
-    exhibition_theme = data.get("exhibition_theme", "").strip()
-
+    message = str(data.get("message") or "").strip()
     if not message:
-        return jsonify({"error": "message is required"}), 400
+        return jsonify({"error": "Type a question first."}), 400
 
     assistant = MODULES.get("curation_assistant")
     if assistant is None:
-        return jsonify({"error": "No chat model configured (set CHAT_MODEL in .env)."}), 503
+        return jsonify({"error": "No chat model is configured: set CHAT_MODEL in .env and restart the app."}), 503
 
+    def as_list(key):
+        value = data.get(key)
+        return value if isinstance(value, list) else []
+
+    items = as_list("items")
+    exhibition_theme = str(data.get("exhibition_theme") or "").strip()
+    keywords = str(data.get("keywords") or "").strip()
     try:
-        reply = assistant.reply(message, items, exhibition_theme)
+        reply = assistant.reply(message, items, exhibition_theme, keywords=keywords,
+                                concepts=as_list("concepts"), negatives=as_list("negatives"),
+                                history=as_list("history"))
     except ChatModelError as e:
+        log.warning("Chat model could not answer: %s", e)
         return jsonify({"error": str(e)}), 503
     except Exception as e:
-        return jsonify({"error": f"Chat model error: {e}"}), 500
+        log.exception("Chat failed")
+        return jsonify({"error": f"The assistant failed unexpectedly ({type(e).__name__}: {e})."}), 500
 
-    MODULES["logger"].log_chat(message, reply, items, exhibition_theme)
+    MODULES["logger"].log_chat(message, reply, items, exhibition_theme, keywords=keywords)
     return jsonify({"reply": reply})
 
 

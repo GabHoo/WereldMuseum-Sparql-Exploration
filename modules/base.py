@@ -193,3 +193,7 @@ class ChatModel(ABC):
         Returns the assistant's reply. Raise ChatModelError with a readable
         message when the model cannot answer.
         """
+
+    def describe(self) -> str:
+        """Which model answers, for the chat's header (e.g. its name); may be empty."""
+        return ""

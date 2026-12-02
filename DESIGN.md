@@ -73,7 +73,7 @@ User types keywords, a description and sets surprise s (0 … 1)
 | 7 | RunLogger | `LOG_FILE`, `LOG_CONSOLE` | infrastructure, not pluggable |
 | 8 | ExhibitionBuilder | `EXHIBITION_BUILDER` | `build(export_data) -> str` (HTML page), optional `render(...)` |
 | 9 | ChatModel | `CHAT_MODEL` | `chat(messages) -> str` (used by the CurationAssistant, optional) |
-| — | CurationAssistant | `CHAT_CONTEXT_FIELDS` | `reply(message, items, exhibition_theme) -> str` (infrastructure around the ChatModel) |
+| — | CurationAssistant | `CHAT_CONTEXT_FIELDS` | `reply(message, items, exhibition_theme, *, keywords, concepts, negatives, history) -> str` (infrastructure around the ChatModel) |
 | — | Embedding | `EMBEDDING` | `ObjectEncoder.encode(objects) -> [{view: vector}]` behind an `EmbeddingService` (optional; object vectors for `clustering` / `rerank`, §4) |
 
 All ABCs live in `modules/base.py` (RetrievalEvaluator sub-interfaces in `modules/retrieval_evaluator/base.py`, the ObjectEncoder in `modules/embedding/base.py`).
@@ -473,7 +473,7 @@ Records every curation event to a **JSON Lines** file (one JSON object per line)
 | **Events logged** | `search` — query, exhibition_theme, query_features, generated SPARQL, full pool, first displayed batch, `selection_debug` (what the selection strategy did) |
 | | `next` — current history (accepted / rejected / seen), next displayed batch, `selection_debug`. Since explicit negatives, `rejected` holds only the objects marked not relevant and `accepted` every kept object; older logs recorded every shown-but-not-kept object in `rejected` and only this search's keeps in `accepted` (and `rerank` instead of `selection_debug`) |
 | | `export` — exported items and metadata |
-| | `chat` — curator message, exhibition_theme, selected item ids, assistant reply |
+| | `chat` — curator message, exhibition_theme, keywords, selected item ids, assistant reply |
 | **Format** | JSON Lines (`.jsonl` / `.log`): one `json.loads()`-able object per line, append-only |
 | **Config** | `LOG_FILE` — path to log file (default `runs.log`, gitignored via `*.log`) |
 | | `LOG_CONSOLE` — `"true"` to also print each record to stdout |
@@ -484,7 +484,7 @@ class RunLogger:
                    exhibition_theme: str = "", selection_debug: dict = None) -> None: ...
     def log_next(self, history: dict, displayed: list, selection_debug: dict = None) -> None: ...
     def log_export(self, items: list, meta: dict) -> None: ...
-    def log_chat(self, message: str, reply: str, items: list, exhibition_theme: str = "") -> None: ...
+    def log_chat(self, message: str, reply: str, items: list, exhibition_theme: str = "", **extra) -> None: ...
 ```
 
 Each record automatically gets a `timestamp` field (UTC ISO-8601).
@@ -509,28 +509,33 @@ class ExhibitionBuilder(ABC):
 
 ### 9. ChatModel (curation assistant)
 
-The chat box under the selection sends the curator's message, the kept items and the exhibition theme to `POST /api/chat`. The route hands them to the `CurationAssistant` (`modules/curation_assistant.py`), which config.py builds around the configured ChatModel. The assistant writes each item as one line of text from the Artifact fields in `CHAT_CONTEXT_FIELDS` (default `title,type,material,place,date,maker,intended_use`, via `metadata_linearization`), adds the exhibition theme, and sends both with the message. It is stateless: earlier messages are not resent.
+The chat box under the selection recommends where to look next: new searches, thesaurus terms and perspectives (documentation/README.md §8.2). It sends the curator's message to `POST /api/chat` with the kept items, the exhibition description, the current keywords and matched concepts, the last 10 negatives and the last 6 chat messages. The route hands them to the `CurationAssistant` (`modules/curation_assistant.py`), which config.py builds around the configured ChatModel and a `ThesaurusNeighbourhood` (`modules/concept_matching/neighbourhood.py`, from `KEYWORD_MATCHING_THESAURUS_FILES`). The server keeps no chat state.
 
-The system prompt (`SYSTEM_PROMPT` in `curation_assistant.py`) asks the model to answer the curator's question about the kept objects directly (what connects them, what does not fit the description, what could be explored next), with single objects only as brief examples, in short plain text (about 120 words, no markdown), because the chat window shows text as it is. The assistant only talks: it runs no queries and changes nothing (proposed actions are planned, documentation/README.md §8.2).
+The model receives the system prompt, the history (strict user/assistant turns: a failed question is dropped) and one user message: the context, then the question. The context lists the description, the search, each kept item as one line from the Artifact fields in `CHAT_CONTEXT_FIELDS` (default `title,type,material,place,date,maker,intended_use`, via `metadata_linearization`; at most 40), the negatives' titles, and the thesaurus terms near the searched concepts and the kept items' types, places and materials (broader, narrower and related terms; themes matching words of the description).
+
+The system prompt (`SYSTEM_PROMPT` in `curation_assistant.py`) asks for at most four ideas, one per line, each starting with its kind (*Search:*, *Term:*, *Perspective:*), grounded in the listed thesaurus terms, the description and the kept objects, with Dutch keywords, in plain text under about 150 words. It explains how a search works so the suggestions can be typed as they are. The assistant only talks: it runs no queries and calls no tools (proposed actions are planned, documentation/README.md §8.2).
 
 ```python
 class CurationAssistant:
-    def reply(self, message: str, items: list, exhibition_theme: str = "") -> str: ...   # raises ChatModelError
+    def reply(self, message: str, items: list, exhibition_theme: str = "", *, keywords: str = "",
+              concepts: list = None, negatives: list = None, history: list = None) -> str: ...   # raises ChatModelError
 ```
 
 ```python
 class ChatModel(ABC):
     def chat(self, messages: list[dict]) -> str: ...   # [{"role", "content"}, ...] → reply
+    def describe(self) -> str: ...                     # the model's name for the chat header (optional)
 ```
 
-Implementations raise `ChatModelError` with a readable message (missing login or key, model unavailable); `/api/chat` returns it as the error shown in the chat instead of crashing.
+Implementations raise `ChatModelError` with one readable sentence (missing key, key refused, unknown model, busy, no answer in time, unreachable, empty answer); `/api/chat` returns it with 503, and the page shows it in the chat with *Try again*. How to plug in a model: `modules/chat_model/README.md`.
 
 | Name | Key | How it works |
 |------|-----|--------------|
 | `LocalHFChatModel` | `local_hf` | Hugging Face `transformers` pipeline on this machine (`CHAT_LOCAL_MODEL`, default `meta-llama/Llama-3.2-1B-Instruct`; `CHAT_DEVICE` mps → cuda → cpu). Loaded on the first chat, not at startup. At startup it looks for a token (`HF_TOKEN`, then a saved Hugging Face login); with none and a terminal attached it starts the Hugging Face login prompt. Gated models give a message that says whether you are logged in and lack access (request it on the model page, or set `CHAT_LOCAL_MODEL` to an open model such as `Qwen/Qwen2.5-1.5B-Instruct`) or are not logged in. |
-| `NebulaChatModel` | `nebula` | The VU Nebula service (`https://nebula.cs.vu.nl/api/`, OpenAI-compatible) via the official `openai` client, as in `networkinstitutevu/nebula-api-examples`. `NEBULA_API_KEY`, `NEBULA_MODEL` (default `deepseek-r1:1.5b`). `<think>…</think>` reasoning is stripped from replies. `python -m modules.chat_model.nebula` lists the models your key can use. |
+| `OpenAICompatibleChatModel` | `openai_compatible` | Any service with an OpenAI-style API (OpenAI, Ollama, LM Studio, vLLM, OpenRouter, …): `CHAT_BASE_URL` (empty: OpenAI), `CHAT_API_KEY` (empty for local servers), `CHAT_MODEL_NAME`, `CHAT_TIMEOUT` (90 s), `CHAT_MAX_TOKENS` (1024). No retries. `<think>…</think>` is stripped; an empty answer is an error. |
+| `NebulaChatModel` | `nebula` | The VU Nebula service (`https://nebula.cs.vu.nl/api/`, OpenAI-compatible) via the official `openai` client, as in `networkinstitutevu/nebula-api-examples`. `NEBULA_API_KEY`, `NEBULA_MODEL` (default `deepseek-r1:1.5b`). A preset of `OpenAICompatibleChatModel`, with its errors. `python -m modules.chat_model.nebula` lists the models your key can use. |
 
-Leave `CHAT_MODEL` blank to disable the assistant: the chat box is not shown and `/api/chat` answers 503. Each chat is logged as a `chat` event. New models: copy `modules/chat_model/_stub.py`.
+Leave `CHAT_MODEL` blank to disable the assistant: the chat box is not shown and `/api/chat` answers 503. Each chat is logged as a `chat` event. New models: an OpenAI-style service needs only `.env`; anything else, copy `modules/chat_model/_stub.py`.
 
 ---
 
@@ -740,7 +745,7 @@ Infrastructure behind `/thumb`. On the first request for an image URL it downloa
 | `POST` | `/export` | `{ items: [...], meta: {...} }` | JSON file download |
 | `POST` | `/exhibition` | form field `export` = JSON `{ items, meta }` | HTML page from the ExhibitionBuilder |
 | `POST` | `/exhibition/render` | multipart: `scene` (PNG), `description`, `variation` | Rendered PNG; `501` if the builder doesn't render, `500` with `{error}` on failure |
-| `POST` | `/api/chat` | `{ message: str, items: [...], exhibition_theme: str }` | `{ reply: str }`; `503` with `{ error }` when no model is configured or it cannot answer |
+| `POST` | `/api/chat` | `{ message: str, items: [...], exhibition_theme: str, keywords: str, concepts: [...], negatives: [...], history: [{role, text}] }` | `{ reply: str }`; `503` with `{ error }` when no model is configured or it cannot answer |
 | `GET` | `/embedding/status` | — | `{enabled, views, cached, queued}` (+ `preload` with `PRELOAD_QUERIES`), or `{enabled: false}` |
 | `GET` | `/map/<search_id>?from=k` | — | `{ points: [{x, y, item}], placed, ready, total }`: the map's positions after the first `k`; `410` without the session, `503` without `EMBEDDING` |
 | `GET` | `/thumb?url=…[&size=128]` | — | Cached JPEG thumbnail (480 px, or the map's 128 px); `404` if the image is a placeholder, `403` if the host is not allowed, `502` if it can't be fetched |
@@ -757,7 +762,7 @@ museum_curation/
 │   ├── artifact_fetcher.py              # artifact URIs → Artifact objects (fetch query)
 │   ├── image_cache.py                   # /thumb: cached thumbnails + placeholder detection
 │   ├── run_logger.py                    # RunLogger — append-only JSON Lines event log
-│   ├── curation_assistant.py            # CurationAssistant — chat prompt + selection context for a ChatModel
+│   ├── curation_assistant.py            # CurationAssistant — system prompt + context (selection, search, thesaurus) for a ChatModel
 │   ├── concept_hierarchy.py             # concept → itself + everything below it; parents (cached)
 │   ├── words.py                         # keyword words, plural stems, the word-matching rule
 │   ├── relevance.py                     # text score: description vs. each candidate's metadata
@@ -778,7 +783,8 @@ museum_curation/
 │   │   └── concept_query.py             # matched concepts → SPARQL (VALUES + narrower*)
 │   ├── concept_matching/                # README.md: steps, features, surprises
 │   │   ├── _stub.py
-│   │   └── thesaurus_matcher.py         # text → concept URIs via thesaurus CSVs
+│   │   ├── thesaurus_matcher.py         # text → concept URIs via thesaurus CSVs
+│   │   └── neighbourhood.py             # thesaurus terms near a search and selection, for the chat
 │   ├── knowledge_base/
 │   │   ├── _stub.py
 │   │   ├── sparql_endpoint.py           # remote HTTP endpoint via SPARQLWrapper
@@ -809,10 +815,11 @@ museum_curation/
 │   ├── exporter/
 │   │   ├── _stub.py
 │   │   └── json_exporter.py
-│   ├── chat_model/
+│   ├── chat_model/                      # README.md: plugging in a language model
 │   │   ├── _stub.py
+│   │   ├── openai_compatible.py         # any OpenAI-style API (OpenAI, Ollama, LM Studio, …)
 │   │   ├── local_hf.py                  # local transformers pipeline + HF login
-│   │   └── nebula.py                    # VU Nebula (OpenAI-compatible) via openai client
+│   │   └── nebula.py                    # VU Nebula: an openai_compatible preset
 │   └── exhibition_builder/              # exhibition page built from the selection
 │       ├── _stub.py
 │       └── digital_wall.py              # wall editor + OpenAI photorealistic render

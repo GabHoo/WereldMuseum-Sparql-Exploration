@@ -792,30 +792,67 @@
 
     /* ── Curation assistant (chat) ──────────────────────────────────────── */
     #chat-section {
-      margin-top: 40px;
+      margin-top: 28px;
       background: var(--card-bg);
       border: 1px solid var(--card-border);
-      padding: 18px;
+      padding: 12px 14px;
     }
 
+    /* Small by default; drag its lower edge to make it taller. */
     #chat-window {
-      height: 300px;
+      height: 190px;
+      min-height: 110px;
+      max-height: 70vh;
+      resize: vertical;
       overflow-y: auto;
       border: 1px solid #c8bfaf;
       background: #fff;
-      padding: 12px;
-      margin-bottom: 12px;
+      padding: 9px;
+      margin-bottom: 9px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 7px;
+      font-size: 0.78rem;
     }
 
     .chat-msg {
-      max-width: 85%;
-      padding: 8px 12px;
+      max-width: 88%;
+      padding: 6px 10px;
       line-height: 1.4;
-      white-space: pre-wrap;   /* keep the line breaks of themed summaries */
+      white-space: pre-wrap;   /* keep the line breaks between suggestions */
     }
+    /* "Search:", "Term:", "Perspective:" at the start of a suggestion */
+    .chat-kind { font-weight: 700; color: var(--accent); }
+    .chat-msg.pending {
+      align-self: flex-start;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+    .chat-msg.pending::after {
+      content: '';
+      animation: ellipsis 1.4s steps(4, end) infinite;
+    }
+    /* The model could not answer: why, and a way to ask again */
+    .chat-msg.error {
+      align-self: flex-start;
+      background: #fbf4ef;
+      border: 1px solid #e6cdbd;
+      border-left: 3px solid #c0784e;
+      color: #6b4430;
+    }
+    .chat-error-title { display: block; font-weight: 700; margin-bottom: 2px; }
+    .chat-retry {
+      display: block;
+      margin-top: 6px;
+      background: none;
+      border: 1px solid #c0784e;
+      color: #8a4f2e;
+      font-family: inherit;
+      font-size: 0.7rem;
+      padding: 2px 9px;
+      cursor: pointer;
+    }
+    .chat-retry:hover { background: #f3e2d6; }
 
     .chat-msg.user {
       align-self: flex-end;
@@ -831,7 +868,7 @@
 
     #chat-form {
       display: flex;
-      gap: 12px;
+      gap: 9px;
     }
 
     #chat-input {
@@ -839,8 +876,8 @@
       background: #fff;
       border: 1px solid #b0a490;
       font-family: var(--mono);
-      font-size: 0.85rem;
-      padding: 8px 12px;
+      font-size: 0.78rem;
+      padding: 6px 10px;
       outline: none;
     }
 
@@ -948,13 +985,13 @@
   <section id="chat-section">
     <div class="section-meta">
       <span class="section-label">Curation Assistant</span>
-      <span class="section-stat">{{ chat_model_key }}</span>
+      <span class="section-stat">{{ chat_model_key }}{% if chat_model_name %} · {{ chat_model_name }}{% endif %}</span>
     </div>
     <div id="chat-window">
-      <div class="chat-msg assistant">Ask me about the objects you kept: what connects them, what doesn't fit, or what to explore next.</div>
+      <div class="chat-msg assistant greeting">Ask me for ideas: new searches, thesaurus terms or other perspectives, from your description, your search and the objects you kept. Or ask what connects your selection.</div>
     </div>
     <form id="chat-form">
-      <input type="text" id="chat-input" placeholder="Ask about your selection…" autocomplete="off">
+      <input type="text" id="chat-input" placeholder="What should I search next?" autocomplete="off">
       <button type="submit" class="search-btn">Send</button>
     </form>
   </section>
@@ -1660,42 +1697,98 @@
   }
 
   /* ── Chat ───────────────────────────────────────────────────────────── */
-  // Only rendered when a CHAT_MODEL is configured. Each message is sent with
-  // the current selection and description; the server keeps no history.
+  // Only rendered when a CHAT_MODEL is configured. Each question goes with
+  // the description, the current search, the kept and rejected objects and
+  // the last few messages; the server keeps no chat state. The assistant only
+  // suggests (modules/curation_assistant.py): it runs no searches.
   const chatForm   = document.getElementById('chat-form');
   const chatInput  = document.getElementById('chat-input');
   const chatWindow = document.getElementById('chat-window');
+  const CHAT_HISTORY = 6;            // earlier messages sent along, for follow-up questions
+  const CHAT_KIND = /^(\s*)(Search|Term|Perspective|Zoeken|Zoekterm|Perspectief)\s*:/i;
+
+  // A reply as HTML: escaped, stray markdown bold removed, the kind of each
+  // suggestion ("Search:", …) highlighted.
+  function formatReply(text) {
+    return text.replace(/\*\*/g, '').split('\n')
+      .map(line => esc(line).replace(CHAT_KIND, '$1<span class="chat-kind">$2:</span>'))
+      .join('\n');
+  }
 
   function addChatMsg(role, text) {
-    const msg = el('div', `chat-msg ${role}`, text);
+    const msg = el('div', `chat-msg ${role}`);
+    if (role === 'assistant') showReply(msg, text); else msg.textContent = text;
     chatWindow.appendChild(msg);
     chatWindow.scrollTop = chatWindow.scrollHeight;
     return msg;
   }
 
-  async function sendChat(e) {
-    e.preventDefault();
-    const text = chatInput.value.trim();
-    if (!text) return;
-    chatInput.value = '';
-    addChatMsg('user', text);
-    const reply = addChatMsg('assistant', '…');
+  function showReply(msg, text) {
+    msg.className = 'chat-msg assistant';
+    msg.dataset.text = text;
+    msg.innerHTML = formatReply(text);
+  }
+
+  function showChatError(msg, reason, retry) {
+    msg.className = 'chat-msg error';
+    msg.innerHTML = `<span class="chat-error-title">The assistant could not answer</span>${esc(reason)}`;
+    const btn = el('button', 'chat-retry', 'Try again');
+    btn.type = 'button';
+    btn.addEventListener('click', () => { msg.remove(); retry(); });
+    msg.appendChild(btn);
+  }
+
+  // The answered conversation so far, oldest first: no greeting, errors or
+  // pending replies.
+  function chatMessages(before = null) {
+    const out = [];
+    for (const m of chatWindow.children) {
+      if (m === before) break;
+      if (m.classList.contains('greeting') || !m.matches('.user, .assistant')) continue;
+      out.push({ role: m.classList.contains('user') ? 'user' : 'assistant',
+                 text: m.dataset.text || m.textContent });
+    }
+    return out;
+  }
+
+  async function askAssistant(text, userMsg) {
+    const pending = addChatMsg('pending', 'Thinking');
     const sendBtn = chatForm.querySelector('button');
     sendBtn.disabled = true;
     try {
       const r = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, items: selected, exhibition_theme: exhibitionTheme() }),
+        body: JSON.stringify({
+          message: text,
+          items: selected,
+          negatives: negatives.slice(-10),
+          exhibition_theme: exhibitionTheme(),
+          keywords: searchInputs ? searchInputs.keywords : '',
+          concepts: currentConcepts,
+          history: chatMessages(userMsg).slice(-CHAT_HISTORY),
+        }),
       });
-      const d = await r.json();
-      reply.textContent = r.ok ? d.reply : 'Error: ' + (d.error || 'chat failed');
+      let d = {};
+      try { d = await r.json(); } catch (_) { /* not JSON, e.g. a proxy's error page */ }
+      if (r.ok && d.reply) showReply(pending, d.reply);
+      else showChatError(pending, d.error || `The server answered with HTTP ${r.status}.`,
+                         () => askAssistant(text, userMsg));
     } catch (err) {
-      reply.textContent = 'Error: could not reach the server.';
+      showChatError(pending, 'Could not reach the app\u2019s server. Is it still running?',
+                    () => askAssistant(text, userMsg));
     } finally {
       sendBtn.disabled = false;
       chatWindow.scrollTop = chatWindow.scrollHeight;
     }
+  }
+
+  function sendChat(e) {
+    e.preventDefault();
+    const text = chatInput.value.trim();
+    if (!text) return;
+    chatInput.value = '';
+    askAssistant(text, addChatMsg('user', text));
   }
 
   /* ── Build exhibition ───────────────────────────────────────────────── */
@@ -1991,10 +2084,7 @@
   const SESSION_KEY = 'curation-state-v2';   // v1 held the whole pool and batches
 
   function saveSession() {
-    const chat = chatWindow
-      ? [...chatWindow.children].slice(1)   // skip the greeting, it is in the template
-          .map(m => ({ role: m.classList.contains('user') ? 'user' : 'assistant', text: m.textContent }))
-      : [];
+    const chat = chatWindow ? chatMessages() : [];   // the greeting is in the template
     const state = {
       searchId, searchSeed, searchInputs, feed, seenIds, sources, notes, poolSize, candidateCount,
       exhausted, poolStats, feedbackAtLastChunk, selected, negatives,

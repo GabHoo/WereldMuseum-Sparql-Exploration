@@ -116,4 +116,12 @@ The theme words go through the same word rule as the matcher (`modules/words.py`
   - the broader type climb reached *Objecttrefwoord*, the top of the type thesaurus, i.e. "any type" (`modules/alternative_queries/`);
   - the main side's slow runs, 44 and 52 s.
 
-Tests: `tests/test_words.py` (the matching rule), `tests/test_thesaurus_matcher.py` (the collapse and the concept the word names).
+## For the chat: the thesaurus around a search
+
+`neighbourhood.py` (`ThesaurusNeighbourhood`) gives the chat assistant the thesaurus terms near what the curator is doing, from the same CSV files:
+- for each searched concept and each type, place and material of the kept objects: its broader term, a few narrower and a few related terms (siblings);
+- the themes whose labels match words of the description.
+
+Grouping nodes ("… naar …") and top categories are skipped, and each concept's feature comes from its top category in the CSV, so no endpoint is needed. See `modules/chat_model/README.md`.
+
+Tests: `tests/test_words.py` (the matching rule), `tests/test_thesaurus_matcher.py` (the collapse and the concept the word names), `tests/test_curation_assistant.py` (the neighbourhood).
