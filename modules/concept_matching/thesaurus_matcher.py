@@ -7,7 +7,10 @@ Algorithm (from the original KeywordMatching; see README.md in this folder):
      word of 5+ letters anywhere in the label, a shorter word only at the
      start of a word in it (so "rouw" no longer matches "vrouwen").
   3. Collapse each word's matches to a coherent superconcept by walking the
-     `broad` column upward while two or more matches share a parent.
+     `broad` column upward while two or more matches share a parent. A
+     concept whose label *is* the word is kept as well, unless a kept
+     concept already contains it: "japan" keeps Japan, not only the
+     "Japanse stijlen en perioden" its partial matches collapse to.
   4. Classify each resulting URI into a feature dimension by walking
      skos:broader* on the live endpoint to its top-level category: type,
      place, material, or context (themes; not used by the find queries).
@@ -96,6 +99,24 @@ def _get_coherent_superconcept(concepts: list, thesaurus: dict) -> set:
     return frontier
 
 
+def _exact_matches(word: str, matches: list, thesaurus: dict) -> list:
+    """The matches with a label (preferred or alternative) that is the word
+    itself, case ignored: "japan" → Japan, not "Japanse stijlen en perioden"."""
+    return [uri for uri in matches
+            if any(label.strip().lower() == word for label in thesaurus[uri]["labels"])]
+
+
+def _within(uri: str, kept: set, thesaurus: dict) -> bool:
+    """Whether uri is one of `kept` or below one of them (the `broad` column)."""
+    seen = set()
+    while uri and uri not in seen:
+        if uri in kept:
+            return True
+        seen.add(uri)
+        uri = thesaurus.get(uri, {}).get("parent", "")
+    return False
+
+
 def _prompt_to_uris(prompt: str, thesaurus: dict) -> set:
     """
     Split the prompt into words, skip filler words, match each against thesaurus
@@ -115,8 +136,15 @@ def _prompt_to_uris(prompt: str, thesaurus: dict) -> set:
             if any(found(label) for label in entry["labels"])
         ]
         if matches:
-            coherent = _get_coherent_superconcept(matches, thesaurus)
-            overall.update(coherent if coherent else matches)
+            kept = _get_coherent_superconcept(matches, thesaurus) or set(matches)
+            # The collapse keeps only parents that two or more matches share,
+            # so it can drop the concept the word names: "japan" collapsed to
+            # "Japanse stijlen en perioden" alone, "bali" to "Bali: regionaal"
+            # (Bali's regions, not Bali). The word's own concept stays, unless
+            # it is already below a kept one ("goud" in "goud en goudlegering").
+            exact = [uri for uri in _exact_matches(word, matches, thesaurus)
+                     if not _within(uri, kept, thesaurus)]
+            overall.update(kept, exact)
     return overall
 
 
