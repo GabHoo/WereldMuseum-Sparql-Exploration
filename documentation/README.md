@@ -494,7 +494,7 @@ Before phase 1 the server was stateless: the browser sent the whole pool, 100 ob
 
 | Method | Path | Request | Response |
 |---|---|---|---|
-| `POST` | `/search` | `{keywords, description?, surprise?, n?, seed?}` | `{search_id, seed, sparql, concepts, sources (each with its side), displayed (first chunk), pool_size, candidates, stats, timings}` |
+| `POST` | `/search` | `{keywords, description?, surprise?, n?, seed?}` | `{search_id, seed, sparql, concepts, sources (each with its side; q₀ with `error` when it failed), notes (why a query failed, found nothing or did not run), displayed (first chunk), pool_size, candidates, stats, timings}` |
 | `POST` | `/feed/next` | `{search_id, n?, history, feedback_items}` | `{displayed, pool_size, remaining, stats (when the pool grew), debug}`; `410 {expired}` without the session |
 | `GET` | `/map/<search_id>` | `?from=k`: only the points after the first k | `{points: [{x, y, item}], placed, ready, total}` (x, y in [−1, 1]; ready: objects with a vector), polled until placed = total; `410 {expired}` without the session, `503` without `EMBEDDING` |
 | `POST` | `/query/add` | `{search_id, keywords}` | *next phase:* `{source, added}` |
@@ -574,6 +574,8 @@ The text query itself takes 2.7–9.9 s cold, in parallel with the other queries
 4. **Evaluation:** competency questions (example searches where surprise finds what the main query cannot) and the measures below.
    - *30 November, done:* three abstract themes (Winti amulets in Suriname, Akan funerals in Ghana, initiation in the Sepik), the plain search and an expert regex against the text query at s = 0, 0.25, 0.5 and 1, with three chunks of simulated feedback. Reports, protocol, verdicts and scripts: [evaluation/](evaluation/README.md); results in [evaluation/summary.md](evaluation/summary.md).
    - Still to do: the human check of the AI judge ([evaluation/human_check.csv](evaluation/human_check.csv)).
+   - *1 December, done:* five abstract themes (jealousy, father and son, inequality, manual labour, gezelligheid), the plain search against the text query at s = 0 and 0.5, first chunk only ([evaluation/themes/](evaluation/themes/)). The text query did most of the work; two themes failed for technical reasons.
+   - *2 December, fixed after it:* the matcher keeps the concept the word names (*Japan*, *Marokko*); a failing q₀ no longer stops the search; the page says when a query failed, found nothing or did not run. Details and what is still open: `modules/concept_matching/README.md`, "Abstract themes".
 
 Evaluation measures:
 - the measured surprise of the working pool against *s*;
@@ -601,6 +603,7 @@ Reused as they are: ConceptMatcher, ConceptQuery (as q₀), ArtifactFetcher, Ima
 13. The main side's split between q₀ and the text query (now equal).
 14. The text query's words: as typed (now; Dutch works best), or proposed by the chat assistant from the description, with Dutch translations, for the curator to confirm.
 15. Broader alternatives and grouping nodes ("… naar …", §4): don't climb into one for a single keyword? Not built.
+16. Theme words (from the themes evaluation, `modules/concept_matching/README.md`): a word that is both a material and something else (*koffie*) as a word rather than a constraint; the matched themes through `crm:P138_represents`; quoted phrases kept together; 3-letter words dropped. Not built.
 
 ---
 

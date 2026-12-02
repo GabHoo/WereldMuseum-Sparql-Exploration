@@ -24,3 +24,11 @@ class TextQuery(ABC):
         keywords or fails. Never raises: a failing text query must not stop
         the search.
         """
+
+    def explain_skip(self, keywords: str) -> str | None:
+        """
+        Why generate() returned None for these keywords, as one sentence the
+        page shows above the feed; None when there is nothing to tell (e.g.
+        no word to look for). Never raises.
+        """
+        return None

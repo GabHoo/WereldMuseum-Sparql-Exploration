@@ -35,6 +35,7 @@ Tests (no model or endpoint needed): `pip install pytest`, then `python -m pytes
 1. **Keywords**, e.g. `masker, Ivoorkust` or `Ghana, begrafenis, rouw`.
    - They are matched to the museum's thesaurus: **your search** finds the objects catalogued under them.
    - Keywords that are not a place or material are also looked up as words in the objects' titles and descriptions, within your places: **the text query**. Dutch words find most; the records are Dutch.
+   - When a query fails, finds nothing or does not run (e.g. theme words without a place), a line under the query chips says so.
 2. **Description:** what the exhibition is about, in your own words. It decides which objects of each query come first.
 3. **Surprise** (0–1): how far to stray.
    - Above 0, alternative queries also look one concept broader (a neighbouring place or type), and get a share *s* of the feed.

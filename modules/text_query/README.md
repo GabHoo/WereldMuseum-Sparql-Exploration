@@ -8,7 +8,7 @@ The main query ("your search", q₀) finds the objects that the museum *catalogu
 | `grafbeelden, Ghana, begrafenis, rouw` | place: Ghana | grafbeeld, begrafenis, rouw | mourning cloths, funerary pots, a fish-shaped coffin: textiles, vessels and furniture, not grave figures |
 | `Oceanië, rouw, familie` | place: Oceanië | rouw, familie | objects from Oceania whose record mentions mourning or family |
 | `Suriname` | place: Suriname | — | no text query: nothing to look for |
-| `amuletten, rouw` | — | amulet, rouw | no text query: nowhere to look (see "Why a place or material is required") |
+| `amuletten, rouw` | — | amulet, rouw | no text query: nowhere to look (see "Why a place or material is required"); the page says so above the feed |
 
 ## Why it exists
 
@@ -98,6 +98,7 @@ The text query is on the **main side**, with your search. The sampling (`modules
   - Then the metadata of the new objects (1–1.6 s for 200–600 objects) and their text scores (1–2 s).
 - **`TEXT_QUERY_LIMIT`** (default `POOL_LIMIT`, 1,000). A very common word reaches it, e.g. *familie* in Oceania; the endpoint then returns an arbitrary 1,000 of the matches.
 - **It never stops a search.** If the query fails or times out, it is skipped (and logged), and the search goes on without it.
+- **The page says when it did not run** (`explain_skip`, shown by `app.py` `_search_notes` above the feed): your words had no place or material to search within, or the query failed.
 
 ## The query
 

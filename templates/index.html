@@ -327,6 +327,15 @@
       margin: -6px 0 14px;
     }
     #source-tags[hidden] { display: none; }
+    /* Why a query failed, found nothing or did not run (app.py _search_notes) */
+    #search-notes {
+      margin: -8px 0 14px;
+      color: #7a5a1e;
+      font-size: 0.72rem;
+      line-height: 1.4;
+    }
+    #search-notes[hidden] { display: none; }
+    #search-notes p { margin: 2px 0; }
     .source-chip {
       border: 1px solid rgba(90, 63, 138, 0.35);
       background: rgba(90, 63, 138, 0.07);
@@ -880,6 +889,7 @@
       <span class="section-stat" id="pool-stat"></span>
     </div>
     <div id="source-tags" hidden></div>
+    <div id="search-notes" hidden></div>
     <div id="pool-body">
       <aside id="feature-stats" hidden></aside>
       <div id="pool-main">
@@ -964,6 +974,7 @@
   let feed         = [];     // what the feed shows, in order: {item} or {divider: text}
   let seenIds      = [];     // every card shown in this search
   let sources      = [];     // the search's queries: [{id, label, found, candidates, in_pool, …}]
+  let notes        = [];     // why a query failed, found nothing or did not run
   let poolSize = 0, candidateCount = 0;
   let poolStats    = null;   // per-feature value counts over the working pool (from the server)
   let loading = false, exhausted = false, feedError = false;
@@ -991,6 +1002,7 @@
   const sentinel    = document.getElementById('feed-sentinel');
   const poolStat    = document.getElementById('pool-stat');
   const sourceTags  = document.getElementById('source-tags');
+  const searchNotes = document.getElementById('search-notes');
   const statusMsg   = document.getElementById('status-msg');
   const selGrid     = document.getElementById('selected-grid');
   const selStat     = document.getElementById('sel-stat');
@@ -1227,11 +1239,17 @@
     sourceTags.appendChild(el('span', 'concept-prefix', 'Queries:'));
     for (const s of sources) {
       const kind = s.id === 'q0' ? ' main' : (s.side === 'main' ? ' words' : '');
-      const chip = el('span', 'source-chip' + kind, `${s.label} · ${s.in_pool} in pool`);
-      chip.title = `${s.found} found · ${s.candidates} candidates · ${s.in_pool} in the pool`;
+      const chip = el('span', 'source-chip' + kind,
+                      `${s.label} · ${s.error ? 'no answer' : s.in_pool + ' in pool'}`);
+      chip.title = s.error || `${s.found} found · ${s.candidates} candidates · ${s.in_pool} in the pool`;
       sourceTags.appendChild(chip);
     }
     sourceTags.hidden = false;
+  }
+
+  function renderNotes() {
+    searchNotes.innerHTML = notes.map(n => `<p>${esc(n)}</p>`).join('');
+    searchNotes.hidden = !notes.length;
   }
 
   function postFeedNext() {
@@ -1562,6 +1580,7 @@
     statusMsg.textContent = 'Searching… new keywords take 10–20 s the first time';
     featureStats.hidden = true;
     sourceTags.hidden = true;
+    searchNotes.hidden = true;
     currentConcepts = [];
     showConceptsLoading();
 
@@ -1581,6 +1600,7 @@
       searchInputs    = inputs;
       currentConcepts = d.concepts || [];
       sources         = d.sources || [];
+      notes           = d.notes || [];
       poolSize        = d.pool_size;
       candidateCount  = d.candidates;
       poolStats       = d.stats;
@@ -1595,6 +1615,7 @@
       poolSection.hidden = false;
       feedScroll.scrollTop = 0;
       renderSources();
+      renderNotes();
       renderFeed();
       renderSelected();
       renderFeatureStats(poolStats, currentConcepts, poolSize);
@@ -1975,7 +1996,7 @@
           .map(m => ({ role: m.classList.contains('user') ? 'user' : 'assistant', text: m.textContent }))
       : [];
     const state = {
-      searchId, searchSeed, searchInputs, feed, seenIds, sources, poolSize, candidateCount,
+      searchId, searchSeed, searchInputs, feed, seenIds, sources, notes, poolSize, candidateCount,
       exhausted, poolStats, feedbackAtLastChunk, selected, negatives,
       currentConcepts, meta, poolView,
       keyword: keywordInput.value,
@@ -1999,6 +2020,7 @@
     feed            = state.feed || [];
     seenIds         = state.seenIds || [];
     sources         = state.sources || [];
+    notes           = state.notes || [];
     poolSize        = state.poolSize || 0;
     candidateCount  = state.candidateCount || 0;
     exhausted       = !!state.exhausted;
@@ -2020,6 +2042,7 @@
     if (feed.length) {
       poolSection.hidden = false;
       renderSources();
+      renderNotes();
       renderFeed();
       renderFeatureStats(poolStats, currentConcepts, poolSize);
       if (state.poolView === 'map') showPoolView('map');   // the map comes from the server again

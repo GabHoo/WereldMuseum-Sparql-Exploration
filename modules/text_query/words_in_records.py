@@ -119,3 +119,17 @@ class WordsInRecords(TextQuery):
             concepts=[{"uri": c["uri"], "label": c["label"]} for c in constraints],
             detail={"words": words},
         )
+
+    def explain_skip(self, keywords: str) -> str | None:
+        """Why generate() gave None (see its steps): the words had no place or
+        material to search within, or the query failed."""
+        try:
+            words, constraints = self.split(keywords)
+        except Exception:
+            return "Looking up your words in the records failed."
+        if not words:
+            return None   # every keyword is a place or material: nothing to look up
+        if not constraints:
+            return (f"Your words ({', '.join(words)}) were not looked up in the records: "
+                    "add a place or material to search within.")
+        return "Looking up your words in the records failed; try again."

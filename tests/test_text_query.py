@@ -96,3 +96,11 @@ def test_no_text_query_without_words_or_without_a_place(tmp_path):
 
 def test_a_failing_query_is_skipped(tmp_path):
     assert _query(tmp_path, FakeKB(fail=True)).generate("amuletten, Suriname") is None
+
+
+def test_explain_skip_says_why_there_was_no_text_query(tmp_path):
+    q = _query(tmp_path, FakeKB(fail=True))
+    assert q.explain_skip("Suriname") is None                    # nothing to look for: nothing to tell
+    note = q.explain_skip("amuletten, rouw")
+    assert "amulet, rouw" in note and "add a place or material" in note
+    assert "failed" in q.explain_skip("amuletten, Suriname")     # words and a place: the query failed

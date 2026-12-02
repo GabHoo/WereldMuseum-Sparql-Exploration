@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import random
 import socket
@@ -19,8 +20,10 @@ from modules.base import ChatModelError, SelectionHistory
 from modules.embedding.service import DISPLAYED, FEEDBACK, POOL
 from modules.sampling import sample_order
 from modules.search_session import SearchSession
+from modules.text_query.base import TEXT
 
 app = Flask(__name__)
+log = logging.getLogger(__name__)
 MODULES  = config.build_modules()
 IMAGES   = MODULES["image_cache"]   # thumbnails + placeholder detection
 SESSIONS = MODULES["sessions"]      # the server's memory of each search (modules/search_session.py)
@@ -104,9 +107,10 @@ def search():
       3. the session is stored; the strategy picks the first chunk; the
          working pool's thumbnails and vectors are prepared in the background
 
-    Returns {search_id, seed, sparql, concepts, sources, displayed, pool_size,
-    candidates, stats, timings}. The browser keeps search_id and the cards;
-    /feed/next serves the following chunks.
+    Returns {search_id, seed, sparql, concepts, sources, notes, displayed,
+    pool_size, candidates, stats, timings}; notes (_search_notes) say which
+    queries failed, found nothing or did not run. The browser keeps
+    search_id and the cards; /feed/next serves the following chunks.
     """
     data = request.get_json(silent=True) or {}
     keywords = (data.get("keywords") or "").strip()
@@ -146,6 +150,7 @@ def search():
     )
     working = session.working()
     session.sources = _source_summaries(sources, items, working)
+    notes = _search_notes(keywords, sources)
 
     # First chunk. The working pool is queued for encoding (images +
     # multimodal vectors) in the background.
@@ -168,7 +173,7 @@ def search():
         keywords, sparql, working, displayed, query_features, description,
         selection_debug=getattr(MODULES["selection"], "last_debug", None),
         search_id=session.id, seed=seed, surprise=surprise, sampling=config.SAMPLING,
-        sources=session.sources,
+        sources=session.sources, notes=notes,
         n_candidates=session.n_candidates, timings=timings,
     )
     return jsonify({
@@ -177,6 +182,7 @@ def search():
         "sparql":     sparql,
         "concepts":   concepts,
         "sources":    session.sources,
+        "notes":      notes,
         "displayed":  displayed,
         "pool_size":  session.n_working,
         "candidates": session.n_candidates,
@@ -332,6 +338,11 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
     query's metadata is fetched, the text query (at every s) and, when
     surprise > 0, the alternative queries; then the metadata of the objects
     only those found.
+
+    A main query that fails (the endpoint gives up after about a minute,
+    e.g. when theme words add many types) does not stop the search: the
+    other queries still run, and q0's source carries the error
+    (detail["error"]). Only when they find nothing either is the error raised.
     Returns (main query, sources: q0, the text query, the alternatives;
     fetched artifacts).
     """
@@ -343,7 +354,15 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
     sparql = qg.convert(keywords, {})
     pool_cache = MODULES.get("pool_cache")
     cached = pool_cache.get(sparql) if pool_cache else None
-    main_ids = [a.id for a in cached] if cached is not None else _find_ids(sparql)
+    main_error = None
+    if cached is not None:
+        main_ids = [a.id for a in cached]
+    else:
+        try:
+            main_ids = _find_ids(sparql)
+        except Exception as exc:
+            log.warning("Main query for %r failed, going on without it: %s", keywords, exc)
+            main_ids, main_error = [], exc
     lap("main_query")
 
     with ThreadPoolExecutor(3, thread_name_prefix="search") as pool:
@@ -357,14 +376,40 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
 
     # Order matters: an object several queries found belongs to the first
     # (modules/sampling.py groups), so q0, then the text query, then the rest.
-    sources = ([Source(id=MAIN, label="your search", sparql=sparql, ids=main_ids, side=MAIN_SIDE)]
-               + ([text_source] if text_source else []) + alt_sources)
+    main_source = Source(id=MAIN, label="your search", sparql=sparql, ids=main_ids, side=MAIN_SIDE,
+                         detail={"error": str(main_error)} if main_error else {})
+    sources = [main_source] + ([text_source] if text_source else []) + alt_sources
+    if main_error and not any(src.ids for src in sources[1:]):
+        raise main_error   # nothing to show: the curator sees why
     in_main = set(main_ids)
     extra_ids = list(dict.fromkeys(i for src in sources[1:] for i in src.ids if i not in in_main))
     if extra_ids:
         artifacts = artifacts + fetcher.fetch(extra_ids)
     lap("extra_fetch")
     return sparql, sources, artifacts
+
+
+def _search_notes(keywords: str, sources: list) -> list[str]:
+    """
+    Sentences for the curator, shown above the feed: the main query failed
+    or found nothing, or the text query did not run. Without them an empty
+    or thin feed has no explanation (e.g. "jaloezie" matched only a type,
+    window blinds, that no object has, and with no place the words were not
+    looked up).
+    """
+    notes = []
+    main = sources[0]
+    if main.detail.get("error"):
+        notes.append("Your search got no answer from the collection (its chip shows the error), "
+                     "so the feed holds only what the other queries found.")
+    elif not main.ids:
+        notes.append("Your search found no object that has all of these concepts at once.")
+    text_query = MODULES.get("text_query")
+    if text_query and not any(src.id == TEXT for src in sources):
+        note = text_query.explain_skip(keywords)
+        if note:
+            notes.append(note)
+    return notes
 
 
 def _score_and_sample(items: list, sources: list, text: str, surprise: float, seed: int, lap) -> list:
