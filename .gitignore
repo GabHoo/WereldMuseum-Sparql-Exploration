@@ -1,15 +1,22 @@
+# Python
 .venv/
 __pycache__/
 *.pyc
+
+# Settings with secrets: .env and any copy of it (the template is committed)
 .env
-saved_selections.json
-*.log
-.DS_Store
+.env.*
+!.env.example
+
+# Written by the app: thumbnails, sessions, pools (.cache/) and the run log
 .cache/
+*.log
 
-# Evaluations stay local: never pushed (reports, verdicts, scripts)
+# Kept locally, never pushed
 documentation/evaluation/
-
-# Figures stay local, except the funnel shown in DESIGN.md
 documentation/figures/*
 !documentation/figures/funnel.drawio.png
+*.ipynb
+
+# macOS
+.DS_Store

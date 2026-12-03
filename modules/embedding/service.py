@@ -18,8 +18,8 @@ Encoding runs on one daemon worker thread, batch by batch. Requests are served
 by priority — FEEDBACK (kept items and negatives), DISPLAYED (the batch on
 screen, feedback on it comes next), POOL (the rest of the results), PRELOAD —
 and within a priority the newest request first, so a new search is encoded
-before the leftovers of an older one, and a pool sent again with /next moves
-to the front again. Images come from ImageCache: the same on-disk thumbnails
+before the leftovers of an older one, and objects queued again move to the
+front again. Images come from ImageCache: the same on-disk thumbnails
 the UI shows, with placeholders already filtered. A batch that fails is not
 cached, so the next request queues it again.
 

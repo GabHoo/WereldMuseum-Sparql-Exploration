@@ -1,5 +1,7 @@
 # Diversity-Aware Recommendation over a SPARQL Knowledge Graph — Design Document
 
+> **Outdated and not used by the app; kept for reference.** These notes predate the search funnel, the surprise slider and the feed; how the tool works now is in [DESIGN.md](../../DESIGN.md).
+
 ## 1. Motivation
 
 Standard retrieval against a knowledge graph returns items matching a query's

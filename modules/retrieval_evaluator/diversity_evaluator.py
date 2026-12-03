@@ -1,8 +1,8 @@
 """
 Diversity-aware retrieval evaluator.
 
-Not called by the app (switched off after phase 1: the page no longer shows
-the numbers). Run it offline with the CLI below on an export, or call
+Outdated and not used by the app; kept for reference (DESIGN.md §20.8).
+Run it offline with the CLI below on an export, or call
 build_default(knowledge_base).score(pool, query_features) where needed.
 
 Each pool item's properties dict is used directly as its feature dict.

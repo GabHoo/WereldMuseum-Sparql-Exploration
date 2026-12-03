@@ -1,4 +1,5 @@
 Flask>=2.0
+numpy>=1.24
 SPARQLWrapper>=2.0
 python-dotenv>=1.0
 rdflib>=6.0

@@ -22,11 +22,11 @@ It works as a funnel. Your keywords retrieve candidates from the collection; you
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env               # configure modules (defaults work out of the box)
+cp .env.example .env               # the settings; the defaults work as they are
 python app.py
 ```
 
-Open `http://127.0.0.1:5000`. If port 5000 is taken (another checkout of the app, or macOS AirPlay Receiver), `app.py` uses the next free port — 5001, 5002, … — and prints the address it runs on.
+Open `http://127.0.0.1:5000`. The first search downloads the text and image models (about 2 GB, once). The chat assistant needs a language model: see *Configure* below. If port 5000 is taken (another checkout of the app, or macOS AirPlay Receiver), `app.py` uses the next free port — 5001, 5002, … — and prints the address it runs on.
 
 Tests (no model or endpoint needed): `pip install pytest`, then `python -m pytest tests/`.
 
@@ -50,25 +50,30 @@ Tests (no model or endpoint needed): `pip install pytest`, then `python -m pytes
 
 ## Configure
 
-All modules are chosen in `.env` (`.env.example` documents every option):
+Everything is set in `.env`. `.env.example` documents every setting in eight sections: the modules, the collection, the search funnel, the feed, object vectors, the chat assistant, the exhibition wall, and storage. The modules:
 
 ```ini
-QUERY_GENERATION=concept_query    # keywords → thesaurus concepts → SPARQL
+QUERY_GENERATION=concept_query    # keywords → thesaurus concepts → the main query
 CONCEPT_MATCHER=thesaurus
-KNOWLEDGE_BASE=sparql_endpoint    # sparql_endpoint (SPARQL_ENDPOINT_URL) | rdf_file (RDF_FILE_PATH)
+KNOWLEDGE_BASE=sparql_endpoint    # sparql_endpoint | rdf_file (a local file)
 TEXT_QUERY=words                  # keywords as words in the records | blank = off
 ALTERNATIVE_QUERIES=broader       # alternative queries when surprise > 0 | blank = off
-SAMPLING=by_query                 # by_query | pooled
-SELECTION=rerank                  # rerank | clustering | random
-EMBEDDING=multimodal              # multimodal | metadata_text | blank = off (vectors for feedback)
-CHAT_MODEL=nebula                 # openai_compatible | nebula | local_hf | blank = off (curation assistant)
+SELECTION=rerank                  # rerank | clustering, random (baselines)
+EMBEDDING=multimodal              # multimodal | metadata_text | blank = off (no map, no feedback ranking)
+CHAT_MODEL=local_hf               # openai_compatible | nebula | local_hf | blank = no chat
 EXPORTER=json
 EXHIBITION_BUILDER=digital_wall
 ```
 
-Search settings: `POOL_LIMIT` (objects per main query, 1,000), `WORKING_POOL_SIZE` (objects sampled for the feed, 300), `N_PER_BATCH` (cards per chunk), `DEFAULT_SURPRISE` (the slider's start).
+Search settings: `POOL_LIMIT` (objects per main query, 1,000), `WORKING_POOL_SIZE` (objects sampled for the feed, 300), `N_PER_BATCH` (cards per chunk, 9), `DEFAULT_SURPRISE` (the slider's start, 0.25), `SAMPLING` (`by_query` or `pooled`).
 
-**Artifact fields.** How each field of an object (title, type, material, place, description, images, …) is read from the graph is set in a JSON file, so the tool works on other graphs too: `ARTIFACT_FIELDS_FILE=collections/wereld_museum/artifact_fields.json`.
+**Another collection.** The collection is set in section 2 of `.env`, not in the code. To use another linked-data collection, put its files in `collections/<name>/` and point the settings at them:
+- `SPARQL_ENDPOINT_URL`: its SPARQL endpoint (or `KNOWLEDGE_BASE=rdf_file` with `RDF_FILE_PATH` for a local `.ttl` / `.rdf` file);
+- `KEYWORD_MATCHING_THESAURUS_FILES`: its vocabulary as CSV files with the columns `concept, prefLabel, broad, altLabels`;
+- `ARTIFACT_FIELDS_FILE`: how each object field (title, type, material, place, description, images, …) is read from the graph, one SPARQL pattern per field, like [`collections/wereld_museum/artifact_fields.json`](collections/wereld_museum/artifact_fields.json);
+- `PLACEHOLDER_IMAGE_FILE` and `IMAGE_HOSTS`: its "image not available" picture and the hosts its images come from.
+
+A graph with another data model needs two small changes in code as well: which top categories of the thesaurus mean type, place, material or theme (`_CATEGORY_FEATURE_MAP` in `modules/concept_matching/thesaurus_matcher.py`), and how an object links to its type, material and place in the main query (CIDOC-CRM / Linked Art, `_EXPANDED_PATTERNS` in `modules/query_generation/concept_query.py`). DESIGN.md §19.3.
 
 **Feedback and vectors.**
 - `SELECTION=rerank` follows the sampled order until you keep or reject something.
@@ -125,7 +130,7 @@ modules/
   knowledge_base/   SPARQL execution backends
   selection/        The feed: rerank, clustering, random
   embedding/        Object vectors (multimodal, metadata_text) + EmbeddingService
-  retrieval_evaluator/ Diversity and surprise metrics (offline; not called by the app)
+  retrieval_evaluator/ Offline diversity and surprise metrics: outdated, not used by the app, kept for reference
   exporter/         Export formats
   chat_model/       Chat models for the curation assistant (README.md: plugging in a model)
   curation_assistant.py  System prompt + context (selection, search, thesaurus terms)

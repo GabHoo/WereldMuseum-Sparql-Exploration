@@ -534,7 +534,6 @@ With thousands of candidates per search, the browser cannot send the pool with e
 | `GET` | `/thumb?url=…[&size=128]` | — | cached JPEG thumbnail (480 px, or the map's 128 px); `404` if the image is a placeholder, `403` if the host is not allowed, `502` if it can't be fetched |
 | `GET` | `/embedding/status` | — | for debugging: `{enabled, views, cached, queued}` (+ `preload` with `PRELOAD_QUERIES`) |
 
-`/search` also accepts the older field names `query` and `exhibition_theme`.
 
 ## 10. Cost budget
 
@@ -824,7 +823,9 @@ The ABCs live in `modules/base.py` (and in `base.py` in the folders of the text 
 
 **Adding an implementation:** copy `modules/<type>/_stub.py`, implement the abstract method, add an entry to `REGISTRY[<type>]` in `config.py` (and a branch in `_build_<type>()` if it needs settings), and set the env var.
 
-**Another graph:** create `collections/<graph>/` with its thesaurus CSVs (`concept, prefLabel, broad, altLabels`), its `artifact_fields.json` (§20.2) and its placeholder image, and point the env vars there (`KEYWORD_MATCHING_THESAURUS_FILES`, `ARTIFACT_FIELDS_FILE`, `PLACEHOLDER_IMAGE_FILE`, `SPARQL_ENDPOINT_URL`). `config.py` only passes the paths on; the modules read the files.
+**Another graph:** create `collections/<graph>/` with its thesaurus CSVs (`concept, prefLabel, broad, altLabels`), its `artifact_fields.json` (§20.2) and its placeholder image, and point the settings in section 2 of `.env` there (`SPARQL_ENDPOINT_URL` or `RDF_FILE_PATH`, `KEYWORD_MATCHING_THESAURUS_FILES`, `ARTIFACT_FIELDS_FILE`, `PLACEHOLDER_IMAGE_FILE`, `IMAGE_HOSTS`). `config.py` only passes the paths on; the modules read the files. Two things depend on the data model and live in code:
+- which top categories of the thesaurus mean type, place, material or theme: `_CATEGORY_FEATURE_MAP` in `modules/concept_matching/thesaurus_matcher.py` (by label, e.g. *Objecttrefwoord* → type);
+- how an object links to its type, material and place in the find queries: CIDOC-CRM / Linked Art patterns, `_EXPANDED_PATTERNS` in `modules/query_generation/concept_query.py` (§20.1).
 
 ## 20. Module reference
 
@@ -985,7 +986,7 @@ class ExhibitionBuilder(ABC):
 
 ### 20.8 RetrievalEvaluator (offline)
 
-Scores a whole pool on two axes. The app does not call it; run it on an export or pool file:
+**Outdated and not used by the app; kept for reference.** It predates the funnel and the feed, and nothing in the app calls it. It scores a whole pool on two axes; run it by hand on an export or pool file:
 
 ```
 python -m modules.retrieval_evaluator.diversity_evaluator export.json [--pinned type=<concept URI> ...]
@@ -1098,7 +1099,7 @@ modules/
 ├── chat_model/                     README.md · openai_compatible.py · nebula.py · local_hf.py
 ├── exporter/                       json_exporter.py
 ├── exhibition_builder/             digital_wall.py (wall editor + render)
-└── retrieval_evaluator/            offline diversity and surprise (not called by the app)
+└── retrieval_evaluator/            offline diversity and surprise: outdated, not used, kept for reference
 collections/wereld_museum/          thesaurus1-3.csv · artifact_fields.json · notavailable.jpg (placeholder)
 templates/                          index.html (curation page) · digital_wall.html (wall editor)
 static/digital_wall/                wall editor script, styles and props

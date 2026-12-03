@@ -415,7 +415,7 @@ def _search_notes(keywords: str, sources: list) -> list[str]:
 
 def _score_and_sample(items: list, sources: list, text: str, surprise: float, seed: int, lap) -> list:
     """
-    All candidate ids in sampled order (DESIGN.md §20.8; the
+    All candidate ids in sampled order (DESIGN.md §5; the
     method is SAMPLING, modules/sampling.py). Writes on each item the sources
     that found it (item["sources"]) and item["sampling"] = {group, z, r}: its
     group is q0 when the main query found it, else the first source that did;

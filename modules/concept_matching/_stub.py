@@ -17,6 +17,7 @@ class MyConceptMatcher(ConceptMatcher):
         nl_query : free text typed by the user
 
         Must return a list of {"uri": str, "label": str | None, "feature": str},
-        where feature is one of the shared feature keys (type | material | place).
+        where feature is one of the shared feature keys (type | material | place),
+        or context for themes, which the find queries leave out (DESIGN.md §20.1).
         """
         raise NotImplementedError
