@@ -46,7 +46,7 @@ The matcher turns your keywords into concepts of the museum's thesaurus. Your se
 
 ## Abstract themes: what the matcher does with them
 
-The themes evaluation ([documentation/evaluation/themes/](../../documentation/evaluation/themes/)) searched five themes that no catalogue field encodes:
+The themes evaluation (kept locally in `documentation/evaluation/themes/`, not in the repository) searched five themes that no catalogue field encodes:
 - jealousy: *afgunst, jaloezie, boze oog, Marokko*;
 - father and son: *vader, zoon, erfstuk, Java*;
 - inequality: *slavernij, slaven, plantage, status, Suriname*;

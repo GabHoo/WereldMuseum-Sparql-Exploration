@@ -6,3 +6,6 @@ saved_selections.json
 *.log
 .DS_Store
 .cache/
+
+# Evaluations stay local: never pushed (reports, verdicts, scripts)
+documentation/evaluation/

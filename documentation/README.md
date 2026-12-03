@@ -314,7 +314,7 @@ The alternatives get no fixed share. They come in as far as their relevance and 
 
 The evaluation of 30 November (three searches with abstract themes, first 30 cards, judged against a rubric written beforehand) points the same way. At s = 0.5, `by_query` showed 22, 7 and 12 on-theme cards from the searched place; `pooled` showed 8, 6 and 7. `by_query` keeps the main query in view (about half the cards) and puts each alternative's best objects first. It costs a little diversity: a Shannon index of 1.87 against 2.18 in the Winti search. Hence the default.
 
-A second evaluation, with the text query and simulated feedback, is in [evaluation/summary.md](evaluation/summary.md).
+A second evaluation, with the text query and simulated feedback, was run too; its files are kept locally in `documentation/evaluation/`, not in the repository.
 
 At s = 0 the two agree: no alternative queries run, and q₀ is sorted by relevance.
 
@@ -586,9 +586,9 @@ The text query itself takes 2.7–9.9 s cold, in parallel with the other queries
    - **`POOL_LIMIT`**: random order or paging when the main query has more matches (§4).
 3. **Extensions:** more kinds of alternative queries (relaxation, provenance, curated sets, description-driven; §4) and adaptive source weights (§8.3).
 4. **Evaluation:** competency questions (example searches where surprise finds what the main query cannot) and the measures below.
-   - *30 November, done:* three abstract themes (Winti amulets in Suriname, Akan funerals in Ghana, initiation in the Sepik), the plain search and an expert regex against the text query at s = 0, 0.25, 0.5 and 1, with three chunks of simulated feedback. Reports, protocol, verdicts and scripts: [evaluation/](evaluation/README.md); results in [evaluation/summary.md](evaluation/summary.md).
-   - Still to do: the human check of the AI judge ([evaluation/human_check.csv](evaluation/human_check.csv)).
-   - *1 December, done:* five abstract themes (jealousy, father and son, inequality, manual labour, gezelligheid), the plain search against the text query at s = 0 and 0.5, first chunk only ([evaluation/themes/](evaluation/themes/)). The text query did most of the work; two themes failed for technical reasons.
+   - *30 November, done:* three abstract themes (Winti amulets in Suriname, Akan funerals in Ghana, initiation in the Sepik), the plain search and an expert regex against the text query at s = 0, 0.25, 0.5 and 1, with three chunks of simulated feedback. Reports, protocol, verdicts and scripts are kept locally in `documentation/evaluation/`, not in the repository.
+   - Still to do: the human check of the AI judge (`documentation/evaluation/human_check.csv`, local).
+   - *1 December, done:* five abstract themes (jealousy, father and son, inequality, manual labour, gezelligheid), the plain search against the text query at s = 0 and 0.5, first chunk only (`documentation/evaluation/themes/`, local). The text query did most of the work; two themes failed for technical reasons.
    - *2 December:* the chat assistant suggests searches, thesaurus terms and perspectives from the description, the search, the kept objects and the thesaurus around them (§8.2); any language model with an OpenAI-style API through `.env`; errors shown in the chat.
    - *2 December, fixed after it:* the matcher keeps the concept the word names (*Japan*, *Marokko*); a failing q₀ no longer stops the search; the page says when a query failed, found nothing or did not run. Details and what is still open: `modules/concept_matching/README.md`, "Abstract themes".
 
