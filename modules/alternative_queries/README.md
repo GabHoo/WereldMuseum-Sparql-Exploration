@@ -13,7 +13,7 @@ Every query of a search is a **source** (`Source` in `base.py`): an id, a label 
 
 - **Each side's share is split equally over its sources** by the sampling (`modules/sampling.py`), however many objects they found. A source that runs out hands its share to the others on its side.
 - **An object found by several sources belongs to the first:** your search, then the text query, then the alternatives in order. That is the tag it gets.
-- **The share holds per chunk too.** Before any feedback the feed follows the sampled order. After feedback, a share s of every chunk still follows it ("surprise cards", `documentation/README.md` §7.1), so the alternatives don't disappear when your keeps all come from your search.
+- **The share holds per chunk too.** Before any feedback the feed follows the sampled order. After feedback, a share s of every chunk still follows it ("surprise cards", `DESIGN.md` §7.1), so the alternatives don't disappear when your keeps all come from your search.
 
 ## Broader (`ALTERNATIVE_QUERIES=broader`)
 
@@ -59,7 +59,7 @@ your search · 40 in pool   your words in the records: amulet · 28 in pool   br
 
 ## Adding another kind
 
-Copy `_stub.py`, implement `generate(concepts, main_ids) -> list[Source]`, add it to `REGISTRY["alternative_queries"]` in `config.py`, and set `ALTERNATIVE_QUERIES`. Ideas (`documentation/README.md` §4):
+Copy `_stub.py`, implement `generate(concepts, main_ids) -> list[Source]`, add it to `REGISTRY["alternative_queries"]` in `config.py`, and set `ALTERNATIVE_QUERIES`. Ideas (`DESIGN.md` §4):
 - provenance (same collector or acquisition);
 - curated sets (`la:member_of`);
 - concepts whose labels are close to the description;

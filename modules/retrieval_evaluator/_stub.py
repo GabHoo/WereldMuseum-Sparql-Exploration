@@ -36,7 +36,7 @@ class MySurpriseCalculator(SurpriseCalculator):
 class MyRetrievalEvaluator(RetrievalEvaluator):
     """
     Stub — copy this file, wire your parts, implement score(). The app does
-    not call evaluators (DESIGN.md §5): run yours offline on an export, like
+    not call evaluators (DESIGN.md §20.8): run yours offline on an export, like
     the CLI in diversity_evaluator.py.
     """
 

@@ -1,6 +1,6 @@
 """
 RerankStrategy — decides which of the working pool's unseen objects the feed
-shows next (documentation/README.md §7.1).
+shows next (DESIGN.md §7.1).
 
 Without feedback it follows the sampled order: the pool comes from /search in
 the order the sampling drew (modules/sampling.py), so the first unseen

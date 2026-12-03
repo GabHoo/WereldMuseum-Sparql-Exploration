@@ -1,181 +1,872 @@
-# Exhibition Curation Tool — Design Document
+# Exhibition Curation Tool — Design
 
-> **Since phase 1 (November 2026)** the search runs as a funnel:
-> 1. keywords, description and a surprise slider;
-> 2. the main query plus alternative queries;
-> 3. a text score per candidate (its metadata vs. the description);
-> 4. surprise-aware sampling by that score into a working pool held in a server-side search session;
-> 5. an infinite-scroll feed.
+> How the tool works and why (Part I), the Wereld Museum dataset it runs on (Part II), and the modules, data formats and API (Part III). Installing and running it: [README.md](README.md). Details of single modules are in the README of their folder: [concept_matching](modules/concept_matching/README.md), [text_query](modules/text_query/README.md), [alternative_queries](modules/alternative_queries/README.md), [chat_model](modules/chat_model/README.md).
 >
-> That part is documented in [`documentation/README.md`](documentation/README.md) (Part I, the sections marked *Implemented*), together with a description of the dataset (Part II). This file still describes the modules phase 1 did not change; the sections it changed are corrected below or point there.
+> Sections marked **Implemented** describe the code as built (December 2026). Everything else is a proposal. Open choices are marked **Decision** and collected in §12.
 
-## Vision
+**Part I — How it works**
+[1 Why](#1-why) · [2 Overview](#2-overview) · [3 Inputs](#3-inputs) · [4 Retrieve](#4-stage-1--retrieve-candidates-text-only) · [5 Sample](#5-stage-2--sample-n) · [6 Multimodal](#6-stage-3--multimodal-enrichment) · [7 Explore and select](#7-stage-4--explore-and-select) · [8 Feedback loops](#8-feedback-loops) · [9 State and API](#9-state-and-api) · [10 Cost](#10-cost-budget) · [11 Status](#11-status-and-next-steps) · [12 Open decisions](#12-open-decisions)
 
-A modular, graph-agnostic tool that helps museum curators build exhibitions by querying a collection in natural language, exploring results interactively, and exporting a curated set of artifacts. Every processing step is a **pluggable module** behind a stable interface — implementations can be swapped without touching anything else.
+**Part II — Dataset**
+[13 Source](#13-source) · [14 Data model](#14-data-model) · [15 Size and coverage](#15-size-and-coverage) · [16 Pool sizes](#16-how-big-a-search-gets) · [17 Quirks](#17-quirks-that-matter-for-the-tool) · [18 What the metadata leaves out](#18-what-the-metadata-encodes-and-leaves-out)
 
----
-
-## User Flow
-
-```
-User types keywords, a description and sets surprise s (0 … 1)
-        │
-        ▼
-  [QueryGeneration] ──▶ main find query q0 (SELECT DISTINCT ?artifact … LIMIT POOL_LIMIT)
-        │   concept_query: [ConceptMatcher] text ──▶ concepts {uri, label, feature},
-        │                  each expanded below itself first ([ConceptHierarchy], cached)
-        │
-        ├─ always: [TextQuery] ──▶ the keywords as words in titles and descriptions, within the
-        │          searched places and materials (words: every keyword but places and materials)
-        ├─ s > 0: [AlternativeQueries] ──▶ q1 … qk (broader: one per searched feature,
-        │          the broader concept minus the original, climbing until it adds new objects)
-        ▼
-  [KnowledgeBase] ──▶ artifact URIs per query ──▶ [ArtifactFetcher] (parallel batches)
-        ──▶ candidate pool: Artifact objects, each tagged with the queries that found it
-        │
-        ▼
-  [TextRelevance] description ⋅ metadata text ──▶ z per candidate (short records shrunk)
-        │
-        ▼
-  sampling (SAMPLING): by_query = share s per query, each query best first;
-  pooled = every candidate by text score at temperature τ(s) ──▶ working pool (WORKING_POOL_SIZE,
-        │                                      sampled order), held in a [SearchSession]
-        ├─▶ [Embedding] vectors per object (optional, background, cached)
-        ▼
-  [SelectionStrategy] (rerank): the next cards in the sampled order ──▶ first feed chunk
-        │
-  User scrolls the feed, keeps (✓) or rejects (×) cards     [RunLogger] ← records search,
-        │                                                      chunks, exports, chat
-        ├─ near the end ──▶ /feed/next: the strategy picks the next N unseen objects,
-        │                  re-ranked by the feedback so far, a share s still in the
-        │                  sampled order (cards shown never change)
-        │
-        └─ enough kept ─┬─▶ [Exporter] ──▶ JSON download
-                        ├─▶ [ExhibitionBuilder] ──▶ exhibition page (← back to selection)
-                        └─▶ [CurationAssistant → ChatModel] ──▶ chat about the selection
-```
+**Part III — Modules and reference**
+[19 Architecture](#19-architecture) · [20 Module reference](#20-module-reference) · [21 Data formats](#21-data-formats) · [22 Files](#22-files)
 
 ---
 
-## Module Specifications
+# Part I — How it works
 
-| # | Module | Env var | Interface |
-|---|--------|---------|-----------|
-| 1 | QueryGeneration | `QUERY_GENERATION` | `convert(nl_query, context) -> str` |
-| 2 | ConceptMatcher | `CONCEPT_MATCHER` | `match(nl_query) -> list[dict]` (used inside `concept_query`) |
-| 3 | KnowledgeBase | `KNOWLEDGE_BASE` | `execute(sparql) -> list[dict]` |
-| — | TextQuery | `TEXT_QUERY` | `generate(keywords) -> Source \| None`: the keywords as words in the records, the second query on the main side (`modules/text_query/README.md`) |
-| — | AlternativeQueries | `ALTERNATIVE_QUERIES` | `generate(concepts, main_ids) -> list[Source]`: the surprise side, only when s > 0 (`modules/alternative_queries/README.md`) |
-| — | ArtifactFetcher | `ARTIFACT_FIELDS_FILE` | `fetch(ids) -> list[Artifact]` (infrastructure, configured per graph) |
-| 4 | SelectionStrategy | `SELECTION` | `select(pool, n, history) -> list[dict]` (`random` \| `clustering` \| `rerank`) |
-| 5 | RetrievalEvaluator | — | `score(pool, query_features) -> dict` (offline CLI only; the app does not call it) |
-| 6 | Exporter | `EXPORTER` | `export(items, meta) -> bytes` |
-| 7 | RunLogger | `LOG_FILE`, `LOG_CONSOLE` | infrastructure, not pluggable |
-| 8 | ExhibitionBuilder | `EXHIBITION_BUILDER` | `build(export_data) -> str` (HTML page), optional `render(...)` |
-| 9 | ChatModel | `CHAT_MODEL` | `chat(messages) -> str` (used by the CurationAssistant, optional) |
-| — | CurationAssistant | `CHAT_CONTEXT_FIELDS` | `reply(message, items, exhibition_theme, *, keywords, concepts, negatives, history) -> str` (infrastructure around the ChatModel) |
-| — | Embedding | `EMBEDDING` | `ObjectEncoder.encode(objects) -> [{view: vector}]` behind an `EmbeddingService` (optional; object vectors for `clustering` / `rerank`, §4) |
+## 1. Why
 
-All ABCs live in `modules/base.py` (RetrievalEvaluator sub-interfaces in `modules/retrieval_evaluator/base.py`, the ObjectEncoder in `modules/embedding/base.py`).
+Curators exploring a collection rarely start with a fixed question. The question sharpens as they see objects ("berrypicking", Bates 1989), and the most useful objects are often ones they would not have thought to ask for. A tool that only answers the first query keeps the curator inside their starting point.
 
-### 1. QueryGeneration
+The collection's metadata adds a second limit. The Wereld Museum's records were largely produced in a colonial context:
+- objects are classified with the museum's own Dutch thesaurus;
+- they are attributed to places and "cultures" rather than to people (a maker is recorded for about 8 % of records, §18);
+- they are described unevenly;
+- they were photographed selectively.
 
-Converts user input into a SPARQL **find** query for the target graph. This is the module `app.py` talks to on `/search`. It only decides *which* artifacts match; their metadata is fetched afterwards by the ArtifactFetcher, so query generators never deal with display fields.
+A keyword search through this thesaurus retrieves what the institution's categories make findable. Any score based on that text favours well-documented objects.
 
-| | |
-|--|--|
-| **Input** | `nl_query: str` — the user's free-text input |
-| | `context: dict` — optional per-call data for implementations that need it (ConceptQuery ignores it) |
-| **Output** | `str` — a SPARQL `SELECT DISTINCT ?artifact` query; the `?artifact` column must hold artifact URIs, and `LIMIT` therefore counts artifacts |
+The design responds on three fronts:
+
+- **Several ways in.** Keywords go through the thesaurus, which is the institution's view. The same keywords are also looked up as words in the objects' own records, which reaches objects catalogued under other types. A free-text description scores objects in the curator's own words, outside the thesaurus categories. Images add what objects look like, independent of how they were catalogued.
+- **Controlled surprise.** One knob, *s*, decides how far the tool strays from the keywords and from the curator's own feedback. It mixes in objects found by alternative queries, flattens the sampling, and keeps a share of every chunk free of feedback.
+- **The curator stays in the loop.** Every selection steers what is shown next. The chat assistant suggests new directions; the curator decides what to search.
+
+## 2. Overview
+
+![The funnel: each step narrows the pool through another modality](documentation/figures/funnel.drawio.png)
+
+*Figure 1. The funnel. Each stage narrows the pool through another modality, steered by another input of the curator (left). Surprise s lets objects in from beside the funnel at three stages (right, dashed).*
+
+The stages run from cheap to expensive: keywords narrow by metadata (thesaurus concepts and words in the records), the description by text, and keeps and rejections by image and text.
+
+| Stage | Works on | Modality | Cost per object (§10) |
+|---|---|---|---|
+| 1 Retrieve | 10³–10⁴ candidates | text metadata | ~4 ms to fetch |
+| 2 Sample | the same candidates | text | ~3 ms (mpnet) |
+| 3 Multimodal | N ≈ 300 | image + text | ~0.1–0.8 s, in the background |
+| 4 Explore and select | the N objects | two views: feed and map | — |
+
+There are two loops:
+- Keeps and rejections re-rank what the feed shows next (§7.1).
+- The chat assistant suggests new searches, thesaurus terms and perspectives; the curator decides what to type (§8.2).
+
+### From search to card, step by step (Implemented)
+
+1. **Queries.** The keywords become thesaurus concepts (§4).
+   - **Your search** (q₀) asks for objects catalogued under all of them.
+   - **The text query** looks the keywords up as words in the objects' titles and descriptions, within the places and materials you gave.
+   - When s > 0, the **alternative queries** ask for objects one concept broader.
+2. **Candidates.** All objects found go into one list. Each remembers the first query that found it (its *group*), in this order: your search, the text query, the alternatives. Objects without an image are dropped.
+3. **Text score.** Every candidate's metadata text is compared with the description (§5.1).
+4. **Sampling, once per search** (§5.2). Each position in the order first draws a query, then takes that query's most relevant object not drawn yet:
+   - your search and the text query share 1 − s;
+   - the alternatives share s.
+
+   The first 300 objects of this order are the *working pool*.
+5. **The feed** (§7.1) shows the working pool in chunks, in the sampled order, until you keep or reject something. From then on, a share 1 − s of every chunk is ranked by your feedback, and a share s keeps following the sampled order (*surprise cards*). Cards already shown never change. **The map** (§7.2) shows the same pool, placed by similarity.
+
+### What the surprise knob *s* does
+
+| Where | s = 0 | s = 0.5 | s = 1 |
+|---|---|---|---|
+| Alternative queries (§4) | not run | run | run |
+| Sampling: the alternatives' share of the order (§5.2) | none | half | all (your search and the text query come after them) |
+| Feed after feedback: share of surprise cards per chunk (§7.1) | none: fully steered by your keeps | half | all: your keeps have no effect |
+
+The text query does not depend on *s*: it runs at every level, on the main side with your search.
+
+### Two kinds of vectors
+
+They are easy to mix up:
+
+| Vectors | Of what | Used for | When |
+|---|---|---|---|
+| **Text score** (`RELEVANCE_MODEL`, mpnet) | the description, and each candidate's metadata text | ordering each query's objects, best first, before any feedback (§5) | every candidate, during the search |
+| **Object vectors** (`EMBEDDING`: `multimodal` = image + text, or `metadata_text`) | each working-pool object | comparing unseen objects with what you kept or rejected (§7.1); placing objects on the map (§7.2) | in the background, only for the working pool |
+
+## 3. Inputs
+
+| Input | Used in | Role |
+|---|---|---|
+| **Keywords** | stage 1: thesaurus concepts for your search; the same keywords as words in the records (text query) | *what* to fetch: the institution's categories, plus the records' own words (§4) |
+| **Description** | stage 2 (text score) | *which* of the fetched objects to favour, in the curator's own words |
+| **Surprise** *s* ∈ [0, 1] | stage 1 (alternative queries), stage 2 (sampling), stage 4 (feed) | *how far to stray* from the keywords and from your own feedback (table in §2) |
+
+Without a description, the keywords also serve as the description text.
+
+## 4. Stage 1 — Retrieve candidates (text only)
+
+**Retrieval in steps** (Implemented). Every query to the endpoint is stopped after about 57 s (§17), so retrieval is split into several small queries instead of one big one. The first image is downloaded only after sampling, for the working pool:
+
+| Step | What happens | Queries to the endpoint | Result | Measured |
+|---|---|---|---|---|
+| 1 Concepts | the keywords are matched against the thesaurus files (ConceptMatcher, [`modules/concept_matching/README.md`](modules/concept_matching/README.md)) | one small query per concept, to find its feature (type, material, place, or context for themes); cached | concepts per feature | < 1 s |
+| 2 Expand | each concept becomes itself plus everything below it (`modules/concept_hierarchy.py`) | one per concept; cached while the server runs | concept URIs | 0.1–1 s, then free |
+| 3 Find | q₀, the text query and, when s > 0, the alternative queries. An alternative that climbs adds a parents query, an expansion and a find query per level | one per query | **object URIs only**, at most `LIMIT` | 0.2–12 s; the text query 2.7–9.9 s |
+| 4 Metadata | the ArtifactFetcher fetches title, type, material, place, description, … and the image links of those URIs. q₀'s fetch runs while the text query and the alternatives run | one per 100 URIs, 8 in parallel (`FETCH_WORKERS`); one UNION branch per field in `artifact_fields.json` | text metadata and image URLs | ~4 s per 1,000 objects |
+| 5 Filter | objects without an image link, or whose images are all known placeholders, are dropped | none | the candidates | — |
+| — | *text score and sampling (§5): no queries* | | the working pool (N ≈ 300) | |
+| 6 Images | thumbnails of the working pool, downloaded on the server in feed order; multimodal vectors in the background (§6) | none: HTTP downloads from `collectie.wereldculturen.nl`, 0.5–3 MB per original | thumbnails on disk | 0.3–1 s each, 4 at a time |
+
+**Why the image check is in step 5.** A find query that asks for objects *with an image link* makes the endpoint follow the image path for every match, and for a concept with thousands of matches that times out: "masker" (2,148 matches) took more than 57 s with the check and 1–12 s without. The check runs on the fetched metadata instead, which contains the image links anyway. As a result, `LIMIT` also counts objects without an image: of the first 1,000 masks, 962 have one.
+
+A new search cancels the previous search's thumbnail downloads as soon as it starts, so they don't slow down its queries.
+
+**Main query q₀** (**Implemented**). The `concept_query` find query with `LIMIT` = `POOL_LIMIT` (default 1,000). A single concept already matches thousands of objects (§16): *maskers (kleding)* 2,148, costume by function 6,422, the place *Ivoorkust* 722.
+
+Each concept is expanded first with a separate, cached query (`modules/concept_hierarchy.py`), and the find query lists the concepts directly; long queries are sent as POST. Letting the endpoint walk the thesaurus with `skos:narrower*` inside the query gives the same results, far more slowly:
+
+| Query form | "masker, Ivoorkust" | Its broader variants |
+|---|---|---|
+| `skos:narrower*` inside the query | 26 s | timeouts (57 s) |
+| concepts expanded first | 0.2–1.3 s | 0.2–13 s |
+
+`LIMIT` without `ORDER BY` returns rows in the store's internal order. That is not a random sample, and it may lean toward particular acquisitions. When q₀ has more matches than `POOL_LIMIT`, we should either order randomly (`ORDER BY RAND()`, cost to be measured) or page through every match. **Decision:** the value of `POOL_LIMIT`, and random order or paging.
+
+**When a query gives nothing** (**Implemented**).
+- If q₀ fails (the endpoint gives up after about 57 s, e.g. when theme words add many types), the search goes on with the text query and the alternatives. Only when they find nothing either does the curator get the error.
+- A line under the query chips says when q₀ failed or found nothing, or when the text query did not run (no place or material to search within, or it failed). q₀'s chip then reads "no answer", with the error on hover.
+
+**Text query: your keywords as words in the records** (**Implemented**, `TEXT_QUERY=words`; details in [`modules/text_query/README.md`](modules/text_query/README.md)). q₀ finds what the museum *catalogued* under your concepts. A theme often cuts across those catalogue types:
+- Winti objects that protect against evil spirits are catalogued as *magische objecten* or *bezweringsattributen*, not as *amuletten*;
+- Akan mourning cloths are shoulder cloths;
+- sacred flutes are flutes.
+
+Their records do say what they are for ("Magische bezem, waarmee de wintipriester … boze geesten verjaagt"). So the text query looks your keywords up as words in the objects' titles and descriptions:
+
+| Keywords | Kept as constraint | Looked for as words |
+|---|---|---|
+| `amuletten, Suriname` | Suriname | amulet |
+| `grafbeelden, Ghana, begrafenis, rouw` | Ghana | grafbeeld, begrafenis, rouw |
+| `Oceanië, rouw, familie` | Oceanië | rouw, familie |
+
+**Everything except the type.** Places and materials stay constraints; every other keyword, including the object type, becomes a word to look for.
+1. **The type is how the museum classified an object, and a theme cuts across classifications.** Keeping it as a constraint would only return objects q₀ already has (same type, same place).
+2. **As a word, the type is not lost.** `amuletten` becomes *amulet*, so a record that *mentions* amulets is found whatever its type, e.g. white clay "gebruikt voor het insmeren van amuletten", catalogued as a magical object.
+3. **Place and material are meant literally:** they are facts of the object, not catalogue choices.
+4. **They also keep the query small enough to finish.** Without one, it would read the whole collection: 5,000–21,000 matches for one theme, about 40 s, close to the 57 s limit. Keywords without a place or material therefore get no text query.
+
+**Which keywords are words.** Each keyword word is matched on its own against the thesaurus:
+- **a constraint** if at least half of its concepts are places or materials;
+- **a word** otherwise: types (*rouw* → *rouwkleding*), themes (*begrafenis*), or nothing at all (*grief*).
+
+Themes are the thesaurus's *Functie en Context* concepts. No object has them as its type, so q₀ ignores them and only the text query uses them.
+
+**How words match** (`modules/words.py`, the same rule as the thesaurus matcher):
+- Plural endings are cut off (*amuletten* → *amulet*).
+- Words of 5+ letters match anywhere, so also inside compounds (*dansmasker*). This also brings noise: English *anger* matches *hangers* and *Tangerang* (`modules/concept_matching/README.md`).
+- Shorter words match only at the start of a word: *rouw* finds *rouwkleed*, not *vrouw*.
+
+**Type the words in Dutch.** The records are Dutch. Within the place, English words found 20 (Ghana) and 17 (Suriname) objects; Dutch words found 90 and 160.
+
+**In the feed** the text query is on the *main side* with q₀. The two share 1 − s, and when q₀ runs out (Ghana: 3 objects) the text query takes over its share (§5.2). It runs at every *s*, so s = 0 means "your search and your words".
+
+**Alternative queries q₁ … q_k** run only when s > 0, in parallel with fetching q₀'s metadata (details in [`modules/alternative_queries/README.md`](modules/alternative_queries/README.md)). Each query, q₀ and the text query included, is a *source*:
+- **Every object remembers the sources that found it.** Its tag shows the first: your search, then the text query, then the alternatives.
+- **Every source is on a side.** q₀ and the text query are the *main side*; the alternatives are the *surprise side*. The sampling in §5 gives the sides 1 − s and s, whatever the sources find.
+
+**Implemented: one concept broader** (`ALTERNATIVE_QUERIES=broader`, `modules/alternative_queries/broader.py`). There is one alternative per feature the keywords searched on. That feature's concept is replaced by its broader concept, and the other features stay as searched. The alternative asks for the broader concept *minus* the original (the siblings and everything below them), so its `LIMIT` is spent on objects q₀ did not find.
+
+One level up can add almost nothing, so the alternative climbs one level at a time:
+- until it adds at least `ALTERNATIVE_MIN_NEW` (50) new objects;
+- for at most 3 levels;
+- never up to a top concept of the thesaurus, which would mean "any type".
+
+Measured for "masker, Ivoorkust" (q₀: 63 objects):
+
+| Alternative | Levels up | New objects |
+|---|---|---|
+| type: *kleding naar functie* ∧ Ivoorkust | 1 | 1 → keep climbing |
+| type: *kleding* ∧ Ivoorkust | 2 | 53 ✓ |
+| place: masks ∧ *Guinee-kust* | 1 | 91 ✓ |
+
+Unlike dropping a constraint, this also works for a single keyword: "Suriname" broadens to *Zuid-Amerika*.
+
+Other kinds for later, all cheap to build from the graph:
+
+| Kind | Example for "masker, Ivoorkust" | Graph route |
+|---|---|---|
+| Relaxation: drop one constraint | all masks; all objects from Ivoorkust | leave out one feature block of q₀ |
+| Siblings in the thesaurus | objects under the same parent concept as *maskers* | `skos:broader`, then `skos:narrower*` |
+| Cross-feature | the same place, other object types | keep the place, vary the type |
+| Provenance | objects from the same collector, expedition or acquisition | `P24i_changed_ownership_through` → `P23_transferred_title_from` or `P9i_forms_part_of` |
+| Curated sets | objects the museum grouped into the same story (196 sets, 51,124 objects) | `la:member_of` |
+| Description-driven | concepts whose labels are close to the description | embed the thesaurus labels, take nearest neighbours |
+| Assistant-proposed | keywords the curator accepted in the chat (§8.2) | through the ConceptMatcher |
+
+They plug into the same module type (`modules/alternative_queries/`; copy `_stub.py`):
+
+```python
+class AlternativeQueries(ABC):
+    def generate(self, concepts, main_ids) -> list[Source]: ...
+# Source: id, label shown to the curator (e.g. "broader place: Guinee-kust"),
+#         the find query (SPARQL), and the artifact URIs it found
+```
+
+The label matters: the page lists the queries above the feed, and each card from another query than your search carries its label, so the curator can see *why* an object is in the pool. In the row of queries, "broader place: Midden- en Zuid-Amerika (2 levels up) · 119 in pool" means that this alternative has 119 objects in the working pool (hover for found and candidates).
+
+**Known problem: grouping nodes.**
+- The thesaurus has about 409 guide terms labelled "… naar …" ("Culturele herkomst naar regio"). They only sort the list below them, and no object is catalogued with them.
+- An alternative that climbs into one can mean "anything". For `Africa`, the broader place became every other region: 416 objects against q₀'s 18.
+- It can also be right: the Winti objects come from *objectgenres naar functie* ∧ Suriname.
+- **Decision** (§12): don't climb into a guide term for a single keyword.
+
+**Fetch** (step 4 above). q₀, the text query and the alternatives return URIs only. The ArtifactFetcher then fetches the objects' text metadata and image links in parallel batches of 100 (`FETCH_WORKERS`). Measured: 1,000 objects in 2.5–4.9 s with 8 batches in parallel.
+
+## 5. Stage 2 — Sample N
+
+This stage gives every candidate a score and then *samples* from them. At s = 0 the sample is a ranking by score. The higher *s*, the less the score fixes an object's place, and at s = 1 it plays no part. The curator's feedback re-ranks later (§7.1).
+
+### 5.1 Text score (Implemented: `modules/relevance.py`)
+
+Each candidate becomes one line of text, using `metadata_linearization` (e.g. `title · type · material · place · intended use · description`). That line is embedded once and cached per object. The description is embedded as a query, and the relevance of object *i* is
+
+$$r_i = \cos\big(e(\text{description}),\ e(\text{text}_i)\big)$$
+
+This relevance is then standardised over the candidate pool ($z_i$ = r_i minus the pool mean, divided by the pool standard deviation), so the temperature below works on a fixed scale.
+
+If the curator changes the description later, only that one sentence is embedded again. The object vectors stay the same, so re-scoring 5,000 objects is a single matrix product and takes no noticeable time.
+
+**Decision: which text model.**
+- *mpnet* (used now): ~3 ms per object, but its vectors live in a different space from the image vectors.
+- *EmbeddingGemma 2, text only*: ~15 ms per object, in the same space as the stage-3 image vectors.
+
+Recommendation: mpnet for stage 2, and EmbeddingGemma 2 from stage 3 on, where relevance is computed again anyway.
+
+**Thinly documented objects.** An object described only as "kokosnoot · Liberia" gets a less reliable score than one with a page of description. Sampling by raw relevance would push such objects down, which reproduces the documentation gap this design is meant to counter. The fix (Implemented): shrink short texts' scores toward the pool mean,
+
+$$z_i \leftarrow \lambda_i\, z_i, \qquad \lambda_i = \frac{\ell_i}{\ell_i + \ell_0}$$
+
+where $\ell_i$ is the length of the text in tokens and $\ell_0 \approx 20$–$30$. At this stage such objects are then neither buried nor boosted.
+
+**Limitation.** Not buried is not the same as not penalised. The shrinkage keeps a short record at the pool mean, but the sampling still favours high scores. With `by_query` (§5.2) each query shows its objects strictly by score, so a short record at the mean comes after every better-scoring record of its query. With `pooled` at s = 0.25 (τ = 1/3), a well-matching long record (z ≈ 2) is about 400× more likely per draw than a short record at the mean; at s = 0.5 (τ = 1), about 7×. So at low surprise, short records enter the working pool, and the feed, after the well-documented matches; for masks that is the 43 % of records without a description (§15). Images cannot correct this here, because this stage runs over thousands of candidates. They count only later, once the curator gives feedback on the working pool's image + text vectors (§7.1). With `pooled`, a higher *s* flattens the temperature and gives short records more room; with `by_query`, it only moves cards between queries. Considered and not built: scoring each record only against records of similar length, treating short records' scores as uncertain, and adding broader thesaurus labels to short texts.
+
+### 5.2 Surprise-aware sampling (Implemented: `modules/sampling.py`)
+
+Each object belongs to one *group*, the first query that found it:
+- q₀: every object that q₀ found, even if another query found it too;
+- the text query: the objects it found and q₀ did not;
+- one group per alternative query, for the rest.
+
+q₀ and the text query are the *main side*; the alternatives are the *surprise side*.
+
+The group gives the tag on the card (§7.1). Whether it also steers the sampling depends on the method. There are two methods, switched with `SAMPLING` in `.env`, and both put *all* candidates in one order.
+
+**`by_query` (default): a share per query.** Every position first draws a query, then takes *that query's most relevant object not drawn yet*. The main side gets $1 - s$ and the surprise side $s$, each split equally over its queries:
+
+| s | q₀ | Text query | Each of 2 alternatives |
+|---|---|---|---|
+| 0 | 50 % | 50 % | — (they don't run) |
+| 0.25 | 37.5 % | 37.5 % | 12.5 % |
+| 0.5 | 25 % | 25 % | 25 % |
+| 1 | 0 % (after the alternatives) | 0 % | 50 % |
+
+Without a text query, q₀ has the main side to itself: at s = 0.5, 50 % against 25 % for each alternative.
+
+- **A query that runs out hands its share to the others on its side.** In the Ghana search q₀ has 3 objects; after them, the text query has the main side to itself. A side that runs out hands everything to the other side.
+- **The shares hold at every position, whatever the queries' sizes.** 5,000 main-query objects don't drown 200 alternative ones, and a third alternative query doesn't raise the alternatives' total share. At N = 300 and s = 0.3 there are 90 ± 8 alternative objects (checked in `tests/test_sampling.py`, also for positions 270–300).
+- **No temperature is involved:** within a query, the order is by relevance. Sampling *within* each query, at a temperature rising with *s*, was tried and buried the alternatives' best objects: in the Winti search ("amuletten, Suriname"), 10 Winti objects among the broader type query's 12 most relevant were spread as deep as position 205.
+
+**`pooled`: one pool, by relevance.** All candidates are sampled together, whichever query found them. The sample is drawn without replacement from $\text{softmax}(z/\tau)$, using the Gumbel-top-k trick (Kool et al. 2019): $\text{key}_i = z_i/\tau + G_i$ with $G_i \sim \text{Gumbel}(0,1)$, then sort by key. Surprise flattens the distribution:
+
+$$\tau(s) = \tau_{½}\,\frac{s}{1-s}$$
+
+| s | τ (τ½ = 1) | A strong match (z = 2) against an average object (z = 0), per draw | Order |
+|---|---|---|---|
+| 0 | 0 | — | sorted by relevance |
+| 0.25 | 0.33 | 400× more likely | almost by relevance |
+| 0.5 | 1 | 7× | relevance still counts |
+| 0.75 | 3 | 2× | nearly flat |
+| 1 | ∞ | 1× | uniform random: relevance is ignored |
+
+The alternatives get no fixed share. They come in as far as their relevance and their number allow.
+
+**What the choice changes.** The table below is a replay on the saved candidates of two searches (40 seeds; the first 30 cards). "Winti" counts the alternative objects whose record mentions Winti.
+
+| s | `by_query`: alternatives / Winti | `pooled`: alternatives / Winti |
+|---|---|---|
+| "amuletten, Suriname" (q₀ 40, alternatives 370) | | |
+| 0.25 | 26 % / 3.0 | 69 % / 2.7 |
+| 0.5 | 51 % / 5.0 | 84 % / 1.4 |
+| 1 | 100 % / 6.0 | 90 % / 0.5 |
+| "Africa" (q₀ 18, alternatives 416) | | |
+| 0.25 | 40 % (q₀ runs out after 18) | 89 % |
+| 1 | 100 % | 95 % |
+
+- With `by_query`, *s* sets the alternatives' share directly, and each query shows its best objects first, so the relevant alternatives come at s ≈ 0.5.
+- With `pooled`, *s* acts only through the temperature. The alternatives' share follows their size: a large alternative fills most of the feed at any s > 0. Relevant alternative objects come early at low *s* and are diluted as *s* rises.
+
+Our evaluation (three searches with abstract themes, first 30 cards, judged against a rubric written beforehand) points the same way. At s = 0.5, `by_query` showed 22, 7 and 12 on-theme cards from the searched place; `pooled` showed 8, 6 and 7. `by_query` keeps the main query in view (about half the cards) and puts each alternative's best objects first. It costs a little diversity: a Shannon index of 1.87 against 2.18 in the Winti search. Hence the default.
+
+At s = 0 the two agree: no alternative queries run, and q₀ is sorted by relevance.
+
+**Order.** The working pool keeps this order. The order of *all* candidates is stored: when the feed runs out, the working pool grows with the next N in the same order.
+
+Starting values to tune: `SAMPLING=by_query`, N = 300 (`WORKING_POOL_SIZE`); for `pooled`, $\tau_{½} = 1$ (in standard deviations of *z*; `SURPRISE_TAU`).
+
+The feed (§7.1) shows this order until the curator gives feedback. After that, a share *s* of every chunk keeps following it.
+
+## 6. Stage 3 — Multimodal enrichment
+
+Only the N objects in the working pool get images:
+- thumbnails from the ImageCache, including the placeholder check (§20.7);
+- vectors from the EmbeddingService, which encodes in the background, caches per object and serves by priority (§20.4). With `EMBEDDING=multimodal` these are EmbeddingGemma 2 *fused* vectors (image + text in one input).
+
+The vectors are used for:
+
+| Use | Status |
+|---|---|
+| **Feedback.** Rerank compares unseen objects with the kept and rejected ones (§7.1). With fused vectors, an object can be pulled up because it *looks* like a kept one, whatever its record says | built |
+| **The map** (§7.2) | built (a first version) |
+| **Description vs. image**, before any feedback (below) | not built (§12, decision 12) |
+
+**Description vs. image.** Until the curator keeps something, the feed's order comes from the text score alone (§5). A record like "kokosnoot · Liberia" gets a score near the average: it is not buried, but nothing lifts it either. EmbeddingGemma 2 puts text and images in one space, so the description could also be compared with each object's fused vector:
+
+$$r^{\text{mm}}_i = \cos\big(e_{\text{gemma}}(\text{description}),\ v^{\text{fused}}_i\big)$$
+
+As vectors arrive, the unseen part of the working pool would be sampled again with $r^{\text{mm}}$, so the image can speak for objects whose text is thin from the first chunks on.
+
+**Doubts.** The vectors take minutes, so this would only act some way into the feed. It also cannot help a thin record get *into* the working pool: that is decided over thousands of candidates, where images are far too slow. Not penalising short records therefore has to happen in the text stage (§5.1, §12).
+
+**Cost.** A fused vector takes 0.3–0.8 s per object at 280 image tokens on Apple MPS. For N = 300 that is 1.5–4 minutes; at 70 image tokens it is about 4× faster (≈ 25–60 s). The interface doesn't wait:
+- The feed starts in the sampled order; objects without a vector yet keep their place in it, and rerank already handles them (§7.1).
+- The map waits until half the working pool has vectors, then fills in the rest as they arrive (§7.2).
+
+**Decision:** N, and `EMBEDDING_IMAGE_TOKENS` (proposal: 70 or 140).
+
+## 7. Stage 4 — Explore and select
+
+Two tabs show the same working pool and share one selection. Keeping or rejecting an object in one tab shows in the other.
+
+### 7.1 Feed (Implemented: `SELECTION=rerank`)
+
+The feed is a grid of cards in its own scroll area, so the selection and the chat below stay within reach. It loads *chunks* of k objects (`N_PER_BATCH`, default 9) as the curator nears the end, via `/feed/next`, triggered by scrolling (an IntersectionObserver on a marker below the last card).
+
+**Scrolling vs. re-ranking: only the future changes.** Cards already on screen stay where they are. Each new chunk is chosen from the unseen objects using the scores at that moment, so a keep influences the next chunk and never the cards the curator has already seen.
+
+**Feedback against surprise, in every chunk.** Before the first keep or ×, a chunk is simply the next k unseen objects in the sampled order (§5.2). At a high *s* the first chunks are therefore already varied. After feedback, each chunk is split (`modules/selection/rerank_strategy.py`):
+- a share 1 − s is **ranked**: rerank's best unseen objects by the score below;
+- a share *s* are **surprise cards**: the next unseen objects in the sampled order, whatever the feedback. The share is rounded at random: s = 0.25 of 30 cards gives 7 or 8.
+
+```
+chunk of 10 after a keep, s = 0.3
+ranked:    7 cards   ← most like what was kept (blended with the sampled order)
+surprise:  3 cards   ← the next ones in the sampled order, feedback ignored
+shown shuffled together
+```
+
+**Why.** Without the surprise cards, feedback would eat the surprise: after a few keeps, every chunk would be the objects most like them. With them, every chunk holds a tension between what the curator asked for and some randomness, and *s* sets the balance:
+
+| s | Before feedback | After feedback |
+|---|---|---|
+| 0 | by relevance | ranked by the feedback score; no surprise cards |
+| 0.5 | half from q₀, half from the alternatives, each by relevance | half ranked, half surprise cards |
+| 1 | only the alternatives (`pooled`: uniform random) | only surprise cards: feedback has no effect (`pooled`: every chunk is random) |
+
+With `SAMPLING=by_query` (the default) the surprise cards also bring the alternatives at a share *s* after feedback.
+
+**Rerank's score:**
+
+$$\text{score}_i = (1-\alpha)\, z(\text{prior}_i) + \alpha\, z(f_i), \qquad \alpha = \frac{|F|}{|F| + m}$$
+
+- $\text{prior}_i$ is the object's place in the sampled order (§5.2), earlier = higher. Without feedback (α = 0) the feed simply follows the sampled order.
+- $f_i$ is the feedback score: Rocchio or kNN on the `EMBEDDING` vectors (with `multimodal`, fused image + text), where kept objects pull and rejected ones push. Objects not encoded yet get 0 and keep their place in the order.
+- *F* is the set of encoded feedback objects (kept and not relevant). With m = 3 (`RERANK_PRIOR_WEIGHT`), one keep gives α = 0.25, three 0.5, nine 0.75.
+- **Near-duplicates** (cosine above 0.97, or identical title, type, material, place, date and maker) are never shown in the same chunk, whether ranked or surprise cards. A refused object is skipped for the next one.
+- The chunk is shuffled, so ranked and surprise cards can't be told apart by position.
+
+Without an embedding, rerank keeps the sampled order. The other strategies (`clustering`, `random`) serve as baselines and ignore *s* in the feed; clustering has its own exploration (§20.3).
+
+**Making changes visible** (Implemented):
+- a thin divider before the first chunk after feedback changed the order ("Re-ranked from your 2 kept");
+- a small tag on each card naming the query that found it in one word: **main** (your search), **words** (the text query, green) or the alternative's kind, **broader** (purple). The query's full label ("broader place: Guinee-kust") is in the tag's tooltip and in the detail view;
+- **the detail view:** hovering a card for a moment shows it beside the card with a bigger picture (the whole object, not cropped) and every metadata field the fetcher returned: the query that found it, inventory number, type, material, place, date, maker, dimensions, intended use, acquisition, previous owners and the description. It is for looking only; the card's own ✓ and × stay where they are;
+- a row of the search's queries above the feed, each with the number of its objects in the working pool ("· 119 in pool"; hover for found and candidates).
+
+A card counts as *seen* once it is rendered. Negatives are explicit: the × on a card.
+
+**When feedback takes effect.** The next chunk is requested when the end of the feed comes within 400 px of view, so it is usually loaded while the curator still looks at the last cards. A keep therefore shapes the chunk after the one already loaded below them, and every chunk after that.
+
+### 7.2 Map (Implemented: a first version)
+
+**Layout.** A tab switch at the top of the pool panel, "Feed | Map". Everything around it stays in view and unchanged: the query bar, the matched concepts, the row of queries, the pool statistics, the selection and the chat. Both tabs show the same working pool and write to the same history.
+
+A 2D projection of the working pool's vectors, as a different way to explore the same objects. Which image-based vectors are used matters little (fused, image only, or another vision-language model); the map uses whatever the Embedding module has. Without `EMBEDDING` there is no map.
+
+**What is built** (`modules/map_layout.py`, `GET /map/<search_id>`, the map part of `templates/index.html`):
+- **points:** a small thumbnail per object (128 px, `/thumb?size=128`, made from the cached 480 px one; ~2 KB each);
+- **projection:** t-SNE from scikit-learn on the `EMBEDDING` vectors (cosine), under 1 s for 300 objects; PCA below 10 objects;
+- **zoom and pan:** the mouse wheel, two-finger scroll or a trackpad pinch zooms around the pointer; dragging moves the map; the buttons + − and *fit* do the same. Thumbnails grow more slowly than the map, so zooming in spreads them apart;
+- **hover:** the thumbnail grows and the detail view appears beside it (§7.1: the bigger picture and every metadata field), with the same ✓ and × as a feed card. A long description scrolls inside it. An object kept or rejected on the map counts as seen, so the feed won't show it later. Hovering alone doesn't count;
+- **background:** light depot shelving (uprights and boards), one bay repeated without end. It moves at half the map's speed and grows slower than the thumbnails, so it reads as the back wall of a depot rather than as a grid the objects sit on;
+- **marks:** a green ring when kept, faded when not relevant. The border is green for the text query and purple for an alternative query, as on the feed cards.
+
+**Stability.** Positions are computed once per working pool and never move. A map that rearranges itself destroys orientation.
+- The first layout waits until half the working pool has a vector (a pool of 20 or fewer waits for all of it). Until then the map shows how many are ready.
+- Objects whose vector arrives later, and objects that join when the pool grows, are placed at the similarity-weighted mean position of their 5 most similar placed objects, with a small random jitter so they don't pile up on one spot. That works with any projection and needs no re-layout.
+- The positions are saved in the search session, so a reload or a server restart shows the same map.
+- The page asks for new points every 3 s (`?from=k`: only the points after the first k) until every object is placed. It stops after a minute without progress.
+
+Measured on "masker, Ivoorkust", s = 0.5, with `multimodal` (cold): the first 152 objects appeared after 62 s, all 300 after about 2 minutes.
+
+**Not built yet:**
+- dots instead of thumbnails when zoomed out;
+- **colour** by source beyond the border, with a legend. This would show where the surprising objects land relative to the main ones;
+- **opacity:** the current score, which shows where feedback is pulling;
+- **captions:** cluster labels from the existing `ClusteringStrategy` (the most common title in each cluster).
+
+**Decision: which projection.**
+- t-SNE: already available in scikit-learn; under 1 s for 300 points. Used now.
+- UMAP: often keeps clusters better separated, but adds `umap-learn` as a dependency.
+- PCA: instant, but crowded. Used for fewer than 10 objects.
+
+Rendering: no canvas. Each point is an `<img>` placed by CSS from the zoom and the map's centre, so zooming and panning only change those three values.
+
+### 7.3 The page (Implemented: `templates/index.html`)
+
+A single page. The pool lives in the server's search session (§9); everything the curator does (cards shown, keeps, rejections, selection, chat messages, inputs) lives in the browser. On leaving the page (`pagehide`: going to the exhibition page, reloading) it is saved to `sessionStorage` under `curation-state-v2` and restored on the next load in the same tab, without asking the server. Closing the tab clears it.
+
+```
+┌ Keywords ─ text box · Description ─ free text · Surprise ─ slider · Search ┐
+├ Concepts: chips for each matched concept (link to its URI)                 ┤
+├ Pool section ──────────────────────────────────────────────────────────────┤
+│  EXPLORING  40 shown · 300 in the pool, sampled from 1,414 candidates      │
+│  QUERIES  your search · 218   broader type: kleding naar functie · 82      │
+│  (a line here when a query failed, found nothing or did not run)           │
+│ ┌ In this pool ┐ ┌ FEED | MAP ───────────────────────────────────────────┐ │
+│ │ TYPE         │ │ Feed: cards in their own scroll area                  │ │
+│ │  [searched]  │ │ thumbnail · query tag · title · Keep / ×              │ │
+│ │ MATERIAL  ▾  │ │ ── Re-ranked from your 3 kept ──                      │ │
+│ │ PLACE     ▾  │ │ … the next chunk loads as the end comes into view     │ │
+│ └──────────────┘ └───────────────────────────────────────────────────────┘ │
+├ Selection | Negatives: kept items → Export / Build Exhibition              ┤
+├ Curation assistant: chat (§8.2)                                            ┤
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+**"In this pool"**, one block per main feature (`type`, `material`, `place`):
+- a feature the search used shows its matched concepts as chips marked *searched*;
+- below that, every feature lists its values in the working pool, most common first, with counts and bars, plus *not recorded*. Counts are computed by the server over the whole working pool (not the cards shown); an object counts once per distinct value. With s > 0 the alternatives broaden the pool, so a place the curator did not search (e.g. the broader *Jawa* for a search on *Banten*) can be the most common value.
+
+**Images: thumbnails, placeholders, prefetch.** The museum's image server only serves full-size originals (often 0.5–3 MB, no resize parameters). Cards therefore load `/thumb?url=<original>` (§20.7), ~20–40 KB each, lazily. After a search, the server prefetches the first real thumbnail of every working-pool object in feed order, 4 at a time (a newer search supersedes the queue), so `/thumb` answers from disk. If an image is the collection's "image not available" placeholder, `/thumb` answers 404 and the card falls through to the object's next image; only when every image is a placeholder does it show a neutral *no image* box.
+
+## 8. Feedback loops
+
+### 8.1 Selection → re-ranking
+
+Covered in §7: kept and rejected objects decide the next feed chunk and the map's marks. Both views write to the same history.
+
+### 8.2 Chat assistant → suggestions
+
+**Today** (Implemented): the assistant **suggests where to look next**, in the chat only (`modules/curation_assistant.py`; any language model, [`modules/chat_model/README.md`](modules/chat_model/README.md)).
+- **What it suggests**, at most four ideas per answer, one per line:
+  - *Search:* keywords to type, e.g. "rouwkleding, Ghana";
+  - *Term:* a thesaurus term that widens, narrows or shifts the search;
+  - *Perspective:* another angle on the theme, with the kind of object that would carry it.
+
+  Other questions (what connects the kept objects, what does not fit) get a direct answer.
+- **What it sees** with each question:
+  - the description, the current search (keywords and matched concepts), the kept objects (one line each, at most 40) and the last 10 objects marked not relevant;
+  - the last 6 chat messages, as strict user/assistant turns (a question that failed is left out);
+  - **thesaurus terms near all of these** (`modules/concept_matching/neighbourhood.py`): for each searched concept and each type, place and material of the kept objects, its broader term and a few narrower and related terms, plus the themes whose labels match words of the description. Every term is a real preferred label, so a suggested search matches. The whole thesaurus (23,000 concepts) would not fit.
+- **The system prompt** (`SYSTEM_PROMPT`) tells the model how a search works (Dutch thesaurus concepts; type AND place AND material; theme words only next to a place), to use the listed terms, to tie each idea to the description or the kept objects, not to invent objects or facts, and to answer briefly in plain text.
+- **It only suggests.** It runs no queries and calls no tools; the curator types a suggestion or not. The server keeps no chat state.
+- **Errors** (no key, model unavailable, too slow, empty answer) appear in the chat as one readable sentence with *Try again*.
+
+**Next phase:** it can also return *proposed actions*:
+
+```json
+{
+  "reply": "…",
+  "actions": [
+    {"type": "add_query", "keywords": "raffia, dans", "why": "…"},
+    {"type": "refine_description", "text": "…", "why": "…"}
+  ]
+}
+```
+
+Actions would appear as chips under the reply, and nothing happens until the curator clicks one. This is a JSON contract rather than native tool calling, so it works with any chat model.
+
+- **`add_query`:** keywords → ConceptMatcher → a new source (stage 1). Its objects are scored (stage 2), and Δ of them are sampled into the working pool (e.g. Δ = 0.2 N). They show up in future feed chunks and on the map, placed like late arrivals (§7.2). If no concept matches, the chip says so. Endpoint: `POST /query/add {search_id, keywords}`.
+- **`refine_description`:** a new description vector gives new relevance scores for the whole candidate pool, instantly (§5.1). Future feed chunks use them; the map stays as it is. Endpoint: `POST /description {search_id, description}`.
+
+**Why the curator confirms.** The language model brings its own biases. If it steered the search silently, the museum's view would simply be replaced by the model's. Every proposal and the curator's response (accepted or ignored) would be logged, which is useful research data in itself.
+
+### 8.3 Later: adaptive source weights
+
+With `SAMPLING=by_query`, the group weights π could learn from what the curator keeps, e.g. a Beta–Bernoulli estimate per source with Thompson sampling. The risk is that adaptivity works against surprise: a curator who keeps only main-query objects would make the alternatives disappear. If we add it, π_alt should have a floor (e.g. π_alt ≥ s/2). Not built.
+
+## 9. State and API
+
+With thousands of candidates per search, the browser cannot send the pool with every request, so **each search's pool lives on the server, and the curator's state lives in the browser**.
+
+**Implemented: a server-side search session** (`modules/search_session.py`).
+
+| Server: the session | Browser |
+|---|---|
+| inputs, seed, matched concepts, sources | `search_id`, the inputs, the seed |
+| every candidate, with its sources, group and relevance | the cards shown so far |
+| the sampled order of all candidates | history: seen / kept / not relevant |
+| how many of them form the working pool; the map's positions | the selection (full kept objects), the chat |
+
+- **Storage.** The 20 most recent sessions are kept in memory (`SESSION_MEMORY`), and every session is also written to disk (`.cache/sessions/<search_id>.json`, written atomically: a temp file, then a rename). A server restart therefore loses nothing. Files older than 7 days are deleted at startup.
+- **Curator decisions** never live on the server: what was kept, rejected or seen comes with every request.
+- **Concurrency.** Different searches never share a session, so several tabs or curators can work side by side. Within one, each request holds the session's lock while it reads or changes it, which takes milliseconds. Slow work (SPARQL, encoding) happens before taking the lock.
+- **Refresh.** The page redraws the feed from `sessionStorage` without asking the server (§7.3). If the server has lost the session anyway, `/feed/next` answers `410`. The page then reruns the search with the same inputs and seed, which gives the same pool, and continues; cards already shown never return.
+- **Repeatable.** The seed fixes the pool and also the feed: each chunk's random choices (how many surprise cards, rerank's shuffle) come from the search seed and the number of cards seen. The same inputs, seed, keeps and rejections give the same cards, which makes demos and evaluation runs repeatable.
+- **Ids** are random 32-character hex strings and are checked before use, so a crafted id can never become a file path.
+- Besides the sessions, the server only has caches that are the same for every user: thumbnails, text-score vectors and object vectors.
+
+| Method | Path | Request | Response |
+|---|---|---|---|
+| `GET` | `/` | — | the curation page |
+| `POST` | `/search` | `{keywords, description?, surprise?, n?, seed?}` | `{search_id, seed, sparql, concepts: [{label, uri, feature}], sources (each with its side and counts; q₀ with `error` when it failed), notes (why a query failed, found nothing or did not run), displayed (first chunk), pool_size, candidates, stats, timings}` |
+| `POST` | `/feed/next` | `{search_id, n?, history: {seen, accepted, rejected}, feedback_items}` (`feedback_items`: the full kept and negative items) | `{displayed, pool_size, remaining, stats (when the pool grew), debug}`; `410 {expired}` without the session |
+| `GET` | `/map/<search_id>?from=k` | — | `{points: [{x, y, item}], placed, ready, total}`: positions after the first k (x, y in [−1, 1]; ready: objects with a vector); `410` without the session, `503` without `EMBEDDING` |
+| `POST` | `/api/chat` | `{message, items (kept), exhibition_theme, keywords, concepts, negatives, history: [{role, text}]}` | `{reply}`, plain text; `503 {error}` (one sentence for the chat) when no model is configured or it cannot answer |
+| `POST` | `/export` | `{items, meta}` | JSON file download (§21) |
+| `POST` | `/exhibition` | form field `export` = JSON `{items, meta}` | HTML page from the ExhibitionBuilder (§20.6) |
+| `POST` | `/exhibition/render` | multipart: `scene` (PNG), `description`, `variation` | rendered PNG; `501` if the builder doesn't render, `500 {error}` on failure |
+| `GET` | `/thumb?url=…[&size=128]` | — | cached JPEG thumbnail (480 px, or the map's 128 px); `404` if the image is a placeholder, `403` if the host is not allowed, `502` if it can't be fetched |
+| `GET` | `/embedding/status` | — | for debugging: `{enabled, views, cached, queued}` (+ `preload` with `PRELOAD_QUERIES`) |
+
+`/search` also accepts the older field names `query` and `exhibition_theme`.
+
+## 10. Cost budget
+
+Measured on 25 November 2026 on a MacBook (Apple MPS) against the live endpoint:
+
+| Step | Time |
+|---|---|
+| Find query q₀ (masks, 2,055 ids) | 1.5 s |
+| Fetch text metadata for 100 objects | 1.5 s |
+| Fetch text metadata for 1,000 objects, 8 batches in parallel | 3.9 s |
+| Text embeddings for 1,000 objects, mpnet | 2.8 s (+ 3 s to load the model once) |
+| Text embeddings for 1,000 objects, EmbeddingGemma 2 text only | 14–16 s (+ 41 s to load once) |
+| Fused vector (image + text), per object, 280 image tokens | 0.3–0.8 s (§20.4) |
+
+**Measured searches** (`POOL_LIMIT` = 1,000; alternatives up to 500 each; cold / repeated):
+
+| Search | Candidates | Time |
+|---|---|---|
+| "masker, Ivoorkust", s = 0.3 (q₀ 63 + 2 alternatives) | 207 | 8.6–12.8 s / 1.6 s |
+| "Suriname", s = 0.4 (q₀ 1,000 + 1 alternative) | 1,494 | 12.8 s / — |
+| "amuletten, Suriname", s = 0.5 | | 24 s / 2.9 s |
+| "grafbeelden, Ghana, begrafenis, rouw", s = 0 | | 7 s / 3.2 s |
+| "grafbeelden, Ghana, begrafenis, rouw", s = 0.5 | | 36 s: the broader type climbs from every mourning type the words matched (*rouwkleding*, *rouwlinten*, …) |
+| "Oceanië, rouw, familie", s = 0.5 | | 80 s: q₀ over all of Oceania takes 15 s, and the broader place climb from a continent times out |
+
+The text query itself takes 2.7–9.9 s cold, in parallel with the other queries.
+
+- **Where the cold time goes:** mostly the alternative queries' SPARQL (climbing) and fetching their metadata.
+- **Model loading:** the relevance model loads in the background at startup, not during the first search.
+- **Caching:** objects already embedded by earlier searches are free; the endpoint itself caches repeated queries.
+- **Preloading:** demo queries can be warmed up at startup (`PRELOAD_QUERIES`).
+- **Thumbnails:** the working pool's thumbnails are prefetched on the server in feed order. Without that, each new card makes the server download a 0.5–3 MB original, and the browser queues the next feed request behind those images (2.7 s per chunk instead of ~50 ms).
+- **Not built: a progressive start.** Show the first chunk from q₀ while the alternative queries still run; cold searches take 10–60 s, mostly the alternatives.
+
+## 11. Status and next steps
+
+**Built** (November–December 2026):
+- the inputs: keywords, description and the surprise slider;
+- retrieval: q₀ with concepts expanded first, the text query, and adaptive broader alternatives; a failing q₀ does not stop the search, and the page says when a query gave nothing (§4);
+- the text score, shrunk for short records, and surprise-aware sampling, `by_query` or `pooled` (§5);
+- the server-side search session (§9);
+- the feed: rerank with a share *s* of surprise cards, source tags, the detail view on hover (§7.1);
+- the map: thumbnails placed by t-SNE on a depot-shelf background, zoom and pan, the detail view on hover (§7.2);
+- the chat assistant: suggestions grounded in the thesaurus, with any language model (§8.2);
+- export, the exhibition wall, thumbnail prefetch and demo preloading.
+
+Tests: `tests/`, no model or endpoint needed (README).
+
+**Next** (designed or discussed, not built):
+- a progressive first chunk (§10);
+- chat actions: a suggested search or description as a button (§8.2);
+- the map, further: dots when zoomed out, colour by source, opacity by score, cluster captions (§7.2);
+- description vs. image before the first keep (§6);
+- `POOL_LIMIT`: random order or paging when q₀ has more matches (§4);
+- more kinds of alternative queries (§4) and adaptive source weights (§8.3);
+- better theme words (decision 16).
+
+**Evaluation.** Two evaluations were run, each with an AI judge and rubrics written before any run: three searches on abstract themes (Winti amulets in Suriname, Akan funerals in Ghana, initiation in the Sepik), comparing the plain search and an expert regex with the text query at several *s*, with simulated feedback; and five abstract human themes (jealousy, father and son, inequality, manual labour, gezelligheid). Their files are kept outside the repository. What they changed:
+- `by_query` became the default sampling (§5.2);
+- the matcher keeps the concept a word names (*Japan*, *Marokko*), a failing q₀ no longer stops the search, and the page explains an empty feed (`modules/concept_matching/README.md`, "Abstract themes").
+
+Still to do: a human check of the AI judge. Worth measuring: the working pool's measured surprise against *s* (the RetrievalEvaluator, §20.8), the share of kept objects per source, and how well documented the kept objects are.
+
+**Out of scope for now:** an embedding- or LLM-based ConceptMatcher (the interface is ready), user accounts, object validation, Docker.
+
+## 12. Open decisions
+
+1. ~~What the alternative queries retrieve~~ → *decided:* one concept broader per searched feature, adaptive (§4). Later: more kinds (provenance, curated sets, description-driven).
+2. `POOL_LIMIT` (now 1,000); random order or paging when q₀ has more matches.
+3. N (now 300) and the number of image tokens (the compute budget).
+4. The stage-2 text model: mpnet (used now) or EmbeddingGemma 2.
+5. The sampling method (now `by_query`; `pooled` is one setting away, with τ½ = 1). With `by_query`: an equal (now) or relevance-weighted split of π among the alternatives.
+6. The map projection: t-SNE (now), UMAP or PCA.
+7. ~~A server-side search session~~ → *decided and built* (§9).
+8. The chunk size k (now 9).
+9. Δ, the number of objects a chat-added query brings into the working pool.
+10. `ALTERNATIVE_MIN_NEW` (now 50) and `ALTERNATIVE_LIMIT` (now 500).
+11. ~~How to keep short records from being penalised in the text stage~~ → *decided:* no separate scoring; accepted and documented as a limitation (§5.1).
+12. Description vs. image before the first keep (§6).
+13. The main side's split between q₀ and the text query (now equal).
+14. The text query's words: as typed (now; Dutch works best), or proposed by the chat assistant from the description, with Dutch translations, for the curator to confirm.
+15. Broader alternatives and grouping nodes ("… naar …", §4): don't climb into one for a single keyword?
+16. Theme words (`modules/concept_matching/README.md`): a word that is both a material and something else (*koffie*) as a word rather than a constraint; the matched themes through `crm:P138_represents`; quoted phrases kept together; 3-letter words dropped.
+
+---
+
+# Part II — Dataset
+
+## 13. Source
+
+- **What it is.** The collection of the Nationaal Museum van Wereldculturen (NMVW), since 2023 the Wereldmuseum. It has locations in Amsterdam (formerly the Tropenmuseum), Leiden (Museum Volkenkunde), Berg en Dal (Afrika Museum) and Rotterdam. It is published as linked data on the Colonial Collections datahub.
+- **Endpoint.** `https://api.colonialcollections.nl/datasets/nmvw/collection-archives/sparql` (public, no key). Queries stop after about 57 s with HTTP 504, so aggregations over the whole collection often time out. The counts below are the ones that finished.
+- **Inventory numbers.** These carry the prefix of the originating museum, e.g. `TM-3305-18` (Tropenmuseum). Others use `RV-`, `AM-` and `WM-`.
+- **Local copy of the vocabulary.** The thesaurus CSVs in `collections/wereld_museum/` are exports of the same vocabulary, used by the ThesaurusMatcher and the chat assistant.
+
+## 14. Data model
+
+The data uses CIDOC-CRM with Linked Art terms. An object is a `crm:E22_Human-Made_Object`. Most of its information hangs off intermediate nodes (events, texts, identifiers), which are often blank nodes (`…/.well-known/genid/…`). Example: the mask <https://hdl.handle.net/20.500.11840/102545>.
+
+```
+<object>  a crm:E22_Human-Made_Object
+├─ dct:title  "Houten masker voor de Goli dans"
+├─ crm:P1_is_identified_by → [label "Identification number"; P190 "TM-3305-18"]
+│                          → [label "Alias of the identification number"; P190 "102545"]
+├─ crm:P2_has_type         → maskers (kleding)            skos:Concept, scheme Objecttrefwoord
+├─ crm:P45_consists_of     → hout, kleurstof               skos:Concept + crm:E57_Material
+├─ crm:P103_was_intended_for → [label "Intended use"; P190 "Masker"]
+├─ crm:P43_has_dimension   → [label "58,5 × 44 × 5,5cm (…in.)"]
+├─ crm:P108i_was_produced_by → [E12_Production; label "voor 1963"
+│                                P7_took_place_at → place concept (scheme Geografie), comment "primary location"
+│                                P4_has_time-span → …
+│                                P14_carried_out_by → maker (rare)]
+├─ crm:P24i_changed_ownership_through → [E8_Acquisition; label "Verwerving: aankoop"
+│                                P23_transferred_title_from → previous owner
+│                                P22_transferred_title_to → the museum
+│                                P9i_forms_part_of → provenance activity]
+├─ crm:P67i_is_referred_to_by → [E33_Linguistic_Object; label "Description"; P190 "<long Dutch text>"]
+└─ crm:P65_shows_visual_item → [E36_Visual_Item; la:digitally_shown_by → [la:access_point <image URL>]]
+```
+
+**Concepts** are `skos:Concept`s with:
+- `skos:prefLabel` (Dutch) and `skos:altLabel` (English and Dutch synonyms);
+- `skos:broader` / `skos:narrower`, and `skos:inScheme`;
+- `skos:notation` (e.g. `OVM.AAG.AAM.AAE.AAM`);
+- `skos:note` (scope notes and edit history);
+- often a `skos:exactMatch` to the Getty AAT.
+
+The app's field mapping ([`collections/wereld_museum/artifact_fields.json`](collections/wereld_museum/artifact_fields.json)) follows these paths (§20.2, §21).
+
+## 15. Size and coverage
+
+| | Count |
+|---|---|
+| `crm:E22_Human-Made_Object` nodes | 1,283,010 |
+| … with a title | 428,795 |
+| … with an acquisition event | 463,629 |
+| … with an intended use | 416,474 |
+| … with a production place | 408,583 |
+| … with an image link (`P65` visual item) | 392,423 |
+| … with a material | 388,087 |
+| … with an object type from the Objecttrefwoord scheme | 293,152 |
+| … with a maker | 32,874 |
+| Texts labelled "Description" | 239,175 |
+
+The untitled E22 nodes we sampled carry only custody and ownership links. They are provenance stubs rather than catalogue records, so the catalogue itself is closer to **430,000 objects**.
+
+Within one search result (1,000 masks that have an image link), the share of objects with each field:
+
+| place | material | intended use | description | date | maker |
+|---|---|---|---|---|---|
+| 98 % | 98 % | 100 % | 57 % | 53 % | 3 % |
+
+**Vocabulary:** 22,967 concepts in five schemes.
+
+| Scheme | Concepts | In the app |
+|---|---|---|
+| Geografie (`conceptscheme1`) | 10,945 | production place → `place` |
+| Objecttrefwoord (`conceptscheme2`) | 6,065 | object type → `type` |
+| Cultuur (`conceptscheme3`) | 3,288 | cultural attribution; the ThesaurusMatcher also maps it to `place` |
+| Materiaal en techniek (`conceptscheme5`) | 1,378 | `material` |
+| Functie en Context (`conceptscheme4`) | 1,291 | themes such as *begrafenis* → `context`: not an object's type, so the find queries leave them out; the text query looks them up as words |
+
+**Curated sets.** There are 277 `la:Set` nodes; 196 of them have members, 51,124 objects in total (via `la:member_of`). They are thematic groupings with titles such as "Asmat houtsnijwerk", "Marrons en religie" and "Kralenkleed Moçambique".
+
+**Acquisition labels**, counted in a sample of 50,000 acquisition events:
+
+| Label | Count |
+|---|---|
+| Schenking | 13,748 |
+| Verwerving | 10,104 |
+| Aankoop | 6,272 |
+| Verwerving: schenking | 5,522 |
+| verzameld door | 5,099 |
+| Verzamelreis | 3,285 |
+| Verwerving: aankoop | 3,048 |
+| Pedigree: vroegere eigenaar | 662 |
+| Tussenkomst | 456 |
+| Sponsor | 355 |
+| Bruikleen | 239 |
+| Legaat | 234 |
+
+The same kind of event can carry different labels (*Aankoop* / *Verwerving: aankoop*).
+
+**Validation data in the same graph.** SHACL validation reports are stored alongside the collection: 441,291 `sh:ValidationReport` and 500,991 `sh:ValidationResult` nodes. They don't affect the app's queries but inflate class counts.
+
+## 16. How big a search gets
+
+Each search includes the concept and everything below it in the thesaurus:
+
+| Search | Objects | with an image link |
+|---|---|---|
+| type *maskers (kleding)* | 2,148 | 2,058 |
+| type "costume by function" (`termmaster10069572`) | 6,422 | 6,089 |
+| place *Ivoorkust* | 722 | 710 |
+
+## 17. Quirks that matter for the tool
+
+- **Language.** None of the 428,795 titles has a language tag. Preferred labels and descriptions are Dutch; alternative labels mix English and Dutch. Text models must be multilingual, since a curator's English description is compared with Dutch metadata.
+- **Dates** are free-text production labels ("voor 1963", "ca. 1900"). The role label "Maker" also appears as a production label, and the app filters it out.
+- **Images.** An object can have several. Some links point to the museum's "image not available" placeholder (detected by perceptual hash, §20.7). Images are served only by `collectie.wereldculturen.nl`, and the originals are 0.5–3 MB.
+- **Result order.** `LIMIT` without `ORDER BY` returns rows in the store's internal order, not a sample.
+- **Timeouts.** Every query is stopped at about 57 s.
+- **Blank nodes.** Events, texts and identifiers cannot be looked up on their own; they are reached through their object.
+
+## 18. What the metadata encodes and leaves out
+
+The numbers above describe how the collection was documented, and that shapes what any search can find:
+
+- **Makers.** 32,874 of about 430,000 records name a maker (≈ 8 %). Objects are attributed to places and to "cultures" (the Cultuur scheme, 3,288 concepts) rather than to people.
+- **Classification.** The type, culture and place vocabularies are the museum's own Dutch thesaurus, including historical terms. A keyword search can only be as fine-grained, or as fair, as these categories.
+- **Description.** About half of the records have one, written from the museum's perspective.
+- **Provenance.** It is recorded as events: gift, purchase, *verzameld door* ("collected by"), *Verzamelreis* (collecting expedition), *Tussenkomst* (intermediary). This is also a route for provenance-aware alternative queries (§4).
+- **Digitisation.** About 392,000 records have an image link. The tool drops objects without one after fetching (§4, step 5), so objects that were never photographed are invisible to it.
+
+These are the reasons behind several choices in Part I:
+- scoring by the curator's own description, outside the thesaurus categories (§5.1);
+- images as a source that does not depend on catalogue text (§6);
+- shrinking the scores of thin records instead of burying them (§5.1);
+- provenance and curated sets as alternative routes into the collection (§4).
+
+---
+
+# Part III — Modules and reference
+
+## 19. Architecture
+
+Every processing step is a **pluggable module** behind a stable interface, chosen in `.env`; an implementation can be swapped without touching anything else. The code is graph-agnostic: what is specific to the Wereld Museum lives in `collections/wereld_museum/` and in `.env`.
+
+### 19.1 The flow through the modules
+
+```
+keywords, description, surprise s
+        │
+        ▼
+  [QueryGeneration] concept_query: [ConceptMatcher] keywords → concepts {uri, label, feature},
+        │           each expanded below itself ([ConceptHierarchy], cached) → q0
+        ├─ always: [TextQuery] the keywords as words in titles and descriptions, within the
+        │          searched places and materials
+        ├─ s > 0:  [AlternativeQueries] q1 … qk, one concept broader per searched feature
+        ▼
+  [KnowledgeBase] artifact URIs per query ──▶ [ArtifactFetcher] (parallel batches)
+        ──▶ candidates: Artifact objects, each tagged with the queries that found it
+        │
+        ▼
+  text score (relevance.py) ──▶ sampling (SAMPLING) ──▶ working pool in a [SearchSession]
+        │                                               ├─▶ [Embedding] object vectors (background)
+        ▼                                               └─▶ map positions (map_layout.py)
+  [SelectionStrategy] rerank: the next chunk, re-ranked by keeps and rejections, a share s
+        │                     still in the sampled order
+        ▼
+  feed / map ── keeps ──┬─▶ [Exporter] JSON download
+                        ├─▶ [ExhibitionBuilder] exhibition wall (← back to selection)
+                        └─▶ [CurationAssistant → ChatModel] suggestions in the chat
+  [RunLogger] records searches, chunks, exports and chats
+```
+
+### 19.2 Modules
+
+| Module | Env var | Interface |
+|---|---|---|
+| QueryGeneration | `QUERY_GENERATION` | `convert(nl_query, context) -> str` (a find query) |
+| ConceptMatcher | `CONCEPT_MATCHER` | `match(nl_query) -> list[dict]` (used inside `concept_query`) |
+| KnowledgeBase | `KNOWLEDGE_BASE` | `execute(sparql) -> list[dict]` |
+| TextQuery | `TEXT_QUERY` | `generate(keywords) -> Source \| None`, `explain_skip(keywords) -> str \| None` |
+| AlternativeQueries | `ALTERNATIVE_QUERIES` | `generate(concepts, main_ids) -> list[Source]` (only when s > 0) |
+| SelectionStrategy | `SELECTION` | `select(pool, n, history, seed, surprise) -> list[dict]` |
+| Embedding | `EMBEDDING` | `ObjectEncoder.encode(objects) -> [{view: vector}]` behind an `EmbeddingService` (optional) |
+| ChatModel | `CHAT_MODEL` | `chat(messages) -> str` (optional; blank hides the chat) |
+| Exporter | `EXPORTER` | `export(items, meta) -> bytes` |
+| ExhibitionBuilder | `EXHIBITION_BUILDER` | `build(export_data) -> str` (an HTML page), optional `render(...)` |
+| ArtifactFetcher | `ARTIFACT_FIELDS_FILE` | `fetch(ids) -> list[Artifact]` (infrastructure, configured per graph) |
+| CurationAssistant | `CHAT_CONTEXT_FIELDS` | `reply(message, items, exhibition_theme, *, keywords, concepts, negatives, history) -> str` (infrastructure around the ChatModel) |
+| RunLogger | `LOG_FILE`, `LOG_CONSOLE` | infrastructure, not pluggable |
+| RetrievalEvaluator | — | `score(pool, query_features) -> dict` (offline only; the app does not call it) |
+
+The ABCs live in `modules/base.py` (and in `base.py` in the folders of the text query, the alternative queries, the embedding and the RetrievalEvaluator).
+
+### 19.3 Configuration and wiring
+
+- **`.env`** chooses each implementation and holds its settings; `.env.example` documents every variable.
+- **`config.py`** maps each key to a class (`REGISTRY`) and builds it with its settings (one `_build_<type>()` per module type). It also wires the modules together:
+  - ConceptQuery gets the ConceptMatcher and the ConceptHierarchy; the text query and the alternatives share them;
+  - the ArtifactFetcher is built around the KnowledgeBase;
+  - the EmbeddingService wraps the encoder and the shared ImageCache, and is injected into `rerank` and `clustering`;
+  - the CurationAssistant gets the ChatModel and a ThesaurusNeighbourhood made from the thesaurus files.
+- **`app.py`** is a thin Flask layer: it calls the modules in order and never knows which implementation it has.
+
+**Adding an implementation:** copy `modules/<type>/_stub.py`, implement the abstract method, add an entry to `REGISTRY[<type>]` in `config.py` (and a branch in `_build_<type>()` if it needs settings), and set the env var.
+
+**Another graph:** create `collections/<graph>/` with its thesaurus CSVs (`concept, prefLabel, broad, altLabels`), its `artifact_fields.json` (§20.2) and its placeholder image, and point the env vars there (`KEYWORD_MATCHING_THESAURUS_FILES`, `ARTIFACT_FIELDS_FILE`, `PLACEHOLDER_IMAGE_FILE`, `SPARQL_ENDPOINT_URL`). `config.py` only passes the paths on; the modules read the files.
+
+## 20. Module reference
+
+### 20.1 QueryGeneration and ConceptMatcher
+
+QueryGeneration turns the keywords into a SPARQL **find** query (`SELECT DISTINCT ?artifact … LIMIT`). It only decides *which* artifacts match; their metadata is fetched afterwards by the ArtifactFetcher.
 
 ```python
 class QueryGeneration(ABC):
-    def convert(self, nl_query: str, context: dict) -> str: ...          # abstract
-    def match_concepts(self, nl_query: str) -> list[dict]: ...           # concepts for the UI; default []
-    def get_query_features(self, nl_query: str) -> dict[str, str]: ...   # pinned features; default {}
+    def convert(self, nl_query: str, context: dict) -> str: ...      # the find query; ValueError when nothing matches
+    def match_concepts(self, nl_query: str) -> list[dict]: ...       # the concept chips: [{label, uri, feature}]
+    def get_query_features(self, nl_query: str) -> dict: ...         # {feature: [concept URIs]}, for the log and evaluator
+
+class ConceptMatcher(ABC):
+    def match(self, nl_query: str) -> list[dict]: ...                # [{uri, label | None, feature}]
 ```
 
-**Implementation (shipped):**
+- **`ConceptQuery`** (`concept_query`) gets the concepts from the configured ConceptMatcher, groups them by feature, expands each with everything below it (ConceptHierarchy), and writes one required `VALUES` block per feature: AND across features, OR within one. Context concepts (themes) are left out. It does not check for an image (§4). The matcher runs once per query string, and the result is reused by `match_concepts`, `get_query_features` and `convert`.
+- **`ThesaurusMatcher`** (`thesaurus`) matches each keyword word against the thesaurus labels, collapses a word's matches to the parents they share, always keeps the concept the word names, and classifies every concept by its top category. Steps, examples and known noise: [`modules/concept_matching/README.md`](modules/concept_matching/README.md).
 
-| Name | Key | How it works |
-|------|-----|-------------|
-| `ConceptQuery` | `concept_query` | UI shows a free-text box. Delegates text → concepts to the configured **ConceptMatcher** (§2), then only builds SPARQL: URIs are grouped by `feature`, each concept is expanded with everything below it (ConceptHierarchy, one cached query per concept), and each group becomes one required `VALUES` block (AND across features, OR within one; `skos:narrower*` in the query only without a hierarchy, which is far slower). The outer template returns their URIs; it does not check for an image (that times out on large concepts), so objects without an image link are dropped after fetching (documentation/README.md §4). The matcher runs once per query string; `match_concepts`, `get_query_features` and `convert` reuse the cached result (the cache is read into a local first, so concurrent requests can't swap concepts). `keyword_matching` is a legacy alias key. |
+**Shared feature schema.** Feature names are Artifact field names, so the searched concepts compare directly with every object's fields:
 
-**Why the split.** Before, one `KeywordMatching` module both matched text to thesaurus concepts and filled the SPARQL template. Now *which concepts the user meant* (ConceptMatcher) is separate from *what to fetch for them* (ConceptQuery), so a new matcher (embeddings, an LLM) reuses the same templates, and template changes don't touch matching. ConceptQuery receives its matcher by constructor injection from `config.py`; `app.py` is unaware of the matcher.
-
-#### Shared feature schema
-
-Feature names are **Artifact field names**. A ConceptMatcher tags each concept with one of them, `get_query_features()` returns `{feature: [labels]}` with those keys, and every pool item's `properties` (an Artifact dict) has a field of the same name:
-
-| Feature | Find-query anchor (in `concept_query`) | Artifact fields (labels / concept URIs) |
-|---------|----------------------------------------|----------------|
+| Feature | Find-query anchor | Artifact fields (labels / concept URIs) |
+|---|---|---|
 | `type` | `?artifact crm:P2_has_type` | `type`, `type_uris` |
 | `material` | `?artifact crm:P45_consists_of` | `material`, `material_uris` |
 | `place` | `?artifact crm:P108i_was_produced_by/crm:P7_took_place_at` | `place`, `place_uris` |
-| `context` | none: themes (*Functie en Context*, e.g. *begrafenis*) are never an object's type, so find queries leave them out; the text query looks them up as words | — |
+| `context` | none: themes are never an object's type; the text query looks them up as words | — |
 
-`get_query_features()` returns the searched **concept URIs** per feature, e.g. `{"type": ["https://hdl.handle.net/…/termmaster10069604"]}`, which compare directly with `properties["type_uris"]` of every item — this is how the `RetrievalEvaluator` measures surprise, without any key translation or label matching.
-
-`get_query_features()` returns `{}` on implementations that don't produce typed concept matches, in which case the evaluator treats the query as unpinned and reports only diversity.
-
----
-
-### 2. ConceptMatcher
-
-Maps free text to concepts in the collection's vocabulary. Knows nothing about SPARQL templates. Used by `ConceptQuery`; selected with `CONCEPT_MATCHER`.
-
-| | |
-|--|--|
-| **Input** | `nl_query: str` — free text typed by the user |
-| **Output** | `list[dict]` — one entry per concept: `{"uri": str, "label": str \| None, "feature": str}` |
-
-- `uri` — concept URI to anchor the query on.
-- `label` — human-readable label, or `None` when the URI is outside the vocabulary (e.g. an ancestor reached by generalisation). Unlabelled concepts are still queried but not shown in the UI or used as query features.
-- `feature` — which item feature the concept constrains, from the shared feature schema above.
-
-```python
-class ConceptMatcher(ABC):
-    def match(self, nl_query: str) -> list[dict]: ...
-```
-
-**Implementations:**
-
-| Name | Key | How it works |
-|------|-----|-------------|
-| `ThesaurusMatcher` | `thesaurus` | Words (minus filler words) are matched against thesaurus labels (CSV: concept, prefLabel, broad, altLabels; files via `KEYWORD_MATCHING_THESAURUS_FILES`): a word of 5+ letters anywhere in a label, a shorter word only at the start of a word (`modules/words.py`, shared with the text query; `modules/concept_matching/README.md`). Each word's matches are collapsed to coherent superconcepts by walking the `broad` column up while two or more matches share a parent; a concept whose label is the word itself is kept as well, unless a kept concept contains it (`japan` keeps *Japan*, not only *Japanse stijlen en perioden*). Each concept's top-level `skos:broader*` ancestor, looked up on `SPARQL_ENDPOINT_URL` and cached, names its feature: `Objecttrefwoord` → `type`, `Culturele Herkomst` / `Geografische Herkomst` → `place`, `Materiaal en techniek` → `material`, `Functie en Context` → `context`. Without an endpoint every concept falls back to `type`. |
-
-Known limitations of `thesaurus` (to fix inside the matcher): substring matching is noisy (`houten` hits unrelated tool concepts; theme words such as `jaloezie` match stray types like window blinds), matches whose parent is not shared are dropped during collapsing (except the concept the word names, since 2 December 2026), and collapsing can climb close to a tree root. See `modules/concept_matching/README.md`, "Abstract themes".
-
-Future swap-ins: embedding-based matching over thesaurus labels; LLM-based matching that maps text to URIs + features.
-
----
-
-### 3. KnowledgeBase
-
-Executes a SPARQL query against a knowledge graph and returns raw results. The caller never needs to know whether the graph is remote or local.
-
-| | |
-|--|--|
-| **Input** | `sparql: str` — a valid SPARQL SELECT query |
-| **Output** | `list[dict]` — one dict per result row; keys are variable names, values are strings |
+### 20.2 KnowledgeBase and ArtifactFetcher
 
 ```python
 class KnowledgeBase(ABC):
-    def execute(self, sparql: str) -> list[dict]: ...
+    def execute(self, sparql: str) -> list[dict]: ...    # one dict per row: {variable: value}
 ```
 
-**Skeleton implementations (both shipped):**
-
 | Name | Key | How it works |
-|------|-----|-------------|
-| `SPARQLEndpoint` | `sparql_endpoint` | Fires query at a remote HTTP endpoint via SPARQLWrapper. Configured with `endpoint_url`. |
-| `RDFFile` | `rdf_file` | Loads a local `.ttl` / `.n3` / `.rdf` file with rdflib, executes SPARQL in-process. Configured with `file_path`. |
+|---|---|---|
+| `SPARQLEndpoint` | `sparql_endpoint` | a remote endpoint via SPARQLWrapper (`SPARQL_ENDPOINT_URL`); long queries go as POST; `SPARQL_TIMEOUT` (default 60 s) turns a hanging query into a readable error |
+| `RDFFile` | `rdf_file` | a local `.ttl` / `.n3` / `.rdf` file with rdflib (`RDF_FILE_PATH`) |
 
----
-
-#### ArtifactFetcher (infrastructure on top of the KnowledgeBase)
-
-Turns the artifact URIs from the find query into `Artifact` objects (see *Artifact Schema* below). Not a pluggable module type: the mechanism is generic, and what is graph-specific — how each field is reached in the graph — is configuration in a JSON file (`ARTIFACT_FIELDS_FILE`, default `collections/wereld_museum/artifact_fields.json`):
+**The ArtifactFetcher** turns artifact URIs into `Artifact` objects (§21). What is graph-specific, how each field is reached, is configuration in `ARTIFACT_FIELDS_FILE`:
 
 ```json
 {
@@ -188,7 +879,7 @@ Turns the artifact URIs from the find query into `Artifact` objects (see *Artifa
 }
 ```
 
-Each pattern binds `?value` for `?artifact`. The fetcher builds one query per batch of 100 URIs with one `UNION` branch per field, so every row is a single `(artifact, field, value)` triple — multi-valued fields never multiply each other and nothing is concatenated:
+Each pattern binds `?value` for `?artifact`. The fetcher builds one query per batch of 100 URIs with one `UNION` branch per field, so every row is a single `(artifact, field, value)` triple and multi-valued fields never multiply each other:
 
 ```sparql
 SELECT ?artifact ?field ?value WHERE {
@@ -199,422 +890,118 @@ SELECT ?artifact ?field ?value WHERE {
 }
 ```
 
-Rows are folded into `{field: [values]}` and then into `Artifact.from_values()`. Field names in the file must be Artifact fields (checked at startup); Artifact fields missing from the file stay empty. Labels use `skos:prefLabel` (one Dutch label per concept), not `skos:altLabel` (mixed-language synonyms).
+Field names must be Artifact fields (checked at startup); fields missing from the file stay empty. Labels use `skos:prefLabel` (one Dutch label per concept). The same file gives the text query its title and description patterns.
 
----
-
-### 4. SelectionStrategy
-
-Picks which N items to show the user from the remaining pool, using feedback history. This is where the curator's feedback turns into recommendations; every strategy is one module behind the interface below.
-
-| | |
-|--|--|
-| **Input** | `pool: list[dict]` — the working pool in sampled order (`id`, `title`, `score`, `properties`, `sampling`, optional `selection`) |
-| | `n: int` — number of items to return |
-| | `history: SelectionHistory` — `accepted` (ids of every kept item, also from earlier searches), `rejected` (ids explicitly marked not relevant, also from earlier searches), `seen` (every id shown in this search) |
-| | `seed: int \| None` — when given, every random choice of the call comes from it. `app.py` derives one per chunk from the search seed and the number of cards seen, so the same search with the same keeps and rejections gives the same feed |
-| | `surprise: float` — the search's *s*. `rerank` gives this share of each chunk to the sampled order, whatever the feedback (documentation/README.md §7.1); other strategies may ignore it |
-| **Output** | `list[dict]` — up to n items from pool, none of them in `history.seen` or `history.rejected` |
-| **Side effect** | May write `item["score"]` / `item["selection"]`; they are saved with the search session |
+### 20.3 SelectionStrategy
 
 ```python
 class SelectionStrategy(ABC):
-    def prepare(self, pool: list[dict]) -> None: ...                                  # optional, once per /search
+    def prepare(self, pool: list[dict]) -> None: ...      # optional: once per search, and when the pool grows
     def select(self, pool: list[dict], n: int, history: SelectionHistory,
                seed: int | None = None, surprise: float = 0.0) -> list[dict]: ...
 ```
 
-**State lives on the items; the pool lives in the search session.** Since phase 1, `/search` keeps the pool (the *working pool*: the sampled objects the feed draws from) in a server-side search session (`modules/search_session.py`, documentation/README.md §9). `/feed/next` hands the strategy the session's working pool. The browser builds `history` from what it has shown: `seen` from its feed, `accepted` from its kept list, `rejected` from its negatives. A strategy that needs per-search data (clusters, scores) computes it in `prepare()` (called by `/search` on the fresh working pool, and again when the pool grows) and stores small, JSON-serialisable results in `item["selection"]`. These are saved with the session. Never store vectors there; they live in the Embedding module's cache (below). `item["sampling"] = {group, z, r}` is written by `/search` (the object's query group, which the page shows as the card's source tag, and its text score); strategies must not overwrite it. Several tabs or curators can work side by side: each search has its own session.
-
-**Reusable building blocks** for new strategies:
-
-| Piece | File | What it does |
-|-------|------|--------------|
-| `unseen(pool, history)` | `modules/selection/utils.py` | items not shown yet, in pool order |
-| `empty_streak(history, n)` | `modules/selection/utils.py` | batches in a row (latest first) without a keep |
-| `metadata_linearization(fields)` | `modules/selection/utils.py` | returns item → one text line from the given Artifact fields (validated at startup) |
-| `largest_remainder(weights, total)` | `modules/selection/utils.py` | splits a number of slots over keys proportionally, in whole numbers |
-| `Clusterer` / `KMeansClusterer` | `modules/selection/clustering.py` | vectors → cluster labels (swap in another algorithm by implementing `fit`) |
-| `EmbeddingService` | `modules/embedding/service.py` | object vectors (`vector`, `matrix`, `wait`); `config.py` injects it into embedding-based strategies |
-
-**Implementations.** Two independent choices: `SELECTION` picks the strategy, `EMBEDDING` the vectors the embedding-based strategies work on. Every embedding-based strategy works with every embedding; other strategies (e.g. nearest neighbours of kept items) and other embeddings plug in the same way.
+- **Input:** the working pool in sampled order; `history` = `accepted` (every kept id, also from earlier searches), `rejected` (ids marked not relevant), `seen` (every id shown in this search); a `seed` per chunk (from the search seed and the number of cards seen); the search's *s*.
+- **Output:** up to n items, none of them seen or rejected.
+- **State lives on the items.** A strategy may write `item["score"]` and small, JSON-serialisable results in `item["selection"]`; they are saved with the search session. Vectors are never stored there (they live in the EmbeddingService). `item["sampling"] = {group, z, r}` is written by `/search` and must not be overwritten.
 
 | Name | Key | How it works |
-|------|-----|--------------|
-| `RerankStrategy` | `rerank` (default) | Follows the sampled order until there is feedback, then blends toward the kept items and away from the explicit negatives (below). |
-| `ClusteringStrategy` | `clustering` | Baseline. Clusters the pool on its vectors, shows one item per cluster first, then steers towards the clusters the user keeps from (below). It ignores *s*: its own exploration plays that role. |
-| `RandomStrategy` | `random` | Baseline. `random.sample` over unseen items; ignores feedback and the sampled order. |
+|---|---|---|
+| `RerankStrategy` | `rerank` (default) | the sampled order until there is feedback, then blends toward the kept items and away from the negatives, with a share *s* of surprise cards (§7.1) |
+| `ClusteringStrategy` | `clustering` | baseline: k-means on the vectors (`CLUSTERING_N_CLUSTERS`, default 2 × the chunk size); shows one item per cluster first, then steers toward the clusters the curator keeps from (`CLUSTERING_STEERING_WEIGHT`, 0.6), with more randomness after every chunk without a keep (`CLUSTERING_SHUFFLE_STEP`, 0.25). Ignores *s* |
+| `RandomStrategy` | `random` | baseline: a random sample of unseen items |
 
-| | `EMBEDDING=metadata_text` (Artifact fields as text) | `EMBEDDING=multimodal` (image + metadata, EmbeddingGemma 2) |
-|--|--|--|
-| `rerank` | fast, no 1.5 GB model | feedback on what objects look like, too |
-| `clustering` | groups that read alike; ready at the first batch | groups that also look alike; first batch random while encoding (~30 s) |
+**Rerank's settings:** `RERANK_SCORING` = `rocchio` (default: `c · (β·centroid(P) − γ·centroid(N))`) or `knn` (mean top-k similarity, better when the selection has several themes; `RERANK_K`); `RERANK_BETA` (1.0) and `RERANK_GAMMA` (0.5) weigh keeps and negatives; `RERANK_PRIOR_WEIGHT` (3) sets α; `RERANK_DUPLICATE_THRESHOLD` (0.97); `RERANK_CROSS_QUERY` (keeps from earlier searches count, default on); `RERANK_WAIT` (seconds to wait for the feedback items' own vectors). `/feed/next` also receives the full kept and negative items, so their vectors are encoded first even when they come from an earlier search.
 
-Without `EMBEDDING`, `rerank` keeps the sampled order and `clustering` selects at random; both log a warning. What the strategy did in each chunk (mode, and for `rerank` α, |P|, |N|, coverage, ranked and surprise ids) goes into the `selection_debug` field of the `search` and `next` log records.
+Without `EMBEDDING`, `rerank` keeps the sampled order and `clustering` selects at random; both log a warning. What the strategy did in each chunk goes into the `selection_debug` field of the log. Compare strategies offline with a simulated curator: `python -m modules.selection.rerank_strategy <pool.json | export.json | runs.log> --target <concept URI> [--neg-rate 0.3]`.
 
-#### ClusteringStrategy (`clustering`)
+Building blocks for new strategies: `unseen()`, `largest_remainder()` and `metadata_linearization()` in `modules/selection/utils.py`; `KMeansClusterer` in `modules/selection/clustering.py`.
 
-*prepare (once per search):* waits up to `CLUSTERING_WAIT` seconds (default 3) for the pool's vectors, which `/search` has just queued, in the `EMBEDDING_VIEW` space. `metadata_text` is ready in about a second, so the first batch is clustered. If not every item has a vector by then (`multimodal`, ~30 s per pool), the first batches are random and the pool is clustered in the first `select()` that finds every vector ready; set `CLUSTERING_WAIT=0` with `multimodal` to skip the wait. Clustering is k-means into `CLUSTERING_N_CLUSTERS` clusters (default = 2 × batch size, 18, so clusters remain unshown after the first batch); each item gets `item["selection"] = {"cluster": <k>, "cluster_label": <most common title in the cluster>}`, which travels with the pool, so this happens once per search.
+### 20.4 Embedding
 
-*select (every batch):*
-
-```
-streak  = batches in a row (most recent first) in which nothing was kept   (from history.seen order)
-r       = min(1, s · streak)          (s = CLUSTERING_SHUFFLE_STEP, default 0.25)
-steered = round(w · (1 − r) · n)      (w = CLUSTERING_STEERING_WEIGHT, default 0.6)
-          only once something is kept: shared over the clusters of history.accepted,
-          in proportion to how many items were kept from each (largest remainder)
-random  = round(r · remaining) slots: uniform over all unseen items, ignoring clusters
-explore = the rest: one item per cluster, least-shown clusters first (never-shown first),
-          cycling until the batch is full
-within a cluster: random among its unseen items
-order:  steered, then exploration, then random
-```
-
-* **First batch** (nothing shown yet): one item from each of 9 of the 18 clusters.
-* **After a keep**: the streak is 0, so ~60 % of the next batch comes from the kept item's cluster(s), the rest explores — never-shown clusters first.
-* **After a batch with no keep**: the next batch prefers the never-shown clusters, and randomness grows by `s` per empty batch in a row — steering towards earlier keeps fades (`w · (1 − r)`) and a growing share of slots is drawn purely at random. With `s = 0.25`, four empty batches in a row make the batch fully random. Any keep resets the streak.
-* `w = 0` never steers; `w = 1` fills the batch from kept clusters. `s = 0` disables the shuffling (empty batches change nothing).
-* Paging through the whole pool shows every item exactly once.
-
-Simulated on the *masker* pool (95 objects, 18 clusters, `metadata_text`), a curator who never keeps: batch 2 shows 8 never-shown clusters, then `r` = 0.25 → 0.50 → 0.75 → 1.0. Keeping in batch 1, nothing in 2–4, keeping again in 5: steering fades to 0 and returns right after the second keep.
-
-*Trade-off: number of clusters.* More clusters leave unshown clusters to rotate to, but make clusters small: with 18 clusters the *masker* pool's sizes are 17, 15, 13, 9, 8, 5, 4, 3, 3, 3, 3, 3, 2, 2, 2, 1, 1, 1. Keeping an item from a cluster of 3 can steer at most 2 more cards; the remaining steered slots fall back to exploration. `CLUSTERING_N_CLUSTERS=9` gives bigger clusters (stronger steering) but nothing left unshown after batch 1. k-means never makes more clusters than there are distinct vectors (e.g. distinct texts with `metadata_text`).
-
-#### RerankStrategy (`rerank`)
-
-`RerankStrategy` decides which unseen object fills each slot. Without feedback it follows the sampled order (the working pool's order from `/search`). With feedback it blends toward the curator's feedback, using the Embedding module's vectors in the `EMBEDDING_VIEW` space; it only needs L2-normalised vectors, so it works with any embedding. Feedback accumulates over the query and comes with every `/feed/next`:
-
-- **Positives P**: `history.accepted` — every kept item, including one kept after going back to an earlier batch and ones kept under earlier searches. With `RERANK_CROSS_QUERY=false`, only kept items that are in the current pool count.
-- **Negatives N**: `history.rejected` minus P. These are the objects the curator explicitly marked not relevant with the × on a pool card. Being shown and not kept, or being removed from the selection, is not a negative. N weighs less than P (`RERANK_GAMMA=0.5` against `RERANK_BETA=1.0`). Negatives persist across searches, follow `RERANK_CROSS_QUERY` as positives do, and are never shown again.
-
-`/feed/next` also receives the full kept and negative items (`feedback_items`), so their vectors are encoded first even when they come from an earlier search or the cache has dropped them.
-
-In the browser, the × appears when the mouse is over a card that isn't kept. Clicking it again un-marks the card, and Keep on a negative moves it to the selection. The selection panel has two tabs, **Selection** and **Negatives**, and a negative can be removed from the second. Changes take effect on the next chunk.
-
-Each unseen candidate with a vector gets a feedback score *f*:
-
-| `RERANK_SCORING` | Score |
-|--|--|
-| `rocchio` (default) | `c · (β·centroid(P) − γ·centroid(N))` |
-| `knn` | `β · mean top-k sim(c, P) − γ · mean top-k sim(c, N)` (`RERANK_K`); better when the selection has several themes |
-
-The score that orders the candidates is `(1 − α) · z(prior) + α · z(f)` with `α = |F| / (|F| + RERANK_PRIOR_WEIGHT)` (default 3: one keep gives 0.25, three 0.5, nine 0.75), where *prior* is the candidate's place in the sampled order (earlier = higher) and *F* the encoded feedback objects. A share *s* of each chunk (the search's surprise, rounded at random) are *surprise cards*: the next unseen candidates in the sampled order, whatever the feedback. The other slots get the highest scores. So s = 0 is pure feedback and s = 1 ignores it; in between, every chunk holds both. Near-duplicates (cosine above `RERANK_DUPLICATE_THRESHOLD=0.97`, or identical title, type, material, place, date and maker) are not shown in the same chunk; this replaced the earlier MMR step. The chunk is shuffled, so ranked and surprise items cannot be told apart by position. Scores are written to `item["score"]`.
-
-Vectors are filled in the background, so the strategy:
-- gives candidates without a vector a feedback score of 0, so they keep their place in the sampled order;
-- waits at most `RERANK_WAIT` seconds for the feedback items' own vectors, which are usually ready because `/search` and `/feed/next` queue the chunk on screen first.
-
-Without feedback (the first chunk of a query), without encoded feedback, or without `EMBEDDING`, it follows the sampled order.
-
-To compare it offline with the sampled order and with random selection, run `python -m modules.selection.rerank_strategy <pool.json | export.json | runs.log> --target <concept URI> [--neg-rate 0.3]` (uses the configured `EMBEDDING`, default `metadata_text`). A simulated curator keeps the objects that have the target type, material or place, and marks a share `--neg-rate` of the other objects shown as negatives. The command prints the acceptance rate, cumulative recall and batch diversity per batch. Without `--target`, it lists the most common concepts in the pool. Design notes from before it was built: `modules/selection/reranking_plan.md`.
-
-#### Embedding (`EMBEDDING`, optional)
-
-Turns collection objects into vectors for the embedding-based strategies. Enabled by setting `EMBEDDING`; when unset, no model is loaded and nothing else changes. Everything lives in `modules/embedding/`.
+Object vectors for `rerank`, `clustering` and the map. Enabled by setting `EMBEDDING`; when unset, no model is loaded.
 
 ```python
 class ObjectEncoder(ABC):
     views: tuple                      # subset of ("fused", "image", "text")
-    def encode(self, objects: list[dict]) -> list[dict]: ...   # [{id, text, image_path}] → [{view: vec}]
-    def object_text(self, properties: dict) -> str: ...       # Artifact dict → text to embed
-    needs_images: bool                # property: True when a view uses the image
+    def encode(self, objects: list[dict]) -> list[dict]: ...   # [{id, text, image_path}] → [{view: vector}]
 ```
 
 | Name | Key | Vectors from |
-|------|-----|--------------|
-| `MetadataTextEncoder` | `metadata_text` | the Artifact fields in `EMBEDDING_TEXT_FIELDS` as one line of text, embedded with the multilingual sentence-transformer `EMBEDDING_MODEL` (shared with the RetrievalEvaluator). One view, `text`. |
-| `MultimodalEncoder` | `multimodal` | image + metadata with [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) (`EMBEDDING_MULTIMODAL_MODEL`), which maps text and images into one 768-d space. View `EMBEDDING_VIEW`: `fused` (default), `image` or `text`. Needs `transformers` 5.19+. |
+|---|---|---|
+| `MultimodalEncoder` | `multimodal` | image + metadata with [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) (`EMBEDDING_MULTIMODAL_MODEL`), one 768-d space for text and images. View `EMBEDDING_VIEW`: `fused` (default: text and image as one input), `image` or `text`. Needs `transformers` 5.19+ |
+| `MetadataTextEncoder` | `metadata_text` | the Artifact fields in `EMBEDDING_TEXT_FIELDS` as one line of text, with the multilingual sentence-transformer `EMBEDDING_MODEL`. Fast, no 1.5 GB model. `title,type,material,place` works better than `title` alone, since many titles are missing or generic |
 
-Vectors are L2-normalised, so cosine similarity is a dot product.
+Vectors are L2-normalised, so cosine similarity is a dot product. `EMBEDDING_DIM` truncates them (512 / 256 / 128).
 
-*metadata_text.* A comma-separated list of Artifact fields; their values are joined with ` · ` (list fields contribute all values joined with `, `, empty fields are skipped), and objects with no text become `(untitled)`. Field names are checked against `Artifact` at startup. Each distinct text is embedded once, so identical texts get identical vectors (encoded in different batches, the model's output differs in the last digits). A 100-object pool takes about a second.
+**Cost (multimodal).** Images dominate: at the default 280 image tokens a fused vector takes ~0.3–0.8 s per object on Apple MPS (~3× slower on CPU); text-only is ~100× cheaper. `EMBEDDING_IMAGE_TOKENS=140` (or `70`) is ~2× (~4×) faster, with vectors at cosine ~0.98 (~0.97) to the default ones.
 
-| `EMBEDDING_TEXT_FIELDS` | Text for an object |
-|------|--------------------|
-| `title` | `HOUTEN VROUWENFIGUUR VERBONDEN MET HET YASSI-GENOOTSCHAP` |
-| `title,type,material,place` | `HOUTEN VROUWENFIGUUR … · beelden · glas (materiaal), hout, tand (dierlijk), katoen · Liberia` |
-| `title,type,material,place` (untitled object) | `kokosnoot · Liberia` |
+**EmbeddingService** (`modules/embedding/service.py`) encodes on one background thread in batches (`EMBEDDING_BATCH_SIZE`), so `/search` is as fast as without it, and caches vectors per object id (LRU, `EMBEDDING_CACHE_SIZE`). Requests are served by priority (the feedback items, then the chunk on screen, then the rest of the working pool, then demo preloading), newest first within a priority. It holds no per-curator state: every request says which objects it needs. A batch that fails is not cached, so it is queued again. CLI check: `python -m modules.embedding.service export.json [--k 3]` prints each object's nearest neighbours.
 
-*Choosing the fields.* Titles are often missing or generic in this collection (51 of 95 *masker* objects have none), which puts half the pool into one "(untitled)" cluster. Clustering on `EMBEDDING_TEXT_FIELDS=title,type,material,place` gives far more balanced and readable groups:
+### 20.5 ChatModel and CurationAssistant
 
-| Search | Fields | Cluster sizes |
-|--------|--------|---------------|
-| masker | `title` | 51, 24, 12, 3, 1, 1, 1, 1, 1 |
-| masker | `title,type,material,place` | 23, 17, 16, 11, 11, 6, 5, 4, 2 |
-| Liberia | `title` | 26, 21, 12, 6, 5, 4, 3, 1, 1 |
-| Liberia | `title,type,material,place` | 18, 15, 14, 8, 7, 5, 5, 5, 2 (e.g. "gras · Liberia", "hout · Liberia", "hoeden · plantenvezel · Liberia") |
-
-*multimodal.* Views:
-
-| View | Input |
-|------|-------|
-| `fused` | metadata text + `<\|image\|>` with the object's image, as one input (text only if no image is available) |
-| `image` | the image alone |
-| `text` | the metadata text alone |
-
-The text is in the model's document format: `title: <title> | text: type: …; material: …; place: …; date: …; maker: …; intended use: …; description: …` (description cut at 500 characters). The image is the first non-placeholder image, taken from ImageCache's on-disk thumbnail, so no second download path exists. `EMBEDDING_DIM` truncates the vectors (Matryoshka: 512 / 256 / 128) and re-normalises them. The audio encoder is never loaded; float16 is refused because it silently breaks this model.
-
-*Cost (multimodal).* Images dominate: at the model's default 280 vision tokens per image, a fused vector takes ~0.3–0.8 s per object on Apple MPS (~3× slower on CPU), so a 100-object pool fills in ~30 s to ~1.5 min; text-only is ~100× cheaper. `EMBEDDING_IMAGE_TOKENS=140` (or `70`) is ~2× (~4×) faster, with vectors at cosine ~0.98 (~0.97) to the default ones. The worker fetches each batch's thumbnails 4 at a time.
-
-**EmbeddingService** (`service.py`) computes the vectors on one background thread, in batches (`EMBEDDING_BATCH_SIZE`), so `/search` is as fast as without the module, and caches them per object id (LRU, `EMBEDDING_CACHE_SIZE`), so objects returning in later queries are free. Requests are served by priority — the kept items and negatives sent with `/feed/next`, then the chunk on screen, then the rest of the working pool, then demo preloading — and within a priority the newest request first: a new search is encoded before the leftovers of an older one, and objects queued again move to the front again. A batch that fails is not cached, so the next request queues it again.
+The CurationAssistant builds the prompt (§8.2: the system prompt, the history, the context and the question); the ChatModel only sends messages to a language model.
 
 ```python
-emb = MODULES["embedding"]
-emb.ensure(pool, POOL)                     # queue for encoding (cached items are skipped)
-ids, mat = emb.matrix(pool_ids, "fused")   # the ids that have a vector, in order; n × d
-vec = emb.vector(item_id, "fused")         # None while not encoded
-emb.wait(ids, timeout=1.0)                 # block until these are encoded
-emb.status()                               # {enabled, views, cached, queued} — GET /embedding/status
+class ChatModel(ABC):
+    def chat(self, messages: list[dict]) -> str: ...   # [{"role", "content"}, …] → reply; raises ChatModelError
+    def describe(self) -> str: ...                     # the model's name for the chat header (optional)
 ```
 
-**State.** The service holds no per-curator state — no "current search", no "kept items": every request says which objects it needs, and the cache only holds vectors, which are the same for everyone. Two tabs searching different queries therefore both get their pools encoded and ranked.
+| Name | Key | How it works |
+|---|---|---|
+| `OpenAICompatibleChatModel` | `openai_compatible` | any service with an OpenAI-style API (OpenAI, Ollama, LM Studio, vLLM, OpenRouter, …): `CHAT_BASE_URL` (empty: OpenAI), `CHAT_API_KEY` (empty for local servers), `CHAT_MODEL_NAME`, `CHAT_TIMEOUT` (90 s), `CHAT_MAX_TOKENS` (1024). No retries; `<think>…</think>` is stripped; an empty answer is an error |
+| `NebulaChatModel` | `nebula` | the VU Nebula service, a preset of the above: `NEBULA_API_KEY`, `NEBULA_MODEL`. `python -m modules.chat_model.nebula` lists the models a key can use |
+| `LocalHFChatModel` | `local_hf` | a Hugging Face `transformers` pipeline on this machine (`CHAT_LOCAL_MODEL`, `CHAT_DEVICE`), loaded on the first chat. Gated models need a Hugging Face login; the chat says what to do |
 
-CLI check, without the app: `python -m modules.embedding.service export.json [--k 3]` embeds an export with the configured `EMBEDDING` and prints each object's nearest neighbours.
+Every failure becomes a `ChatModelError` with one readable sentence, which `/api/chat` returns with 503 and the page shows with *Try again*. Plugging in a model and the full list of errors: [`modules/chat_model/README.md`](modules/chat_model/README.md).
 
----
+### 20.6 ExhibitionBuilder, Exporter and RunLogger
 
-### 5. RetrievalEvaluator (offline)
+**ExhibitionBuilder.** *Build Exhibition* posts the selection as a form to `POST /exhibition`, which replaces the curation page in the same tab. The curation page saved its state when it was left (§7.3), so *← Back to selection* returns to the same search and selection.
 
-Scores the whole retrieved pool on two separate axes. The app does not call it (switched off after phase 1, when the page stopped showing the numbers); the code is kept for evaluation. Run it on an export or pool file:
+```python
+class ExhibitionBuilder(ABC):
+    def build(self, export_data: dict) -> str: ...      # {meta, items} → HTML page
+    def render(self, scene_png: bytes, description: str, variation: int) -> bytes: ...  # optional
+```
+
+`DigitalWall` (`digital_wall`): `templates/digital_wall.html` and `static/digital_wall/` (Fabric.js). The selection appears as thumbnails to drag onto a gallery wall, with pen, eraser, text, undo and props (pillar, frame); the wall is saved in `sessionStorage`. *Generate* sends the flattened scene, a description and a number of variations (1–5) to `/exhibition/render`: variation 0 renders the arrangement faithfully, 1–4 reimagine it in fixed gallery styles. It uses the OpenAI image-edit API (`OPENAI_API_KEY`, `DIGITAL_WALL_IMAGE_MODEL`, `DIGITAL_WALL_IMAGE_SIZE`); without a key the editor works and *Generate* shows the error.
+
+**Exporter.** `export(items, meta) -> bytes`; `json` writes the export file (§21).
+
+**RunLogger.** Records every event as one JSON object per line (JSON Lines) in `LOG_FILE` (default `runs.log`, gitignored), and to stdout with `LOG_CONSOLE=true`. Each record gets a UTC `timestamp`.
+
+| Event | Contents |
+|---|---|
+| `search` | keywords, description, query features, the find query, the working pool, the first chunk, the sources, the notes, timings, `selection_debug` |
+| `next` | the history (seen, kept, not relevant), the chunk shown, `selection_debug` |
+| `export` | the exported items and metadata |
+| `chat` | the message, description, keywords, kept item ids and the reply |
+
+### 20.7 ImageCache
+
+`modules/image_cache.py`, behind `/thumb`. On the first request for an image URL it downloads the original once, shrinks it to a JPEG (`THUMBNAIL_SIZE`, default 480 px longest side) and stores it in `THUMBNAIL_CACHE_DIR` (default `.cache/thumbnails/`); later requests are served from disk in ~2 ms, across restarts. `size=128` serves a smaller copy for the map, made once from that thumbnail. Each download is compared with `PLACEHOLDER_IMAGE_FILE` by perceptual hash (Hamming distance ≤ 5); a match is remembered and never shown. A per-URL lock makes concurrent requests download an image once. Only `http(s)` URLs on `IMAGE_HOSTS` (default `collectie.wereldculturen.nl`) are fetched, so `/thumb` is not an open proxy.
+
+### 20.8 RetrievalEvaluator (offline)
+
+Scores a whole pool on two axes. The app does not call it; run it on an export or pool file:
 
 ```
 python -m modules.retrieval_evaluator.diversity_evaluator export.json [--pinned type=<concept URI> ...]
 ```
 
-or call `build_default(knowledge_base).score(pool, query_features)` from `diversity_evaluator.py`.
+- **Diversity** ("how varied is the pool where the curator left it open?"): over the *free* features (those the search did not pin), the mean pairwise cosine distance of the values' multilingual sentence embeddings (`EMBEDDING_MODEL`), averaged over features. Values cluster in a narrow band (~0.2–0.5), so compare pools rather than reading the number absolutely.
+- **Surprise** ("how much of the pool falls outside what was searched?"): per object, the share of *pinned* features on which none of its concepts is a searched concept or below one, averaged over the pool. Concepts are compared by URI. An object with no value for a feature does not count as deviating. It is 0 for q₀ by construction; with alternative queries it becomes informative (0.348 for "masker, Ivoorkust" at s = 0.3).
 
-| | |
-|--|--|
-| **Input** | `pool: list[dict]` — normalised pool items |
-| | `query: dict` — `{feature: [concept URIs]}` from `QueryGeneration.get_query_features()`; `{}` means all features free |
-| **Output** | `{"diversity": float, "surprise": float \| null}` |
+The method and its rationale: `modules/retrieval_evaluator/diversity_recommender_design.md`.
 
-```python
-class RetrievalEvaluator(ABC):
-    def score(self, pool: list[dict], query: dict) -> dict: ...
-```
+## 21. Data formats
 
-`DiversityEvaluator` is composed of three sub-modules (interfaces in `modules/retrieval_evaluator/base.py`):
-
-- `FeatureEncoder` — `MultilingualFeatureEncoder` turns feature values into vectors.
-- `MetricsCalculator` — `PairwiseDiversityCalculator` turns those vectors into **diversity**.
-- `SurpriseCalculator` — `ConceptSurpriseCalculator` computes **surprise** from concept URIs (no embeddings).
-
-#### How the metrics are calculated
-
-**Pinned vs free.** *Pinned* features are the ones the query searched on (keys of `get_query_features()`); *free* features are all others present on any item. Diversity looks only at free features; surprise only at pinned ones.
-
-**Diversity** — "how varied is the pool where the user left it open?"
-
-1. *Features per item*: the item's Artifact fields minus non-semantic keys (`id`, `images`, `inventory_number`, `dimensions`, `description`, and the `*_uris` fields). Typically `title`, `type`, `material`, `place`, `date`, `maker`, `intended_use`, `acquisition`, `acquired_from`; empty fields are dropped.
-2. *Encode*: every text value is embedded with a multilingual sentence-transformer (`EMBEDDING_MODEL`, default `paraphrase-multilingual-mpnet-base-v2`) into an L2-normalised vector, so `cosine_distance(a, b) = 1 − a·b`. A list field (e.g. `material: ["hout", "kleurstof"]`) becomes the re-normalised **mean** of its values' vectors. A single value that parses as a number becomes a float. Embeddings are cached per text for the server's lifetime.
-3. *Score*:
-
-```
-for each free feature f:
-    V_f = vectors of the items that have f            (skip f if fewer than 2)
-    diversity_f = mean over all pairs (i, j) in V_f of (1 − v_i · v_j)
-diversity = unweighted mean of diversity_f over free features
-```
-
-Numeric features use mean pairwise `|a − b|` instead. If a feature mixes numbers and text across items (e.g. a title that is just a number), the minority kind is ignored. With sentence embeddings, values cluster in a narrow middle band (~0.2–0.5), so compare pools against each other rather than reading the number absolutely.
-
-**Surprise** — "how much of the pool falls outside what was searched?"
-
-For each pinned feature, the searched concepts are first expanded with everything below them in the thesaurus (`skos:narrower*`, one SPARQL query per feature, cached) — the same expansion the find query uses, so a *dansmasker* counts as within *maskers (kleding)*. Then:
-
-```
-k = number of pinned features (0 → surprise = 0)
-for each item, for each pinned feature f:
-    deviates on f  ⇔  item has ≥ 1 concept for f   (properties["<f>_uris"])
-                      and none of them is a searched concept or below one
-d(item)  = number of pinned features the item deviates on
-surprise = mean over the pool of d(item) / k        (0 … 1)
-```
-
-- **Surprise > 0 exactly when some item deviates.** With two searched concepts on one feature (e.g. place = Ivoorkust, Liberia), an item deviates only if its places include *neither* of them (nor anything below them) — something else entirely.
-- **Not recorded is not surprising.** An item with no value for a pinned feature does not count as deviating on it.
-- **Concepts are compared by URI**, so differences in label wording never create surprise; extra values do not either (an object typed both *maskers* and *diapositieven* still contains the searched type).
-- **It is 0 for the main query by construction.** The find query requires every pinned feature, so every object it retrieves is within the searched concepts. Since phase 1 the alternative queries add objects outside them, so the working pool's surprise is informative (0.348 for "masker, Ivoorkust" at s = 0.3).
-- If the expansion query fails, surprise is reported as `null` rather than a wrong number.
-
-Worked example (checked against the live collection): scoring the 95-object *masker* pool against `place = Ivoorkust` → 93 items deviate on 1 of 1 feature → surprise `93/95 = 0.979`; against `place = Ivoorkust, Liberia` → 92 deviate → `0.968`; against `type = maskers` **and** `place = Ivoorkust` → 93 items deviate on 1 of 2 → `93 × 0.5 / 95 = 0.489`.
-
-**Both scores describe the whole pool** (up to 100 objects), not the batch on screen.
-
-The method and its rationale are in `modules/retrieval_evaluator/diversity_recommender_design.md`.
-
----
-
-### 6. Exporter
-
-Serialises the final selection into a downloadable file.
-
-| | |
-|--|--|
-| **Input** | `items: list[dict]` — the Yes-selected items (pool format, score stripped) |
-| | `meta: dict` — `{ query, sparql, exhibition_theme, timestamp }` |
-| **Output** | `bytes` — file content ready for HTTP download |
-
-```python
-class Exporter(ABC):
-    def export(self, items: list[dict], meta: dict) -> bytes: ...
-```
-
----
-
-### 7. RunLogger
-
-Records every curation event to a **JSON Lines** file (one JSON object per line) and/or stdout. This is not a pluggable processing step — it is infrastructure that observes the pipeline without influencing it.
-
-| | |
-|--|--|
-| **Events logged** | `search` — query, exhibition_theme, query_features, generated SPARQL, full pool, first displayed batch, `selection_debug` (what the selection strategy did) |
-| | `next` — current history (accepted / rejected / seen), next displayed batch, `selection_debug`. Since explicit negatives, `rejected` holds only the objects marked not relevant and `accepted` every kept object; older logs recorded every shown-but-not-kept object in `rejected` and only this search's keeps in `accepted` (and `rerank` instead of `selection_debug`) |
-| | `export` — exported items and metadata |
-| | `chat` — curator message, exhibition_theme, keywords, selected item ids, assistant reply |
-| **Format** | JSON Lines (`.jsonl` / `.log`): one `json.loads()`-able object per line, append-only |
-| **Config** | `LOG_FILE` — path to log file (default `runs.log`, gitignored via `*.log`) |
-| | `LOG_CONSOLE` — `"true"` to also print each record to stdout |
-
-```python
-class RunLogger:
-    def log_search(self, query: str, sparql: str, pool: list, displayed: list, query_features: dict = None,
-                   exhibition_theme: str = "", selection_debug: dict = None) -> None: ...
-    def log_next(self, history: dict, displayed: list, selection_debug: dict = None) -> None: ...
-    def log_export(self, items: list, meta: dict) -> None: ...
-    def log_chat(self, message: str, reply: str, items: list, exhibition_theme: str = "", **extra) -> None: ...
-```
-
-Each record automatically gets a `timestamp` field (UTC ISO-8601).
-
-### 8. ExhibitionBuilder
-
-Turns the selection into an exhibition. *Build Exhibition* posts `{ items, meta }` as a form to `POST /exhibition`, which replaces the curation page in the same tab; the route shapes it like the export file and returns the builder's page. The curation page saves its state to `sessionStorage` when you leave it (see *Curation UI*), so the exhibition page's *← Back to selection* link (`/`) returns to the same search and selection, and a second *Build Exhibition* sends the updated selection.
-
-```python
-class ExhibitionBuilder(ABC):
-    def build(self, export_data: dict) -> str: ...      # { meta, items } → HTML page
-    def render(self, scene_png: bytes, description: str, variation: int) -> bytes: ...  # optional
-```
-
-`render()` is optional (default `NotImplementedError` → `/exhibition/render` answers 501); it is for builders whose page lets the curator compose a scene.
-
-| Name | Key | How it works |
-|------|-----|--------------|
-| `DigitalWall` | `digital_wall` | `templates/digital_wall.html` + `static/digital_wall/` (Fabric.js): the selection appears as thumbnails (via `/thumb`, so the canvas stays exportable) to drag onto a gallery wall, with pen, eraser, text, undo and props (pillar, frame). Every change is saved to `sessionStorage` (`digital-wall`), so the wall survives a trip back to the selection; *← Back to selection* links to `/`. *Done* sends the flattened scene, a description and a variation count (1–5) to `/exhibition/render`, one call per variation: variation 0 renders the arrangement faithfully, 1–4 reimagine it in fixed gallery styles. Uses the OpenAI image-edit API via the `openai` client (`OPENAI_API_KEY`, `DIGITAL_WALL_IMAGE_MODEL` default `gpt-image-2`, `DIGITAL_WALL_IMAGE_SIZE` default `1024x1024`); without a key the editor works and Generate shows the error. |
-
----
-
-### 9. ChatModel (curation assistant)
-
-The chat box under the selection recommends where to look next: new searches, thesaurus terms and perspectives (documentation/README.md §8.2). It sends the curator's message to `POST /api/chat` with the kept items, the exhibition description, the current keywords and matched concepts, the last 10 negatives and the last 6 chat messages. The route hands them to the `CurationAssistant` (`modules/curation_assistant.py`), which config.py builds around the configured ChatModel and a `ThesaurusNeighbourhood` (`modules/concept_matching/neighbourhood.py`, from `KEYWORD_MATCHING_THESAURUS_FILES`). The server keeps no chat state.
-
-The model receives the system prompt, the history (strict user/assistant turns: a failed question is dropped) and one user message: the context, then the question. The context lists the description, the search, each kept item as one line from the Artifact fields in `CHAT_CONTEXT_FIELDS` (default `title,type,material,place,date,maker,intended_use`, via `metadata_linearization`; at most 40), the negatives' titles, and the thesaurus terms near the searched concepts and the kept items' types, places and materials (broader, narrower and related terms; themes matching words of the description).
-
-The system prompt (`SYSTEM_PROMPT` in `curation_assistant.py`) asks for at most four ideas, one per line, each starting with its kind (*Search:*, *Term:*, *Perspective:*), grounded in the listed thesaurus terms, the description and the kept objects, with Dutch keywords, in plain text under about 150 words. It explains how a search works so the suggestions can be typed as they are. The assistant only talks: it runs no queries and calls no tools (proposed actions are planned, documentation/README.md §8.2).
-
-```python
-class CurationAssistant:
-    def reply(self, message: str, items: list, exhibition_theme: str = "", *, keywords: str = "",
-              concepts: list = None, negatives: list = None, history: list = None) -> str: ...   # raises ChatModelError
-```
-
-```python
-class ChatModel(ABC):
-    def chat(self, messages: list[dict]) -> str: ...   # [{"role", "content"}, ...] → reply
-    def describe(self) -> str: ...                     # the model's name for the chat header (optional)
-```
-
-Implementations raise `ChatModelError` with one readable sentence (missing key, key refused, unknown model, busy, no answer in time, unreachable, empty answer); `/api/chat` returns it with 503, and the page shows it in the chat with *Try again*. How to plug in a model: `modules/chat_model/README.md`.
-
-| Name | Key | How it works |
-|------|-----|--------------|
-| `LocalHFChatModel` | `local_hf` | Hugging Face `transformers` pipeline on this machine (`CHAT_LOCAL_MODEL`, default `meta-llama/Llama-3.2-1B-Instruct`; `CHAT_DEVICE` mps → cuda → cpu). Loaded on the first chat, not at startup. At startup it looks for a token (`HF_TOKEN`, then a saved Hugging Face login); with none and a terminal attached it starts the Hugging Face login prompt. Gated models give a message that says whether you are logged in and lack access (request it on the model page, or set `CHAT_LOCAL_MODEL` to an open model such as `Qwen/Qwen2.5-1.5B-Instruct`) or are not logged in. |
-| `OpenAICompatibleChatModel` | `openai_compatible` | Any service with an OpenAI-style API (OpenAI, Ollama, LM Studio, vLLM, OpenRouter, …): `CHAT_BASE_URL` (empty: OpenAI), `CHAT_API_KEY` (empty for local servers), `CHAT_MODEL_NAME`, `CHAT_TIMEOUT` (90 s), `CHAT_MAX_TOKENS` (1024). No retries. `<think>…</think>` is stripped; an empty answer is an error. |
-| `NebulaChatModel` | `nebula` | The VU Nebula service (`https://nebula.cs.vu.nl/api/`, OpenAI-compatible) via the official `openai` client, as in `networkinstitutevu/nebula-api-examples`. `NEBULA_API_KEY`, `NEBULA_MODEL` (default `deepseek-r1:1.5b`). A preset of `OpenAICompatibleChatModel`, with its errors. `python -m modules.chat_model.nebula` lists the models your key can use. |
-
-Leave `CHAT_MODEL` blank to disable the assistant: the chat box is not shown and `/api/chat` answers 503. Each chat is logged as a `chat` event. New models: an OpenAI-style service needs only `.env`; anything else, copy `modules/chat_model/_stub.py`.
-
----
-
-## Default Configuration & Implementation Selection
-
-Configuration lives in two files:
-
-**`.env`** (not committed, copied from `.env.example`):
-```ini
-QUERY_GENERATION=concept_query     # concept_query
-CONCEPT_MATCHER=thesaurus          # used by concept_query
-KNOWLEDGE_BASE=sparql_endpoint
-SELECTION=rerank                   # rerank | clustering | random
-ALTERNATIVE_QUERIES=broader        # broader | blank = off
-EMBEDDING=                         # metadata_text | multimodal | blank = off
-EXPORTER=json
-EXHIBITION_BUILDER=digital_wall
-EMBEDDING_TEXT_FIELDS=title,type,material,place,intended_use,description   # used by EMBEDDING=metadata_text
-CLUSTERING_STEERING_WEIGHT=0.6     # used by SELECTION=clustering
-CLUSTERING_SHUFFLE_STEP=0.25
-ARTIFACT_FIELDS_FILE=collections/wereld_museum/artifact_fields.json
-
-# Module settings (only the relevant ones are used)
-SPARQL_ENDPOINT_URL=https://api.colonialcollections.nl/datasets/nmvw/collection-archives/sparql
-RDF_FILE_PATH=
-KEYWORD_MATCHING_THESAURUS_FILES=collections/wereld_museum/thesaurus1.csv,...
-```
-
-**`config.py`** reads `.env` and resolves each key to a concrete class:
-
-```python
-REGISTRY = {
-    "query_generation": {
-        "concept_query":    "modules.query_generation.concept_query.ConceptQuery",
-        "keyword_matching": "modules.query_generation.concept_query.ConceptQuery",  # legacy alias
-    },
-    "concept_matcher": {
-        "thesaurus": "modules.concept_matching.thesaurus_matcher.ThesaurusMatcher",
-    },
-    "knowledge_base": {
-        "sparql_endpoint": "modules.knowledge_base.sparql_endpoint.SPARQLEndpoint",
-        "rdf_file":        "modules.knowledge_base.rdf_file.RDFFile",
-    },
-    "selection": {
-        "random":                      "modules.selection.random_strategy.RandomStrategy",
-        "clustering":                  "modules.selection.clustering_strategy.ClusteringStrategy",
-        "rerank":                      "modules.selection.rerank_strategy.RerankStrategy",
-    },
-    "alternative_queries": {
-        "broader": "modules.alternative_queries.broader.BroaderAlternatives",
-    },
-    "text_query": {
-        "words": "modules.text_query.words_in_records.WordsInRecords",
-    },
-    "exporter": {
-        "json": "modules.exporter.json_exporter.JSONExporter",
-    },
-    "exhibition_builder": {
-        "digital_wall": "modules.exhibition_builder.digital_wall.DigitalWall",
-    },
-    "embedding": {
-        "metadata_text": "modules.embedding.metadata_text.MetadataTextEncoder",
-        "multimodal":    "modules.embedding.multimodal.MultimodalEncoder",
-    },
-}
-```
-
-Each module type has a `_build_<type>()` function in `config.py` that passes constructor arguments from `.env`. `build_modules()` also builds the `ArtifactFetcher` around the chosen KnowledgeBase. Composition happens there too: `_build_query_generation("concept_query")` calls `_build_concept_matcher(CONCEPT_MATCHER)` and injects the result; `build_embedding` wraps the encoder (`_build_encoder`) in an `EmbeddingService` with the shared ImageCache, and `_build_selection` injects that service and `EMBEDDING_VIEW` into `clustering` and `rerank`.
-
-Adding a new implementation = add one registry entry + set the env var (plus a `_build_*` branch if it needs constructor args). No other files change.
-
----
-
-## Artifact Schema (internal)
-
-`modules/artifact.py` defines one dataclass that every search result is turned into, whatever the graph. Each field's type decides whether it is single- or multi-valued; missing data is `None` or `[]`, so **every artifact always has every key**.
+**The Artifact** (`modules/artifact.py`) is the one shape every search result is turned into, whatever the graph. Every artifact always has every key; missing data is `None` or `[]`.
 
 | Field | Type | Wereld Museum source (`artifact_fields.json`) |
-|-------|------|-----------------------------------------------|
+|---|---|---|
 | `id` | `str` | artifact URI |
 | `title` | `str \| None` | `dct:title` |
 | `inventory_number` | `str \| None` | identifier labelled "Identification number" |
@@ -629,11 +1016,9 @@ Adding a new implementation = add one registry entry + set the env var (plus a `
 | `acquisition` | `list[str]` | acquisition event label (e.g. "Schenking") |
 | `acquired_from` | `list[str]` | acquisition `P23_transferred_title_from` label |
 | `images` | `list[str]` | `P65 / digitally_shown_by / access_point` |
-| `type_uris` | `list[str]` | `P2_has_type` concept URIs |
-| `material_uris` | `list[str]` | `P45_consists_of` concept URIs |
-| `place_uris` | `list[str]` | production `P7_took_place_at` concept URIs |
+| `type_uris`, `material_uris`, `place_uris` | `list[str]` | the concept URIs of type, material and place |
 
-Pool items wrap an artifact for the UI and the selection loop:
+**A pool item** wraps an artifact for the page and the selection:
 
 ```json
 {
@@ -658,255 +1043,75 @@ Pool items wrap an artifact for the UI and the selection loop:
     "type_uris": ["https://hdl.handle.net/20.500.11840/termmaster10069604"],
     "material_uris": ["…/termmaster10065614", "…/termmaster10065560"],
     "place_uris": ["…/termmaster10054917"]
-  }
+  },
+  "sources": ["q0"],
+  "sampling": {"group": "q0", "z": 1.23, "r": 0.41}
 }
 ```
 
-`properties` is `Artifact.to_dict()`. `title` is repeated at the top level (`"Untitled"` when missing) for display. Images already known to be placeholders are removed; artifacts left without images are dropped. `score` is internal and stripped on export.
+`properties` is `Artifact.to_dict()`. `title` is repeated at the top level (`"Untitled"` when missing). Images already known to be placeholders are removed, and artifacts left without images are dropped. `score` is internal and stripped on export.
 
----
-
-## Export JSON
+**The export file:**
 
 ```json
 {
   "meta": {
-    "query": "funerary objects from West Africa",
-    "sparql": "SELECT ...",
-    "exhibition_theme": "masks and their role in funerary rites",
-    "timestamp": "2026-07-02T12:00:00Z"
+    "query": "grafbeelden, Ghana",
+    "sparql": "SELECT …",
+    "exhibition_theme": "Akan funerals and mourning",
+    "timestamp": "2026-12-03T12:00:00Z"
   },
   "items": [
-    {
-      "id": "...",
-      "title": "...",
-      "properties": { "id": "...", "title": "...", "type": ["..."], "material": ["..."], "images": ["..."], ... }
-    }
+    { "id": "…", "title": "…", "properties": { "id": "…", "title": "…", "type": ["…"], "images": ["…"], "…": "…" } }
   ]
 }
 ```
 
----
-
-## Curation UI (`templates/index.html`)
-
-A single page. The pool lives in the server's search session; the curator's state (cards shown, history, selection, negatives, chat messages, inputs) lives in the browser. On leaving the page (`pagehide`: going to the exhibition page, reloading) it is saved to `sessionStorage` under `curation-state-v2` and restored on the next load in the same tab, without asking the server. Closing the tab clears it.
+## 22. Files
 
 ```
-┌ Keywords ─ text box · Description ─ free text · Surprise ─ slider · Search ┐
-├ Concepts: chips for each matched concept (link to its URI)                 ┤
-├ Pool section ──────────────────────────────────────────────────────────────┤
-│  EXPLORING  40 shown · 300 in the pool, sampled from 1,414 candidates      │
-│  QUERIES  your search · 218   broader type: kleding naar functie · 82      │
-│ ┌ In this pool ┐ ┌ FEED | MAP ───────────────────────────────────────────┐ │
-│ │              │ │ Feed: cards in their own scroll area                  │ │
-│ │ TYPE         │ │ thumbnail · query tag · title · Keep / ×              │ │
-│ │  [searched]  │ │ …                                                     │ │
-│ │ MATERIAL  ▾  │ │ ── Re-ranked from your 3 kept ──                      │ │
-│ │ PLACE     ▾  │ │ … the next chunk loads as the end comes into view     │ │
-│ └──────────────┘ └───────────────────────────────────────────────────────┘ │
-├ Selection | Negatives: kept items → Export / Build Exhibition · Chat       ┤
-└────────────────────────────────────────────────────────────────────────────┘
+app.py                              Flask: thin orchestration only
+config.py                           module registry and wiring; reads .env
+.env.example                        every environment variable, documented (copy to .env)
+requirements.txt
+modules/
+├── base.py                         ABCs + SelectionHistory
+├── artifact.py                     the Artifact dataclass (§21)
+├── artifact_fetcher.py             artifact URIs → Artifact objects
+├── concept_hierarchy.py            a concept → itself + everything below it; parents (cached)
+├── words.py                        keyword words, plural stems, the word-matching rule
+├── relevance.py                    text score: description vs. each candidate's metadata
+├── sampling.py                     the sampled order: by_query | pooled
+├── search_session.py               a search's candidates, order, working pool and map (memory + disk)
+├── map_layout.py                   the map: t-SNE positions, late arrivals placed near similar ones
+├── image_cache.py                  /thumb: cached thumbnails + placeholder detection
+├── preload.py                      demo queries warmed at startup (PRELOAD_QUERIES)
+├── curation_assistant.py           the chat: system prompt + context for a ChatModel
+├── run_logger.py                   JSON Lines event log
+├── query_generation/               concept_query.py: concepts → find query
+├── concept_matching/               README.md · thesaurus_matcher.py · neighbourhood.py (terms for the chat)
+├── text_query/                     README.md · words_in_records.py (main side, next to q0)
+├── alternative_queries/            README.md · base.py (Source) · broader.py (surprise side)
+├── knowledge_base/                 sparql_endpoint.py · rdf_file.py
+├── selection/                      rerank_strategy.py · clustering_strategy.py · random_strategy.py · utils.py
+├── embedding/                      multimodal.py · metadata_text.py · service.py (EmbeddingService)
+├── chat_model/                     README.md · openai_compatible.py · nebula.py · local_hf.py
+├── exporter/                       json_exporter.py
+├── exhibition_builder/             digital_wall.py (wall editor + render)
+└── retrieval_evaluator/            offline diversity and surprise (not called by the app)
+collections/wereld_museum/          thesaurus1-3.csv · artifact_fields.json · notavailable.jpg (placeholder)
+templates/                          index.html (curation page) · digital_wall.html (wall editor)
+static/digital_wall/                wall editor script, styles and props
+tests/                              unit tests, no model or endpoint needed: python -m pytest tests/
+documentation/figures/              funnel.drawio.png (Figure 1); other figures and the evaluations stay local
 ```
 
-The RetrievalEvaluator's diversity and surprise are not shown on the page and not computed by the app any more (switched off after phase 1); run it offline on an export (§5).
-
-**Feature sidebar ("In this pool").** One block per main feature — `type`, `material`, `place` (the shared feature schema; `MAIN_FEATURES` in the page script):
-
-- A feature the query **searched on** (some concept in `/search`'s `concepts` has that `feature`) shows the searched labels as fixed chips marked *searched*.
-- Every **other** feature is a collapsible list: the summary shows the most common value and the number of distinct values; expanded, it lists every value with its count and a bar, most common first, plus *not recorded* for objects without that field.
-- Counts are computed by the server (`/search`, and `/feed/next` when the pool grows) over the working pool's Artifact dicts: each object counts **once per distinct value**, so an object with two materials counts for both and totals can exceed the pool size. Counts cover the **whole working pool**, not the cards shown. A searched feature shows its distribution too, since alternative queries may have broadened it.
-
-**Feed** (since phase 1; replaces the batches with Previous / Next). The query bar has Keywords, Description (formerly "Theme") and a Surprise slider. `/search` returns the first `N` cards (`N_PER_BATCH`, default 9); the feed asks `/feed/next` for `N` more whenever its end comes within 400 px of view, in its own scroll area, so the selection and chat below stay within reach. Cards are only appended. Feedback changes the cards that come next, and a divider marks where re-ranking started. Cards from alternative queries carry the query's label, and the queries are listed above the feed. Details: documentation/README.md §7.1 and §9.
-
-**Map** (the *Map* tab; documentation/README.md §7.2). The same working pool as 128 px thumbnails at 2D positions of their `EMBEDDING` vectors, from `GET /map/<search_id>` (`modules/map_layout.py`: t-SNE, positions fixed per pool and saved in the session). The page polls every 3 s until every object is placed. Wheel or pinch zooms, dragging pans. Hovering a thumbnail shows its detail card, `cardHTML(item, true)` (a bigger picture and every metadata field), with the same ✓ and ×; an object kept or rejected there is added to `seen`, so the feed won't show it later. The same detail card floats beside a feed card on hover. Behind the map: a repeating depot-shelving background (an SVG in the CSS).
-
-**Card grid.** CSS `auto-fill` columns of at least 140 px.
-
-**Images: thumbnails, placeholders, prefetch.** The museum's image proxy only serves full-size originals (often 0.5–3 MB, no resize parameters). Cards therefore load `/thumb?url=<original>` instead (see *ImageCache* below), ~20–40 KB each, lazily. After a search, the server prefetches the first real thumbnail of every working-pool object in feed order, 4 at a time (a newer search supersedes the queue), so `/thumb` answers from disk. Without that, the browser would queue `/feed/next` behind slow image requests. If an image is the collection's "image not available" placeholder, `/thumb` answers 404 and the card falls through to the object's next image; only when every image is a placeholder does it show a neutral *no image* box.
-
----
-
-### ImageCache (`modules/image_cache.py`)
-
-Infrastructure behind `/thumb`. On the first request for an image URL it downloads the original once, shrinks it to a JPEG thumbnail (`THUMBNAIL_SIZE`, default 480 px longest side) and stores it under `THUMBNAIL_CACHE_DIR` (default `.cache/thumbnails/`, gitignored) as `<sha1(url)>.jpg`; later requests are served from disk in ~2 ms, across server restarts. `/thumb?size=128` serves a smaller copy for the map, made once from that thumbnail (`<sha1(url)>-128.jpg`, ~2 KB). The same download is compared (perceptual average hash, Hamming distance ≤ 5) with `PLACEHOLDER_IMAGE_FILE`; a match is recorded as `<sha1(url)>.placeholder` and the image is never shown. `_build_pool` drops images already known to be placeholders, and artifacts left with no image at all. A per-URL lock makes concurrent requests download an image only once. Only `http(s)` URLs on `IMAGE_HOSTS` (default `collectie.wereldculturen.nl`) are fetched, so `/thumb` is not an open proxy.
+Every module folder has a `_stub.py` to copy for a new implementation.
 
 ---
 
-## Flask API
+### References
 
-**The curator's state lives in the browser; each search's pool lives on the server** (since phase 1). The browser keeps the cards it has shown, the history (seen, kept, not relevant) and the selection, and sends them with every request. The server keeps each search's candidates and working pool in a search session (`modules/search_session.py`: in memory and on disk, see documentation/README.md §9). Besides that, it only has caches that are the same for every user: thumbnails, text relevance vectors and the Embedding module's vectors (§4). Several tabs or curators can work side by side.
-
-| Method | Path | Request body | Response |
-|--------|------|-------------|----------|
-| `GET` | `/` | — | Serves `index.html` |
-| `POST` | `/search` | `{ keywords: str, description?: str, surprise?: float, n?: int, seed?: int }` | `{ search_id, seed, sparql, concepts: [{label, uri, feature}], sources: [{id, label, found, candidates, in_pool, …}], displayed: [...], pool_size, candidates, stats, timings }` |
-| `POST` | `/feed/next` | `{ search_id, n?: int, history: {seen, accepted, rejected}, feedback_items: [...] }` (`feedback_items` are the full kept and negative items) | `{ displayed: [...], pool_size, remaining, stats \| null, debug }`; `410 {expired: true}` when the session is gone (the page reruns the search with the same seed) |
-| `POST` | `/export` | `{ items: [...], meta: {...} }` | JSON file download |
-| `POST` | `/exhibition` | form field `export` = JSON `{ items, meta }` | HTML page from the ExhibitionBuilder |
-| `POST` | `/exhibition/render` | multipart: `scene` (PNG), `description`, `variation` | Rendered PNG; `501` if the builder doesn't render, `500` with `{error}` on failure |
-| `POST` | `/api/chat` | `{ message: str, items: [...], exhibition_theme: str, keywords: str, concepts: [...], negatives: [...], history: [{role, text}] }` | `{ reply: str }`; `503` with `{ error }` when no model is configured or it cannot answer |
-| `GET` | `/embedding/status` | — | `{enabled, views, cached, queued}` (+ `preload` with `PRELOAD_QUERIES`), or `{enabled: false}` |
-| `GET` | `/map/<search_id>?from=k` | — | `{ points: [{x, y, item}], placed, ready, total }`: the map's positions after the first `k`; `410` without the session, `503` without `EMBEDDING` |
-| `GET` | `/thumb?url=…[&size=128]` | — | Cached JPEG thumbnail (480 px, or the map's 128 px); `404` if the image is a placeholder, `403` if the host is not allowed, `502` if it can't be fetched |
-
----
-
-## File Structure
-
-```
-museum_curation/
-├── modules/
-│   ├── base.py                          # ABCs + SelectionHistory dataclass
-│   ├── artifact.py                      # Artifact dataclass — the fixed object schema
-│   ├── artifact_fetcher.py              # artifact URIs → Artifact objects (fetch query)
-│   ├── image_cache.py                   # /thumb: cached thumbnails + placeholder detection
-│   ├── run_logger.py                    # RunLogger — append-only JSON Lines event log
-│   ├── curation_assistant.py            # CurationAssistant — system prompt + context (selection, search, thesaurus) for a ChatModel
-│   ├── concept_hierarchy.py             # concept → itself + everything below it; parents (cached)
-│   ├── words.py                         # keyword words, plural stems, the word-matching rule
-│   ├── relevance.py                     # text score: description vs. each candidate's metadata
-│   ├── sampling.py                      # sampled order: by_query (sides, shares) | pooled
-│   ├── search_session.py                # a search's candidates, order and working pool (memory + disk)
-│   ├── map_layout.py                    # the map: t-SNE positions, late arrivals placed near similar ones
-│   ├── preload.py                       # demo queries warmed at startup (PRELOAD_QUERIES)
-│   ├── alternative_queries/             # surprise side (README.md)
-│   │   ├── base.py                      # Source (id, label, side, ids), AlternativeQueries ABC
-│   │   ├── _stub.py
-│   │   └── broader.py                   # one concept broader per searched feature, climbing
-│   ├── text_query/                      # main side, next to q0 (README.md)
-│   │   ├── base.py                      # TextQuery ABC, TEXT source id
-│   │   ├── _stub.py
-│   │   └── words_in_records.py          # keywords as words in titles and descriptions
-│   ├── query_generation/
-│   │   ├── _stub.py                     # copy-paste template for new impls
-│   │   └── concept_query.py             # matched concepts → SPARQL (VALUES + narrower*)
-│   ├── concept_matching/                # README.md: steps, features, surprises
-│   │   ├── _stub.py
-│   │   ├── thesaurus_matcher.py         # text → concept URIs via thesaurus CSVs
-│   │   └── neighbourhood.py             # thesaurus terms near a search and selection, for the chat
-│   ├── knowledge_base/
-│   │   ├── _stub.py
-│   │   ├── sparql_endpoint.py           # remote HTTP endpoint via SPARQLWrapper
-│   │   └── rdf_file.py                  # local TTL/RDF file via rdflib
-│   ├── selection/
-│   │   ├── _stub.py
-│   │   ├── utils.py                     # unseen(), largest_remainder(), metadata_linearization()
-│   │   ├── clustering.py                # Clusterer ABC + KMeansClusterer
-│   │   ├── rerank_strategy.py           # sampled order, then feedback on the vectors (+ simulation CLI)
-│   │   ├── clustering_strategy.py       # cluster → one per cluster → steer to kept clusters
-│   │   ├── random_strategy.py           # random.sample(unseen, n)
-│   │   └── reranking_plan.md            # design notes behind rerank_strategy.py
-│   ├── retrieval_evaluator/             # offline only: not called by the app
-│   │   ├── _stub.py
-│   │   ├── base.py                      # FeatureEncoder, MetricsCalculator, SurpriseCalculator ABCs
-│   │   ├── diversity_evaluator.py       # DiversityEvaluator (+ CLI)
-│   │   ├── feature_encoder.py           # multilingual sentence-transformer encoder
-│   │   ├── metrics_calculator.py        # diversity (pairwise embedding distance)
-│   │   ├── surprise_calculator.py       # surprise (items outside the searched concepts)
-│   │   └── diversity_recommender_design.md
-│   ├── embedding/                       # optional: object vectors for selection
-│   │   ├── base.py                      # ObjectEncoder ABC
-│   │   ├── _stub.py
-│   │   ├── sentence_model.py            # shared sentence-transformer (also the evaluator's)
-│   │   ├── metadata_text.py             # MetadataTextEncoder (EMBEDDING=metadata_text)
-│   │   ├── multimodal.py                # MultimodalEncoder, EmbeddingGemma 2 (EMBEDDING=multimodal)
-│   │   └── service.py                   # EmbeddingService: background encoding + cache (+ CLI)
-│   ├── exporter/
-│   │   ├── _stub.py
-│   │   └── json_exporter.py
-│   ├── chat_model/                      # README.md: plugging in a language model
-│   │   ├── _stub.py
-│   │   ├── openai_compatible.py         # any OpenAI-style API (OpenAI, Ollama, LM Studio, …)
-│   │   ├── local_hf.py                  # local transformers pipeline + HF login
-│   │   └── nebula.py                    # VU Nebula: an openai_compatible preset
-│   └── exhibition_builder/              # exhibition page built from the selection
-│       ├── _stub.py
-│       └── digital_wall.py              # wall editor + OpenAI photorealistic render
-├── collections/
-│   └── wereld_museum/                   # graph-specific utility space
-│       ├── thesaurus1-3.csv             # vocabulary for the thesaurus ConceptMatcher
-│       ├── artifact_fields.json         # Artifact field → SPARQL pattern for this graph
-│       └── notavailable.jpg             # reference placeholder image for perceptual hash filter
-├── config.py                            # module registry, reads from .env
-├── .env                                 # not committed
-├── .env.example                         # committed, documents all options
-├── app.py                               # Flask: thin orchestration only
-├── templates/
-│   ├── index.html
-│   └── digital_wall.html                # DigitalWall editor page
-├── static/digital_wall/                 # editor script, styles, prop images
-├── tests/                               # unit tests, no model needed: python -m pytest tests/
-│   ├── test_embedding_service.py        # queueing, priorities, two tabs, retries (fake encoder)
-│   ├── test_clustering_strategy.py      # clustered vs random first batch, steering
-│   ├── test_rerank_strategy.py          # sampled order, feedback blend, surprise share, duplicates
-│   ├── test_sampling.py                 # pooled and by-query sampling
-│   ├── test_alternative_queries.py      # broader alternatives on a fake thesaurus
-│   ├── test_text_query.py               # constraints vs. words, the query, skipping
-│   ├── test_words.py                    # splitting, stems, the matching rule (also in the matcher)
-│   └── test_search_session.py           # session store: memory, disk, expiry
-├── requirements.txt
-├── .cache/thumbnails/                 # gitignored; written by ImageCache
-└── runs.log                             # gitignored; written by RunLogger
-```
-
----
-
-## How to Implement a New Module
-
-1. Copy `modules/<module>/_stub.py` to a new file in the same folder.
-2. Implement the single abstract method.
-3. Add an entry to the `REGISTRY` in `config.py`.
-4. Set the env var in `.env`.
-
-### Example stub (SelectionStrategy)
-
-```python
-# modules/selection/_stub.py
-from modules.base import SelectionStrategy, SelectionHistory
-
-class MySelectionStrategy(SelectionStrategy):
-    def select(self, pool: list[dict], n: int, history: SelectionHistory) -> list[dict]:
-        unseen = [item for item in pool if item["id"] not in history.seen]
-        # your logic here — may mutate item["score"]
-        return unseen[:n]
-```
-
----
-
-## Graph-Specific Utility Space (`collections/`)
-
-Each graph (knowledge base) that the tool connects to gets its own subfolder under `collections/`. These folders are the only place where graph-specific, non-code assets live. The rest of the codebase stays graph-agnostic.
-
-```
-collections/
-└── wereld_museum/
-    ├── thesaurus1-3.csv               # concept vocabulary (concept, prefLabel, broad, altLabels)
-    ├── artifact_fields.json           # how each Artifact field is read from this graph
-    └── notavailable.jpg               # reference "image not available" placeholder
-```
-
-**What belongs here:**
-- Thesaurus vocabularies for concept matching (`KEYWORD_MATCHING_THESAURUS_FILES`)
-- The Artifact field mapping (`ARTIFACT_FIELDS_FILE`)
-- Placeholder / dummy images (`PLACEHOLDER_IMAGE_FILE` — perceptual hash comparison via imagehash + Pillow, done by ImageCache when a thumbnail is first made; results persist in `THUMBNAIL_CACHE_DIR`)
-- Future: schema snippets for LLM prompts, local RDF dumps, domain vocabulary files
-
-**How it's used:**
-- Env vars in `.env` point to these files
-- `config.py` reads the env vars and passes file paths as constructor args to the relevant modules
-- The modules themselves load and use the files — `config.py` never inspects their content
-
-Switching to a different graph = create a new `collections/<graph>/` folder, point the env vars there, done.
-
----
-
-## Out of Scope (for now)
-
-- LLM- or embedding-based ConceptMatcher (interface ready, impl deferred)
-- Relaxed retrieval and MMR-style diversity-aware selection (see the diversity design doc)
-- Further feedback-driven SelectionStrategies (e.g. nearest neighbours of kept items, rejected-cluster down-weighting)
-- Using the query text as a ranking anchor, so the first batch of a query is ranked rather than random
-- Object validation
-- User accounts or persistent sessions
-- Docker / container deployment
+- Bates, M. J. (1989). The design of browsing and berrypicking techniques for the online search interface. *Online Review*, 13(5), 407–424.
+- Kool, W., van Hoof, H., & Welling, M. (2019). Stochastic beams and where to find them: The Gumbel-top-k trick for sampling sequences without replacement. *ICML 2019*.
+- Rocchio, J. J. (1971). Relevance feedback in information retrieval. In *The SMART Retrieval System*, 313–323.

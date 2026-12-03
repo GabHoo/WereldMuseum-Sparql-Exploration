@@ -1,16 +1,18 @@
 # Exhibition Curation Tool — Wereld Museum
 
-A tool for curators to explore the Wereld Museum collection, a linked-data graph, and build an exhibition from it. You describe what you are looking for; the tool searches the museum's own categories and the objects' own records, mixes in objects you did not ask for (as much as you choose), and learns from what you keep.
+A tool for curators to explore the Wereld Museum collection, a linked-data graph of about 430,000 objects, and build an exhibition from it. You describe what you are looking for; the tool searches the museum's own categories and the objects' own records, mixes in objects you did not ask for (as much as you choose), and learns from what you keep.
+
+It works as a funnel. Your keywords retrieve candidates from the collection; your description decides which come first; your keeps and rejections steer what the feed and the map show next. A surprise slider lets objects in from beside the funnel at every step, and a chat assistant suggests where to look next.
 
 **Where to read more**
 
 | Document | What it covers |
 |---|---|
-| [documentation/README.md](documentation/README.md) | How the tool works and why, plus the dataset. Start with §2, "From search to card, step by step". |
+| [DESIGN.md](DESIGN.md) | How the tool works and why (start with §2, the funnel), the dataset, and the modules, data formats and API |
+| [modules/concept_matching/README.md](modules/concept_matching/README.md) | How keywords become thesaurus concepts, and what happens to abstract themes |
 | [modules/text_query/README.md](modules/text_query/README.md) | The text query: your keywords as words in the records |
 | [modules/alternative_queries/README.md](modules/alternative_queries/README.md) | The alternative queries (surprise side), and how to read the query chips above the feed |
-| [modules/concept_matching/README.md](modules/concept_matching/README.md) | How keywords become thesaurus concepts |
-| [DESIGN.md](DESIGN.md) | Module interfaces, configuration and architecture |
+| [modules/chat_model/README.md](modules/chat_model/README.md) | Plugging a language model into the chat assistant |
 
 ---
 
@@ -93,8 +95,10 @@ Search settings: `POOL_LIMIT` (objects per main query, 1,000), `WORKING_POOL_SIZ
 
 1. Copy `modules/<type>/_stub.py` to a new file in the same folder.
 2. Implement the abstract method (instructions are in the stub; some folders have a README.md explaining the module).
-3. Add an entry to `REGISTRY[<type>]` in `config.py`.
+3. Add an entry to `REGISTRY[<type>]` in `config.py` (and a branch in its `_build_<type>()` if it needs settings).
 4. Set the env var in `.env`.
+
+Interfaces and wiring: [DESIGN.md](DESIGN.md) §19–20.
 
 ---
 
@@ -128,8 +132,9 @@ modules/
   exhibition_builder/ Exhibition pages built from the selection (digital_wall)
 templates/          index.html (curation page), digital_wall.html (wall editor)
 static/             Wall editor script, styles and props
-documentation/      How the tool works (README.md), figures
+collections/        Graph-specific files: thesaurus, field mapping, placeholder image
 tests/              Unit tests, no model or endpoint needed
 .env.example        Every environment variable, documented
-DESIGN.md           Module interfaces and architecture
+DESIGN.md           How it works, the dataset, modules and API
+documentation/      figures/funnel.drawio.png (used in DESIGN.md); other figures and the evaluations stay local
 ```

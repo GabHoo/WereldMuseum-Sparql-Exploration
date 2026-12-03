@@ -111,7 +111,7 @@ The theme words go through the same word rule as the matcher (`modules/words.py`
 - **The text query's constraint rule** for a word that is both a material and something else (*koffie*): a constraint only when *more* than half its concepts are places or materials, or let the curator mark a word as a theme.
 - **Use the matched themes** (*slavernij*, *feesten*): through `crm:P138_represents` (what an object depicts), or by adding their labels as text-query words.
 - **Keep quoted phrases together** ("boze oog"), and drop or warn about 3-letter words.
-- **Word forms and synonyms** proposed by the chat assistant (*jaloers*, *nijd*; *erfstuk*, *pusaka*) for the curator to confirm (decision 14 in `documentation/README.md` §12).
+- **Word forms and synonyms** proposed by the chat assistant (*jaloers*, *nijd*; *erfstuk*, *pusaka*) for the curator to confirm (decision 14 in `DESIGN.md` §12).
 - Elsewhere, from the same run:
   - the broader type climb reached *Objecttrefwoord*, the top of the type thesaurus, i.e. "any type" (`modules/alternative_queries/`);
   - the main side's slow runs, 44 and 52 s.

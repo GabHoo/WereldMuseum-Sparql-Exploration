@@ -1,6 +1,6 @@
 # Plan: relevance-feedback re-ranking of batches
 
-> Design notes written before the strategy was built. Since then it is `SELECTION=rerank` (`RerankStrategy` in [rerank_strategy.py](rerank_strategy.py)), the Representation module became the Embedding module ([modules/embedding/](../embedding/), `EMBEDDING=metadata_text | multimodal`), and the server-side search/selection banks were replaced by the browser sending the pool, the kept items and the negatives with every `/next`. The implemented behaviour is documented in [DESIGN.md](../../DESIGN.md) §4.
+> Design notes written before the strategy was built. Since then it is `SELECTION=rerank` (`RerankStrategy` in [rerank_strategy.py](rerank_strategy.py)), the Representation module became the Embedding module ([modules/embedding/](../embedding/), `EMBEDDING=metadata_text | multimodal`), and the server-side search/selection banks were replaced by the browser sending the pool, the kept items and the negatives with every `/next`. The implemented behaviour is documented in [DESIGN.md](../../DESIGN.md) §7.1 and §20.3.
 
 ## Context
 The UI shows the pool in batches of `N_PER_BATCH` (10). When the curator presses **Next** at the frontier, `nextBatch()` in [templates/index.html](../../templates/index.html) sends `/next` the full pool plus a `SelectionHistory`:

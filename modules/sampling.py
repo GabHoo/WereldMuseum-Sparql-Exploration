@@ -1,6 +1,6 @@
 """
 Sampling — the order in which the candidates reach the feed
-(documentation/README.md §5.2). Pure numpy.
+(DESIGN.md §20.8.2). Pure numpy.
 
 Every candidate has a text score z (its relevance to the description,
 standardised, §5.1) and a group: the query that found it. The queries are on

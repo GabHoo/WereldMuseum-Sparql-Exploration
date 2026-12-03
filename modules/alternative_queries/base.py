@@ -9,7 +9,7 @@ Every source is on one of two *sides* (Source.side):
   surprise  the alternative queries made here: together they get the share s
 The sampling (modules/sampling.py) splits each side's share equally over its
 sources, whatever they retrieve, so implementations only decide *what* to
-look for. See README.md in this folder and documentation/README.md §4.
+look for. See README.md in this folder and DESIGN.md §4.
 """
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field

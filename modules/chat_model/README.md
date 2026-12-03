@@ -1,6 +1,6 @@
 # Chat models: plugging in a language model
 
-The curation assistant (the chat under the selection) works with any language model. It only suggests: new searches, thesaurus terms and perspectives. It runs no queries and calls no tools ([`modules/curation_assistant.py`](../curation_assistant.py), `documentation/README.md` §8.2). The model is chosen with `CHAT_MODEL` in `.env`; leave it blank to hide the chat.
+The curation assistant (the chat under the selection) works with any language model. It only suggests: new searches, thesaurus terms and perspectives. It runs no queries and calls no tools ([`modules/curation_assistant.py`](../curation_assistant.py), `DESIGN.md` §8.2). The model is chosen with `CHAT_MODEL` in `.env`; leave it blank to hide the chat.
 
 ## Three ways in
 

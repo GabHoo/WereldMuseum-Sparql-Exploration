@@ -3,7 +3,7 @@ CurationAssistant — the chat under the selection. Its main job is
 recommending where to look next: new searches, thesaurus terms and new
 perspectives, from the description, the current search, the kept objects
 and the thesaurus around them. It only talks: it runs no queries and
-changes nothing (documentation/README.md §8.2).
+changes nothing (DESIGN.md §8.2).
 
 Model-agnostic: the model is a ChatModel (modules/chat_model/, README.md
 there), chosen with CHAT_MODEL in .env; config.py builds the assistant

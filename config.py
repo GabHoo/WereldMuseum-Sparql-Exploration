@@ -71,7 +71,7 @@ def _load_class(module_type: str, key: str):
 
 N_PER_BATCH = int(os.getenv("N_PER_BATCH", "9"))   # cards per feed chunk
 
-# Search funnel (documentation/README.md §4–5)
+# Search funnel (DESIGN.md §4–5)
 POOL_LIMIT        = int(os.getenv("POOL_LIMIT", "1000"))          # objects from the main query
 WORKING_POOL_SIZE = int(os.getenv("WORKING_POOL_SIZE", "300"))    # N: objects sampled for the feed
 DEFAULT_SURPRISE  = float(os.getenv("DEFAULT_SURPRISE", "0.25"))  # the slider's starting value

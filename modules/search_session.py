@@ -1,5 +1,5 @@
 """
-Search sessions — the server's memory of one search (documentation/README.md §9).
+Search sessions — the server's memory of one search (DESIGN.md §9).
 
 A search builds a candidate pool of up to a few thousand objects, far too
 many to send to the browser and back with every scroll. So /search keeps it

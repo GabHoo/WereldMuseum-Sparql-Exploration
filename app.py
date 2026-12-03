@@ -96,7 +96,7 @@ def thumb():
 @app.route("/search", methods=["POST"])
 def search():
     """
-    A new search (documentation/README.md §4–5, the funnel in Figure 1).
+    A new search (DESIGN.md §4–5, the funnel in Figure 1).
     Body: {keywords, description?, surprise?, n?, seed?}
 
       1. _retrieve: the main query, the text query (the keywords as words in
@@ -259,7 +259,7 @@ _MAP_LOCK = threading.Lock()   # one layout computation at a time: positions are
 @app.route("/map/<search_id>")
 def map_points(search_id):
     """
-    The map tab (documentation/README.md §7.2): the working pool as 2D
+    The map tab (DESIGN.md §7.2): the working pool as 2D
     positions of its object vectors (modules/map_layout.py). ?from=k returns
     only the points after the first k, so the page asks for what is new.
 
@@ -334,7 +334,7 @@ def _find_ids(sparql: str) -> list:
 
 def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
     """
-    The search's queries (documentation/README.md §4): the main find query
+    The search's queries (DESIGN.md §4): the main find query
     (served from the preload cache when warmed); then, while the main
     query's metadata is fetched, the text query (at every s) and, when
     surprise > 0, the alternative queries; then the metadata of the objects
@@ -415,7 +415,7 @@ def _search_notes(keywords: str, sources: list) -> list[str]:
 
 def _score_and_sample(items: list, sources: list, text: str, surprise: float, seed: int, lap) -> list:
     """
-    All candidate ids in sampled order (documentation/README.md §5; the
+    All candidate ids in sampled order (DESIGN.md §20.8; the
     method is SAMPLING, modules/sampling.py). Writes on each item the sources
     that found it (item["sources"]) and item["sampling"] = {group, z, r}: its
     group is q0 when the main query found it, else the first source that did;

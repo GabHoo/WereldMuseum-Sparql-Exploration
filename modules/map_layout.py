@@ -1,5 +1,5 @@
 """
-Map layout — 2D positions for the map tab (documentation/README.md §7.2).
+Map layout — 2D positions for the map tab (DESIGN.md §7.2).
 
     project(vectors, seed)            n × 2 positions in [-1, 1]: t-SNE, or PCA for small pools
     place_near(vectors, anchors, xy)  positions from the k most similar placed objects

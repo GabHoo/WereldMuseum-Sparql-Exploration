@@ -19,7 +19,7 @@ A curator's theme often cuts across the museum's catalogue types:
 
 A thesaurus query can't reach them, because the theme is not their type. Their records do say what they are for: *"Magische bezem, waarmee de wintipriester tijdens rituelen boze geesten verjaagt"* (a magic broom with which the Winti priest drives off evil spirits during rituals).
 
-The evaluation of 30 November found that a search on the description's words was the strongest single source of on-theme objects. In two of the three searches, 28 of its first 30 cards were on-theme; 13 and 28 of those were objects the main query cannot reach (`documentation/README.md` §4).
+The evaluation of 30 November found that a search on the description's words was the strongest single source of on-theme objects. In two of the three searches, 28 of its first 30 cards were on-theme; 13 and 28 of those were objects the main query cannot reach (`DESIGN.md` §4).
 
 ## What it searches: everything except the type
 

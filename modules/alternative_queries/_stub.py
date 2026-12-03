@@ -8,7 +8,7 @@ class MyAlternativeQueries(AlternativeQueries):
          (and a branch in _build_alternative_queries if it needs arguments)
       2. Set ALTERNATIVE_QUERIES=<your-key> in .env
 
-    Ideas (documentation/README.md §4): provenance (same collector or
+    Ideas (DESIGN.md §4): provenance (same collector or
     acquisition), curated sets (la:member_of), concepts near the description.
     """
 

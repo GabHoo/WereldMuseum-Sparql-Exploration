@@ -1,6 +1,6 @@
 """
 TextRelevance — how well each candidate's metadata matches the curator's
-description (stage 2, documentation/README.md §5.1).
+description (stage 2, DESIGN.md §20.8.1).
 
 Each candidate becomes one line of text (the Artifact fields in `fields`,
 joined as by metadata_linearization), embedded once with a multilingual
