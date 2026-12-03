@@ -1,0 +1,135 @@
+"""
+WordsInRecords — the text query (TEXT_QUERY=words): the curator's keywords
+looked up as words in the objects' titles and descriptions, within the
+searched places and materials. README.md in this folder explains why.
+
+"amuletten, Suriname" gives
+    constraint  place = Suriname (and every place below it)
+    words       amulet          ("amuletten" without its plural ending)
+    finds       objects from Suriname whose title or description mentions an
+                amulet, whatever their type: e.g. white clay "used to anoint
+                amulets", typed as a magical object, not as an amulet.
+
+Steps:
+  1. Split the keywords into words (modules/words.py) and match each word on
+     its own with the ConceptMatcher. A word whose concepts are mostly
+     places or materials is a *constraint*; every other word, whether it
+     matched type concepts or nothing at all, is a *word to look for*.
+  2. No word to look for, or no constraint: no text query (without a place
+     or material it would search the whole collection: 5,000–21,000 matches
+     and ~40 s for one theme).
+  3. The query: the constraints, each expanded with every concept below it
+     (as q0 does), AND a title or description matching any of the words'
+     stems (modules/words.py: 5+ letters anywhere, shorter at a word start).
+
+Configure via .env:
+    TEXT_QUERY=words               # empty: no text query
+    TEXT_QUERY_FIELDS=title,description   # Artifact fields to search in
+    TEXT_QUERY_LIMIT=1000          # default POOL_LIMIT
+"""
+import json
+import logging
+import pathlib
+
+from modules.alternative_queries.base import MAIN_SIDE, Source
+from modules.query_generation.concept_query import feature_blocks
+from modules.text_query.base import TEXT, TextQuery
+from modules.words import regex_for, split_words, stem
+
+log = logging.getLogger(__name__)
+
+CONSTRAINT_FEATURES = ("place", "material")
+
+_QUERY = """{prefixes}
+SELECT DISTINCT ?artifact WHERE {{
+  {constraints}
+  {texts}
+  FILTER(REGEX(STR(?value), "{regex}", "i"))
+}}
+LIMIT {limit}
+"""
+
+
+class WordsInRecords(TextQuery):
+    def __init__(self, matcher, hierarchy, knowledge_base, fields_file: str,
+                 fields: tuple = ("title", "description"), limit: int = 1000):
+        spec = json.loads(pathlib.Path(fields_file).read_text(encoding="utf-8"))
+        missing = [f for f in fields if f not in spec["fields"]]
+        if missing:
+            raise ValueError(f"TEXT_QUERY_FIELDS {missing} are not in {fields_file}")
+        self._matcher = matcher            # ConceptMatcher
+        self._hierarchy = hierarchy        # ConceptHierarchy
+        self._kb = knowledge_base
+        self._prefixes = "\n".join(f"PREFIX {p}: <{uri}>" for p, uri in spec.get("prefixes", {}).items())
+        # Each pattern binds ?value to one text of ?artifact (artifact_fields.json).
+        self._text_patterns = [spec["fields"][f] for f in fields]
+        self.limit = limit
+
+    def split(self, keywords: str) -> tuple[list, list]:
+        """
+        (words to look for, constraint concepts). A word is a constraint when
+        at least half of the concepts it matches are places or materials:
+        "Oceanië" (a place) is a constraint; "rouw" (types such as
+        rouwritueel) and "grief" (nothing) are words. Words come back as
+        stems, without duplicates; constraints as [{uri, label, feature}].
+        """
+        words, constraints = [], {}
+        for word in split_words(keywords):
+            concepts = self._matcher.match(word)
+            kept = [c for c in concepts if c["feature"] in CONSTRAINT_FEATURES]
+            if concepts and 2 * len(kept) >= len(concepts):
+                constraints.update({c["uri"]: c for c in kept})
+            else:
+                words.append(stem(word))
+        return list(dict.fromkeys(words)), list(constraints.values())
+
+    def query(self, words: list, constraints: list) -> str:
+        """The find query: every constraint (expanded) AND a text matching any word."""
+        features: dict[str, list[str]] = {}
+        for c in constraints:
+            features.setdefault(c["feature"], []).append(c["uri"])
+        expanded = {f: self._hierarchy.expand(uris) for f, uris in features.items()}
+        return _QUERY.format(
+            prefixes=self._prefixes,
+            constraints="\n  ".join(feature_blocks(expanded)),
+            texts="\n  UNION\n  ".join("{ " + p + " }" for p in self._text_patterns),
+            regex=regex_for(words),
+            limit=self.limit,
+        )
+
+    def generate(self, keywords: str) -> Source | None:
+        try:
+            words, constraints = self.split(keywords)
+            if not words or not constraints:
+                log.info("No text query for %r: %s", keywords,
+                         "no word to look for" if not words else "no place or material to search within")
+                return None
+            sparql = self.query(words, constraints)
+            rows = self._kb.execute(sparql)
+        except Exception:
+            log.exception("Text query for %r failed; skipped", keywords)
+            return None
+        ids = list(dict.fromkeys(r["artifact"] for r in rows if r.get("artifact")))
+        return Source(
+            id=TEXT,
+            label=f"your words in the records: {', '.join(words)}",
+            sparql=sparql,
+            ids=ids,
+            side=MAIN_SIDE,
+            concepts=[{"uri": c["uri"], "label": c["label"]} for c in constraints],
+            detail={"words": words},
+        )
+
+    def explain_skip(self, keywords: str) -> str | None:
+        """Why generate() gave None (see its steps): the words had no place or
+        material to search within, or the query failed."""
+        try:
+            words, constraints = self.split(keywords)
+        except Exception:
+            return "Looking up your words in the records failed."
+        if not words:
+            return None   # every keyword is a place or material: nothing to look up
+        if not constraints:
+            return (f"Your words ({', '.join(words)}) were not looked up in the records: "
+                    "add a place or material to search within.")
+        return "Looking up your words in the records failed; try again."

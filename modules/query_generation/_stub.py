@@ -18,7 +18,6 @@ class MyQueryGeneration(QueryGeneration):
         nl_query : user input string (keyword or free text)
         context  : dict from config — contains whatever graph-specific data
                    this implementation needs, e.g.:
-                     context["sparql_template"]   → SPARQL template override
                      context["schema_snippet"]    → ontology snippet for LLM prompts
 
         Must return a valid SPARQL SELECT query string.

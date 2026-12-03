@@ -33,6 +33,8 @@ select(pool, n, history)   every batch
 steering_weight 0 → never steer; 1 → only the kept clusters (exploration still
 fills in when those clusters run out). shuffle_step 0 → empty batches change
 nothing; 0.25 → after 4 empty batches in a row everything is random.
+
+The search's surprise is ignored: the exploration above plays that role.
 """
 import logging
 import random
@@ -108,14 +110,16 @@ class ClusteringStrategy(SelectionStrategy):
 
     # ── Per batch ────────────────────────────────────────────────────────────
 
-    def select(self, pool: list, n: int, history: SelectionHistory) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory,
+               seed: int | None = None, surprise: float = 0.0) -> list:
+        rng = random.Random(seed) if seed is not None else self._rng
         clustered = all("cluster" in item.get("selection", {}) for item in pool)
         if not clustered and not (self._embedding and self._cluster(pool)):
             # Vectors not ready yet (or no embedding): random, like a first batch.
             self.last_debug = {"mode": "random",
                                "reason": "pool not encoded yet" if self._embedding else "no embedding"}
             cands = unseen(pool, history)
-            return self._rng.sample(cands, min(n, len(cands)))
+            return rng.sample(cands, min(n, len(cands)))
         self.last_debug = {"mode": "clustering", "clusters": len({i["selection"]["cluster"] for i in pool})}
 
         cluster_of = {item["id"]: item["selection"]["cluster"] for item in pool}
@@ -123,7 +127,7 @@ class ClusteringStrategy(SelectionStrategy):
         for item in unseen(pool, history):
             by_cluster[cluster_of[item["id"]]].append(item)
         for items in by_cluster.values():
-            self._rng.shuffle(items)
+            rng.shuffle(items)
 
         picks: list = []
         # Randomness grows with every batch in a row without a keep.
@@ -144,7 +148,7 @@ class ClusteringStrategy(SelectionStrategy):
         while len(picks) < n - n_random and any(by_cluster.values()):
             order = sorted(
                 (c for c, items in by_cluster.items() if items),
-                key=lambda c: (shown[c], self._rng.random()),
+                key=lambda c: (shown[c], rng.random()),
             )
             for c in order:
                 if len(picks) >= n - n_random:
@@ -154,5 +158,5 @@ class ClusteringStrategy(SelectionStrategy):
 
         # 4. Random: uniform over all remaining unseen items, ignoring clusters.
         rest = [item for items in by_cluster.values() for item in items]
-        picks += self._rng.sample(rest, min(n - len(picks), len(rest)))
+        picks += rng.sample(rest, min(n - len(picks), len(rest)))
         return picks

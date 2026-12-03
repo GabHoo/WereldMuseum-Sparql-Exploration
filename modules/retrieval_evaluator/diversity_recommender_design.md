@@ -103,7 +103,7 @@ items (core + relaxed).
 > **Implementation note (2026-10-14):** the entropy / embedding-threshold version below is
 > *not* what the code implements. The implemented surprise is the share of items whose
 > concepts for a searched feature fall outside the searched concepts (and their narrower
-> concepts), compared by URI — see `surprise_calculator.py` and DESIGN.md §5.
+> concepts), compared by URI — see `surprise_calculator.py` and DESIGN.md §20.8.
 
 For each item and each pinned feature `f`:
 

@@ -6,7 +6,7 @@ Pipeline (/search):
     QueryGeneration ──▶ KnowledgeBase ──▶ ArtifactFetcher ──▶ SelectionStrategy
       │  (finds ?artifact URIs)            (URIs → Artifact objects, modules/artifact.py)
       │  (concept_query delegates text → concepts to a ConceptMatcher)
-      └─ query features ──▶ RetrievalEvaluator (optional)
+      └─ query features ──▶ RetrievalEvaluator (offline only: not called by the app)
 Then /next re-runs SelectionStrategy, /export runs Exporter, /exhibition
 runs ExhibitionBuilder and /api/chat runs a ChatModel (through
 modules/curation_assistant.py).
@@ -98,31 +98,41 @@ class KnowledgeBase(ABC):
 
 class SelectionStrategy(ABC):
     """
-    Decides which pool items the user sees, batch by batch.
+    Decides which objects of the working pool the feed shows next, chunk by
+    chunk. The pool comes from the search session (modules/search_session.py)
+    in the order the surprise sampling drew it; the browser sends the history
+    (seen, kept, not relevant) with every /feed/next.
 
-    The server keeps no state between requests: the pool travels to the
-    browser and back with every /next call. Anything a strategy needs to
-    remember about an item must therefore be stored *on the item*, as
-    JSON-serialisable data:
-      item["score"]      float, free to use for rankings
+    Anything a strategy needs to remember about an item is stored *on the
+    item*, as JSON-serialisable data (saved with the session):
+      item["score"]      float, free to use for scores
       item["selection"]  dict, free-form annotations written by prepare()
+    item["sampling"] is written by /search and must not be overwritten.
     Keep annotations small (ids, labels, numbers) — never vectors.
     """
 
     def prepare(self, pool: list) -> None:
         """
-        Called once per /search on the freshly built pool, before the first
-        select(). Use it for per-search work such as embedding or clustering,
-        and store the results in item["selection"]. Default: nothing.
+        Called by /search on the fresh working pool, before the first
+        select(), and again when the pool grows. Use it for per-search work
+        such as clustering, and store the results in item["selection"].
+        Default: nothing.
         """
 
     @abstractmethod
-    def select(self, pool: list, n: int, history: SelectionHistory) -> list:
+    def select(self, pool: list, n: int, history: SelectionHistory,
+               seed: int | None = None, surprise: float = 0.0) -> list:
         """
-        Pick n items to display from pool, excluding history.seen.
+        Pick up to n items to display from pool, excluding history.seen and
+        history.rejected.
         history.accepted / rejected hold the ids the user kept / passed over.
-        May mutate item["score"] / item["selection"]; the changes travel with
-        the pool into the next call.
+        seed: when given, every random choice of this call comes from it, so
+        the same call draws the same (app.py derives it from the search seed
+        and the number of cards seen); None = the strategy's own generator.
+        surprise: the search's s. Rerank gives this share of every chunk to
+        the sampled order instead of the feedback; other strategies may
+        ignore it.
+        May mutate item["score"] / item["selection"].
         """
 
 
@@ -183,3 +193,7 @@ class ChatModel(ABC):
         Returns the assistant's reply. Raise ChatModelError with a readable
         message when the model cannot answer.
         """
+
+    def describe(self) -> str:
+        """Which model answers, for the chat's header (e.g. its name); may be empty."""
+        return ""

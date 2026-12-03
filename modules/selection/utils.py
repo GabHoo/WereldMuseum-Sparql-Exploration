@@ -1,7 +1,7 @@
 """
 Helpers shared by selection strategies.
 
-    unseen(pool, history)             items not shown yet
+    unseen(pool, history)             items not shown yet, in pool order
     empty_streak(history, n)          consecutive latest batches without a keep
     largest_remainder(weights, total) split slots proportionally, in whole numbers
     metadata_linearization(fields)    item → one text line from Artifact fields

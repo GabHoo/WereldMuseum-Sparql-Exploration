@@ -6,3 +6,10 @@ saved_selections.json
 *.log
 .DS_Store
 .cache/
+
+# Evaluations stay local: never pushed (reports, verdicts, scripts)
+documentation/evaluation/
+
+# Figures stay local, except the funnel shown in DESIGN.md
+documentation/figures/*
+!documentation/figures/funnel.drawio.png

@@ -21,7 +21,9 @@ class RunLogger:
     # ── public API ────────────────────────────────────────────────────────────
 
     def log_search(self, query: str, sparql: str, pool: list, displayed: list, query_features: dict = None,
-                   exhibition_theme: str = "", selection_debug: dict = None) -> None:
+                   exhibition_theme: str = "", selection_debug: dict = None, **extra) -> None:
+        """`pool` is the working pool; extra fields (search_id, surprise,
+        sources, n_candidates, timings, …) are added to the record as given."""
         self._emit({
             "event":            "search",
             "query":            query,
@@ -33,15 +35,17 @@ class RunLogger:
             "pool":             pool,
             "displayed":        displayed,
             "selection_debug":  selection_debug,
+            **extra,
         })
 
-    def log_next(self, history: dict, displayed: list, selection_debug: dict = None) -> None:
+    def log_next(self, history: dict, displayed: list, selection_debug: dict = None, **extra) -> None:
         self._emit({
             "event":         "next",
             "history":       history,
             "displayed_ids": [i["id"] for i in displayed],
             "displayed":     displayed,
             "selection_debug": selection_debug,
+            **extra,
         })
 
     def log_export(self, items: list, meta: dict) -> None:
@@ -52,13 +56,15 @@ class RunLogger:
             "items":       items,
         })
 
-    def log_chat(self, message: str, reply: str, items: list, exhibition_theme: str = "") -> None:
+    def log_chat(self, message: str, reply: str, items: list, exhibition_theme: str = "", **extra) -> None:
+        """extra fields (e.g. keywords) are added to the record as given."""
         self._emit({
             "event":            "chat",
             "message":          message,
             "exhibition_theme": exhibition_theme,
-            "item_ids":         [i["id"] for i in items],
+            "item_ids":         [i.get("id") for i in items if isinstance(i, dict)],
             "reply":            reply,
+            **extra,
         })
 
     # ── internal ──────────────────────────────────────────────────────────────

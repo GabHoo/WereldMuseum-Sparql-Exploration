@@ -5,11 +5,13 @@ For each query in PRELOAD_QUERIES (a JSON list of strings), in a background
 thread:
     1. run it through the configured QueryGeneration + KnowledgeBase +
        ArtifactFetcher, and store the fetched artifacts on disk (PoolCache),
-       so a later /search for the same query skips the endpoint;
-    2. download each artifact's first thumbnail (ImageCache, on disk);
-    3. score the pool with the RetrievalEvaluator, if any, to warm its
-       in-memory caches (otherwise the first /search pays ~10 s);
-    4. queue the pool for encoding into the Embedding module's vector cache
+       so a later /search for the same query skips the endpoint for its main
+       query (alternative queries still run live);
+    2. embed every artifact's text for the TextRelevance scores (in memory);
+    then, for the first max_objects artifacts only (PRELOAD_MAX_OBJECTS,
+    default WORKING_POOL_SIZE; a query returns up to POOL_LIMIT):
+    3. download each artifact's first thumbnail (ImageCache, on disk);
+    4. queue them for encoding into the Embedding module's vector cache
        (in memory, lowest priority: live searches go first).
 
 The pool cache is keyed by the generated SPARQL, so any wording that yields
@@ -63,11 +65,15 @@ class PoolCache:
 class Preloader:
     """Runs the steps in the module docstring for each query, once, in a background thread."""
 
-    def __init__(self, queries: list[str], modules: dict, pool_cache: PoolCache, build_pool):
+    def __init__(self, queries: list[str], modules: dict, pool_cache: PoolCache, build_pool,
+                 max_objects: int = 300):
         self._queries = queries
         self._modules = modules
         self._pools = pool_cache
         self._build_pool = build_pool   # app._build_pool: artifacts → pool items
+        # Images and multimodal vectors are warmed for the first max_objects
+        # artifacts of each query only (a query returns up to POOL_LIMIT).
+        self._max_objects = max_objects
         self._status = {"queries": len(queries), "done": 0, "failed": [], "objects": 0, "running": False}
 
     def start(self) -> None:
@@ -99,16 +105,17 @@ class Preloader:
             artifacts = self._modules["artifact_fetcher"].fetch(ids)
             self._pools.put(sparql, artifacts)
 
+        # Text relevance vectors for every candidate: cheap (~3 s per 1,000).
+        relevance = self._modules.get("relevance")
+        if relevance:
+            relevance.vectors(self._build_pool(artifacts))
+
+        head = artifacts[: self._max_objects]
         images = self._modules["image_cache"]
         with ThreadPoolExecutor(_THUMB_FETCHERS, thread_name_prefix="preload-images") as pool:
-            list(pool.map(lambda a: self._first_thumbnail(images, a), artifacts))
+            list(pool.map(lambda a: self._first_thumbnail(images, a), head))
 
-        pool = self._build_pool(artifacts)   # after the thumbnails: drops placeholder-only artifacts
-        # Score once as /search does: fills the evaluator's in-memory caches
-        # (text embeddings, concept expansions), ~10 s per pool when cold.
-        evaluator = self._modules.get("retrieval_evaluator")
-        if evaluator and pool:
-            evaluator.score(pool, self._modules["query_generation"].get_query_features(query))
+        pool = self._build_pool(head)   # after the thumbnails: drops placeholder-only artifacts
         embedding = self._modules.get("embedding")
         if embedding:
             embedding.preload(pool)

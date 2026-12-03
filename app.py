@@ -1,18 +1,32 @@
 import json
+import logging
 import os
+import random
 import socket
+import threading
+import time
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
+import numpy as np
 from flask import Flask, Response, abort, jsonify, render_template, request, send_file
 
 import config
+from modules import map_layout
+from modules.alternative_queries.base import MAIN, MAIN_SIDE, Source
 from modules.artifact import Artifact
 from modules.base import ChatModelError, SelectionHistory
 from modules.embedding.service import DISPLAYED, FEEDBACK, POOL
+from modules.sampling import sample_order
+from modules.search_session import SearchSession
+from modules.text_query.base import TEXT
 
 app = Flask(__name__)
-MODULES = config.build_modules()
-IMAGES  = MODULES["image_cache"]   # thumbnails + placeholder detection
+log = logging.getLogger(__name__)
+MODULES  = config.build_modules()
+IMAGES   = MODULES["image_cache"]   # thumbnails + placeholder detection
+SESSIONS = MODULES["sessions"]      # the server's memory of each search (modules/search_session.py)
 
 
 # ── Pool normalisation ────────────────────────────────────────────────────────
@@ -45,25 +59,35 @@ def _build_pool(artifacts: list[Artifact]) -> list:
 
 @app.route("/")
 def index():
-    """The curation page (templates/index.html); all page state lives in the browser."""
+    """The curation page (templates/index.html). The browser keeps the cards, the
+    history and the selection; the server keeps each search's pool (/search)."""
     return render_template(
         "index.html",
         n_per_batch=config.N_PER_BATCH,
+        default_surprise=config.DEFAULT_SURPRISE,
         chat_model_key=MODULES.get("chat_model_key"),
+        chat_model_name=MODULES["curation_assistant"].model_name if "curation_assistant" in MODULES else "",
     )
+
+
+MAP_THUMB_SIZE = 128   # px, the map's points (/thumb?size=128)
 
 
 @app.route("/thumb")
 def thumb():
     """
-    Small cached thumbnail of a collection image: ?url=<original image URL>.
+    Small cached thumbnail of a collection image: ?url=<original image URL>,
+    optionally &size=128 for the map's smaller copy.
     404 when the image is the collection's "not available" placeholder (the
     card then tries the artifact's next image), 502 when it can't be fetched.
     """
     url = request.args.get("url", "")
     if not IMAGES.is_allowed(url):
         abort(403)
-    path, is_placeholder = IMAGES.thumbnail(url)
+    size = request.args.get("size", type=int)
+    if size is not None and size != MAP_THUMB_SIZE:
+        abort(400)
+    path, is_placeholder = IMAGES.small(url, size) if size else IMAGES.thumbnail(url)
     if path is None:
         abort(404 if is_placeholder else 502)
     return send_file(path, mimetype="image/jpeg", max_age=7 * 24 * 3600)
@@ -72,115 +96,390 @@ def thumb():
 @app.route("/search", methods=["POST"])
 def search():
     """
-    A new search. Body: {query, n?, exhibition_theme?}.
+    A new search (DESIGN.md §4–5, the funnel in Figure 1).
+    Body: {keywords, description?, surprise?, n?, seed?}
 
-    query → SPARQL (QueryGeneration) → artifact URIs (KnowledgeBase, or the
-    preloaded PoolCache) → metadata (ArtifactFetcher) → pool; the
-    SelectionStrategy then picks the first batch.
-    Returns {sparql, pool, displayed, concepts, metrics}. The browser keeps
-    the pool and sends it back with every /next.
+      1. _retrieve: the main query, the text query (the keywords as words in
+         the records) and, if surprise > 0, the alternative queries; the
+         candidates' metadata
+      2. _score_and_sample: the text score of every candidate, then all
+         candidates in sampled order (SAMPLING: pooled | by_query); the first
+         WORKING_POOL_SIZE form the working pool
+      3. the session is stored; the strategy picks the first chunk; the
+         working pool's thumbnails and vectors are prepared in the background
+
+    Returns {search_id, seed, sparql, concepts, sources, notes, displayed,
+    pool_size, candidates, stats, timings}; notes (_search_notes) say which
+    queries failed, found nothing or did not run. The browser keeps
+    search_id and the cards; /feed/next serves the following chunks.
     """
-    # Read the JSON body sent by the frontend, defaulting to an empty dict when
-    # the request has no payload or cannot be decoded.
     data = request.get_json(silent=True) or {}
-    # Extract the free-text query and the requested batch size from the request.
-    nl_query = data.get("query", "").strip()
-    n = int(data.get("n", config.N_PER_BATCH))
-    # Optional curator framing of the exhibition (e.g. "items significant to
-    # the nomadic lifestyle"). Not used for retrieval yet; only logged.
-    exhibition_theme = data.get("exhibition_theme", "").strip()
-
-    # Backend validation: reject empty searches early so the rest of the pipeline
-    # never runs on an invalid request.
-    if not nl_query:
-        return jsonify({"error": "query is required"}), 400
-
-    # Grab the query-generation module and derive both semantic concepts and the
-    # feature vector used later for retrieval evaluation and ranking diagnostics.
-    qg = MODULES["query_generation"]
-    concepts       = qg.match_concepts(nl_query)
-    query_features = qg.get_query_features(nl_query)
+    keywords = (data.get("keywords") or "").strip()
+    description = (data.get("description") or "").strip()
     try:
-        # Step 1: translate the natural-language request into a SPARQL query.
-        # This returns the URIs of candidate artifacts in the knowledge base.
-        sparql = qg.convert(nl_query, {})
-        # Preloaded demo queries are served from disk (see modules/preload.py).
-        pool_cache = MODULES.get("pool_cache")
-        artifacts = pool_cache.get(sparql) if pool_cache else None
-        if artifacts is None:
-            rows = MODULES["knowledge_base"].execute(sparql)
-            # Keep only valid artifact references; ignore any malformed rows.
-            ids = [r["artifact"] for r in rows if r.get("artifact")]
+        surprise = min(max(float(data.get("surprise", config.DEFAULT_SURPRISE)), 0.0), 1.0)
+        n = int(data.get("n", config.N_PER_BATCH))
+        seed = int(data["seed"]) if data.get("seed") is not None else random.randrange(2 ** 31)
+    except (TypeError, ValueError):
+        return jsonify({"error": "surprise, n and seed must be numbers"}), 400
+    if not keywords:
+        return jsonify({"error": "keywords are required"}), 400
 
-            # Step 2: fetch the full metadata for each matched artifact so the backend
-            # can build a display pool and later rank/return the chosen items.
-            artifacts = MODULES["artifact_fetcher"].fetch(ids)
+    timings, t0 = {}, time.perf_counter()
+    _cancel_prefetch()   # the previous search's thumbnails would slow this one's queries
+
+    def lap(name):
+        timings[name] = round(time.perf_counter() - t0, 2)
+
+    qg = MODULES["query_generation"]
+    concepts       = qg.match_concepts(keywords)
+    query_features = qg.get_query_features(keywords)
+    try:
+        sparql, sources, artifacts = _retrieve(keywords, surprise, lap)
     except Exception as exc:
-        # Any issue in query generation, SPARQL execution, or artifact fetching is
-        # surfaced to the client while still returning the matched concepts.
+        # SPARQL or fetch errors are shown to the curator with the matched concepts.
         return jsonify({"error": str(exc), "concepts": concepts}), 500
+    items = _build_pool(artifacts)
+    order = _score_and_sample(items, sources, description or keywords, surprise, seed, lap)
 
-    # Build the pool of candidates that the selection mechanism can rank. This
-    # step also strips placeholder images and removes artifacts without usable images.
-    pool = _build_pool(artifacts)
+    session = SearchSession(
+        id=SESSIONS.new_id(),
+        inputs={"keywords": keywords, "description": description, "surprise": surprise},
+        seed=seed, concepts=concepts, sources=[], items={item["id"]: item for item in items},
+        order=order, n_working=min(config.WORKING_POOL_SIZE, len(order)),
+        sparql=sparql, query_features=query_features,
+    )
+    working = session.working()
+    session.sources = _source_summaries(sources, items, working)
+    notes = _search_notes(keywords, sources)
 
-    # Optional embedding: encode the results in the background for
-    # embedding-based selection strategies (clustering, rerank).
+    # First chunk. The working pool is queued for encoding (images +
+    # multimodal vectors) in the background.
     embedding = MODULES.get("embedding")
-    if embedding:
-        embedding.ensure(pool, POOL)
+    if embedding and working:
+        embedding.ensure(working, POOL)
+    displayed = []
+    if working:
+        MODULES["selection"].prepare(working)   # per-search work, e.g. clustering
+        displayed = MODULES["selection"].select(working, n, SelectionHistory(),
+                                                seed=_chunk_seed(seed, 0), surprise=surprise)
+        if embedding:
+            embedding.ensure(displayed, DISPLAYED)   # feedback on these comes next
+    # The chunk on screen first, then the rest of the working pool in feed order.
+    _prefetch_thumbnails(displayed + working)
+    SESSIONS.put(session)
+    lap("total")
 
-    if not pool:
-        # If no valid artifacts remain after filtering, return an empty pool while
-        # still including the underlying SPARQL and concepts for debugging.
-        return jsonify({"sparql": sparql, "pool": [], "displayed": [], "concepts": concepts, "metrics": None})
-
-    # Reset selection history for this request so the first batch is chosen from a
-    # fresh state, then ask the selector to choose the next N items.
-    history = SelectionHistory()
-    MODULES["selection"].prepare(pool)   # per-search work, e.g. clustering
-    displayed = MODULES["selection"].select(pool, n, history)
-    if embedding:
-        embedding.ensure(displayed, DISPLAYED)   # feedback on these comes next
-
-    # Optional retrieval evaluation: score the current pool against the query
-    # features when an evaluator is configured.
-    evaluator = MODULES.get("retrieval_evaluator")
-    metrics = evaluator.score(pool, query_features) if evaluator else None
-
-    # Persist the search trail for auditing/logging before returning the result.
-    MODULES["logger"].log_search(nl_query, sparql, pool, displayed, query_features, exhibition_theme,
-                                 selection_debug=getattr(MODULES["selection"], "last_debug", None))
-    return jsonify({"sparql": sparql, "pool": pool, "displayed": displayed, "concepts": concepts, "metrics": metrics})
+    MODULES["logger"].log_search(
+        keywords, sparql, working, displayed, query_features, description,
+        selection_debug=getattr(MODULES["selection"], "last_debug", None),
+        search_id=session.id, seed=seed, surprise=surprise, sampling=config.SAMPLING,
+        sources=session.sources, notes=notes,
+        n_candidates=session.n_candidates, timings=timings,
+    )
+    return jsonify({
+        "search_id":  session.id,
+        "seed":       seed,
+        "sparql":     sparql,
+        "concepts":   concepts,
+        "sources":    session.sources,
+        "notes":      notes,
+        "displayed":  displayed,
+        "pool_size":  session.n_working,
+        "candidates": session.n_candidates,
+        "stats":      _feature_stats(working),
+        "timings":    timings,
+    })
 
 
-@app.route("/next", methods=["POST"])
-def next_batch():
+@app.route("/feed/next", methods=["POST"])
+def feed_next():
     """
-    The next batch of the current search.
-    Body: {pool, n?, history: {seen, accepted, rejected}, feedback_items}
-    (feedback_items: the full kept and negative items, see below).
-    Returns {displayed, pool}: the pool goes back too, because strategies
-    annotate its items (clusters, scores) and the browser stores them.
+    The next chunk of the feed. Body: {search_id, n?, history: {seen,
+    accepted, rejected}, feedback_items} (feedback_items: the full kept and
+    negative items, so they can be encoded even when they come from an
+    earlier search).
+
+    Only the future changes: the strategy picks from the unseen objects of the
+    working pool with the scores at this moment; a share s (the search's
+    surprise) of the chunk continues the sampled order whatever the feedback. When fewer than n unseen
+    objects are left, the working pool grows by WORKING_POOL_SIZE from the
+    remaining candidates (in sampled order).
+
+    Returns {displayed, pool_size, remaining, stats (only when the pool
+    grew), debug}; 410 {expired: true} when the session is gone, and the page
+    then runs the search again with the same inputs and seed.
     """
     data = request.get_json(silent=True) or {}
-    pool = data.get("pool", [])
-    n = int(data.get("n", config.N_PER_BATCH))
+    session = SESSIONS.get(data.get("search_id"))
+    if session is None:
+        return jsonify({"error": "This search has expired.", "expired": True}), 410
+    try:
+        n = int(data.get("n", config.N_PER_BATCH))
+    except (TypeError, ValueError):
+        return jsonify({"error": "n must be a number"}), 400
     history = SelectionHistory.from_dict(data.get("history", {}))
 
-    # Everything the strategy needs comes with the request: the pool, and the
-    # kept items and negatives (full items, so they can be encoded even when
-    # they came from an earlier search). Nothing is remembered per curator.
     embedding = MODULES.get("embedding")
     if embedding:
         embedding.ensure(data.get("feedback_items", []), FEEDBACK)
-        embedding.ensure(pool, POOL)    # this tab's pool to the front again
-    displayed = MODULES["selection"].select(pool, n, history)
+    selection = MODULES["selection"]
+    excluded = set(history.seen) | set(history.rejected)
+    grown = []
+    with session.lock:
+        unseen = sum(1 for i in session.order[: session.n_working] if i not in excluded)
+        if unseen < n and session.n_working < session.n_candidates:
+            grown = session.grow(config.WORKING_POOL_SIZE)
+            selection.prepare(session.working())
+        working = session.working()
+        displayed = selection.select(working, n, history, seed=_chunk_seed(session.seed, len(history.seen)),
+                                     surprise=session.inputs.get("surprise", 0.0))
+        debug = getattr(selection, "last_debug", None)
+        shown = excluded | {item["id"] for item in displayed}
+        remaining = sum(1 for i in session.order if i not in shown)
+        stats = _feature_stats(working) if grown else None
+    if grown:
+        SESSIONS.save(session)
+        _prefetch_thumbnails(grown)
+        if embedding:
+            embedding.ensure(grown, POOL)
     if embedding:
         embedding.ensure(displayed, DISPLAYED)
-    MODULES["logger"].log_next(data.get("history", {}), displayed,
-                               selection_debug=getattr(MODULES["selection"], "last_debug", None))
-    return jsonify({"displayed": displayed, "pool": pool})
+
+    MODULES["logger"].log_next(data.get("history", {}), displayed, selection_debug=debug,
+                               search_id=session.id, pool_size=session.n_working)
+    summary = {k: debug[k] for k in ("mode", "n_pos", "n_neg") if debug and k in debug}
+    return jsonify({"displayed": displayed, "pool_size": session.n_working, "remaining": remaining,
+                    "stats": stats, "debug": summary})
+
+
+_MAP_LOCK = threading.Lock()   # one layout computation at a time: positions are only ever added
+
+
+@app.route("/map/<search_id>")
+def map_points(search_id):
+    """
+    The map tab (DESIGN.md §7.2): the working pool as 2D
+    positions of its object vectors (modules/map_layout.py). ?from=k returns
+    only the points after the first k, so the page asks for what is new.
+
+    Positions never move once placed: the first layout waits until about
+    half the working pool has vectors, later objects are placed near their
+    most similar placed ones. The page polls until placed == total.
+
+    Returns {points: [{x, y, item}], placed, ready, total} (x, y in [-1, 1];
+    ready: working-pool objects with a vector); 410 {expired: true} when the
+    session is gone; 503 without EMBEDDING.
+    """
+    session = SESSIONS.get(search_id)
+    if session is None:
+        return jsonify({"error": "This search has expired.", "expired": True}), 410
+    embedding = MODULES.get("embedding")
+    if embedding is None:
+        return jsonify({"error": "The map needs object vectors: set EMBEDDING in .env."}), 503
+    start = max(request.args.get("from", 0, type=int), 0)
+
+    with session.lock:
+        working = session.working()
+    embedding.ensure(working, POOL)   # cached ones are skipped; queues any the cache lost (e.g. after a restart)
+    ids, vectors = embedding.matrix([item["id"] for item in working], embedding.encoder.views[0])
+    with _MAP_LOCK:
+        new = map_layout.extend(session.layout, ids, vectors, len(working), seed=session.seed)
+        if new:
+            with session.lock:
+                session.layout.update(new)
+            SESSIONS.save(session)
+    with session.lock:
+        placed = list(session.layout.items())
+        points = [{"x": xy[0], "y": xy[1], "item": session.items[i]} for i, xy in placed[start:]]
+    return jsonify({"points": points, "placed": len(placed), "ready": len(ids), "total": len(working)})
+
+
+# Thumbnail prefetch: the first real thumbnail of each working-pool object,
+# downloaded in feed order in the background, so /thumb answers from disk.
+# Otherwise each new card makes the server fetch a 0.5–3 MB original, and the
+# browser queues /feed/next behind those image requests. A new search
+# cancels the queue of the previous one as soon as it starts, so the old
+# downloads do not compete with its SPARQL queries and metadata fetch.
+_THUMB_PREFETCH = ThreadPoolExecutor(4, thread_name_prefix="thumbs")
+_prefetch_generation = [0]
+
+
+def _cancel_prefetch() -> None:
+    """Skip every queued prefetch (at most the 4 running downloads finish)."""
+    _prefetch_generation[0] += 1
+
+
+def _prefetch_thumbnails(items: list) -> None:
+    generation = _prefetch_generation[0]
+    for item in items:
+        _THUMB_PREFETCH.submit(_first_thumbnail, item, generation)
+
+
+def _first_thumbnail(item: dict, generation: int) -> None:
+    if generation != _prefetch_generation[0]:
+        return   # superseded by a newer search
+    for url in item.get("properties", {}).get("images") or []:
+        try:
+            if IMAGES.is_allowed(url) and IMAGES.thumbnail(url)[0] is not None:
+                return
+        except Exception:
+            return
+
+
+def _find_ids(sparql: str) -> list:
+    rows = MODULES["knowledge_base"].execute(sparql)
+    return [r["artifact"] for r in rows if r.get("artifact")]
+
+
+def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
+    """
+    The search's queries (DESIGN.md §4): the main find query
+    (served from the preload cache when warmed); then, while the main
+    query's metadata is fetched, the text query (at every s) and, when
+    surprise > 0, the alternative queries; then the metadata of the objects
+    only those found.
+
+    A main query that fails (the endpoint gives up after about a minute,
+    e.g. when theme words add many types) does not stop the search: the
+    other queries still run, and q0's source carries the error
+    (detail["error"]). Only when they find nothing either is the error raised.
+    Returns (main query, sources: q0, the text query, the alternatives;
+    fetched artifacts).
+    """
+    qg, fetcher = MODULES["query_generation"], MODULES["artifact_fetcher"]
+    text_query = MODULES.get("text_query")
+    alternatives = MODULES.get("alternative_queries") if surprise > 0 else None
+    concepts = qg.concepts(keywords) if alternatives and hasattr(qg, "concepts") else []
+
+    sparql = qg.convert(keywords, {})
+    pool_cache = MODULES.get("pool_cache")
+    cached = pool_cache.get(sparql) if pool_cache else None
+    main_error = None
+    if cached is not None:
+        main_ids = [a.id for a in cached]
+    else:
+        try:
+            main_ids = _find_ids(sparql)
+        except Exception as exc:
+            log.warning("Main query for %r failed, going on without it: %s", keywords, exc)
+            main_ids, main_error = [], exc
+    lap("main_query")
+
+    with ThreadPoolExecutor(3, thread_name_prefix="search") as pool:
+        main_job = pool.submit(lambda: cached if cached is not None else fetcher.fetch(main_ids))
+        text_job = pool.submit(text_query.generate, keywords) if text_query else None
+        alt_job = pool.submit(alternatives.generate, concepts, set(main_ids)) if concepts else None
+        artifacts = main_job.result()
+        text_source = text_job.result() if text_job else None
+        alt_sources = alt_job.result() if alt_job else []
+    lap("main_fetch_and_parallel_queries")
+
+    # Order matters: an object several queries found belongs to the first
+    # (modules/sampling.py groups), so q0, then the text query, then the rest.
+    main_source = Source(id=MAIN, label="your search", sparql=sparql, ids=main_ids, side=MAIN_SIDE,
+                         detail={"error": str(main_error)} if main_error else {})
+    sources = [main_source] + ([text_source] if text_source else []) + alt_sources
+    if main_error and not any(src.ids for src in sources[1:]):
+        raise main_error   # nothing to show: the curator sees why
+    in_main = set(main_ids)
+    extra_ids = list(dict.fromkeys(i for src in sources[1:] for i in src.ids if i not in in_main))
+    if extra_ids:
+        artifacts = artifacts + fetcher.fetch(extra_ids)
+    lap("extra_fetch")
+    return sparql, sources, artifacts
+
+
+def _search_notes(keywords: str, sources: list) -> list[str]:
+    """
+    Sentences for the curator, shown above the feed: the main query failed
+    or found nothing, or the text query did not run. Without them an empty
+    or thin feed has no explanation (e.g. "jaloezie" matched only a type,
+    window blinds, that no object has, and with no place the words were not
+    looked up).
+    """
+    notes = []
+    main = sources[0]
+    if main.detail.get("error"):
+        notes.append("Your search got no answer from the collection (its chip shows the error), "
+                     "so the feed holds only what the other queries found.")
+    elif not main.ids:
+        notes.append("Your search found no object that has all of these concepts at once.")
+    text_query = MODULES.get("text_query")
+    if text_query and not any(src.id == TEXT for src in sources):
+        note = text_query.explain_skip(keywords)
+        if note:
+            notes.append(note)
+    return notes
+
+
+def _score_and_sample(items: list, sources: list, text: str, surprise: float, seed: int, lap) -> list:
+    """
+    All candidate ids in sampled order (DESIGN.md §20.8; the
+    method is SAMPLING, modules/sampling.py). Writes on each item the sources
+    that found it (item["sources"]) and item["sampling"] = {group, z, r}: its
+    group is q0 when the main query found it, else the first source that did;
+    r and z are its text score against `text` (the description, or the
+    keywords).
+    """
+    found_by = defaultdict(list)
+    for src in sources:
+        for i in src.ids:
+            found_by[i].append(src.id)
+    for item in items:
+        item["sources"] = found_by.get(item["id"]) or [MAIN]
+    groups = [MAIN if MAIN in item["sources"] else item["sources"][0] for item in items]
+
+    relevance = MODULES.get("relevance")
+    if relevance and items:
+        r, z = relevance.scores(text, items)
+    else:
+        r = z = np.zeros(len(items), dtype=np.float32)
+    lap("relevance")
+
+    for item, g, ri, zi in zip(items, groups, r, z):
+        item["sampling"] = {"group": g, "z": round(float(zi), 4), "r": round(float(ri), 4)}
+    main_side = tuple(src.id for src in sources if src.side == MAIN_SIDE)
+    order = sample_order(config.SAMPLING, z, groups, surprise, np.random.default_rng(seed),
+                         tau_half=config.SURPRISE_TAU, main_side=main_side)
+    return [items[i]["id"] for i in order]
+
+
+def _chunk_seed(search_seed: int, n_seen: int) -> int:
+    """The selection's seed for one feed chunk: the same search at the same
+    place in the feed (n_seen cards shown) draws the same chunk, given the
+    same keeps and rejections."""
+    return int(np.random.SeedSequence([search_seed, n_seen]).generate_state(1)[0])
+
+
+def _source_summaries(sources: list, items: list, working: list) -> list:
+    """Each source's summary plus how many candidates and working-pool objects it contributes."""
+    candidates = Counter(item["sampling"]["group"] for item in items)
+    in_pool = Counter(item["sampling"]["group"] for item in working)
+    return [{**src.summary(), "candidates": candidates.get(src.id, 0), "in_pool": in_pool.get(src.id, 0)}
+            for src in sources]
+
+
+_STAT_FEATURES = ("type", "material", "place")
+
+
+def _feature_stats(items: list) -> dict:
+    """
+    For the page's "In this pool" sidebar: per main feature, every value with
+    the number of objects that have it (most common first) and the number of
+    objects with none. An object counts once per distinct value.
+    """
+    out = {}
+    for feature in _STAT_FEATURES:
+        counts, missing = Counter(), 0
+        for item in items:
+            values = set(item.get("properties", {}).get(feature) or [])
+            if not values:
+                missing += 1
+            counts.update(values)
+        out[feature] = {"values": sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])),
+                        "missing": missing}
+    return out
 
 
 @app.route("/embedding/status")
@@ -215,27 +514,40 @@ def export():
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
-    """The curator's chat message about the current selection → assistant reply."""
+    """
+    The curator's chat message → the assistant's reply (modules/curation_assistant.py).
+    Body: {message, items (kept), exhibition_theme?, keywords?, concepts?,
+    negatives?, history?}. The assistant only suggests: no queries are run.
+    Errors come back as {error: one readable sentence}, shown in the chat.
+    """
     data = request.get_json(silent=True) or {}
-    message = data.get("message", "").strip()
-    items = data.get("items", [])
-    exhibition_theme = data.get("exhibition_theme", "").strip()
-
+    message = str(data.get("message") or "").strip()
     if not message:
-        return jsonify({"error": "message is required"}), 400
+        return jsonify({"error": "Type a question first."}), 400
 
     assistant = MODULES.get("curation_assistant")
     if assistant is None:
-        return jsonify({"error": "No chat model configured (set CHAT_MODEL in .env)."}), 503
+        return jsonify({"error": "No chat model is configured: set CHAT_MODEL in .env and restart the app."}), 503
 
+    def as_list(key):
+        value = data.get(key)
+        return value if isinstance(value, list) else []
+
+    items = as_list("items")
+    exhibition_theme = str(data.get("exhibition_theme") or "").strip()
+    keywords = str(data.get("keywords") or "").strip()
     try:
-        reply = assistant.reply(message, items, exhibition_theme)
+        reply = assistant.reply(message, items, exhibition_theme, keywords=keywords,
+                                concepts=as_list("concepts"), negatives=as_list("negatives"),
+                                history=as_list("history"))
     except ChatModelError as e:
+        log.warning("Chat model could not answer: %s", e)
         return jsonify({"error": str(e)}), 503
     except Exception as e:
-        return jsonify({"error": f"Chat model error: {e}"}), 500
+        log.exception("Chat failed")
+        return jsonify({"error": f"The assistant failed unexpectedly ({type(e).__name__}: {e})."}), 500
 
-    MODULES["logger"].log_chat(message, reply, items, exhibition_theme)
+    MODULES["logger"].log_chat(message, reply, items, exhibition_theme, keywords=keywords)
     return jsonify({"reply": reply})
 
 
@@ -291,9 +603,14 @@ def exhibition_render():
 
 # Demo warm-up (PRELOAD_QUERIES). Under the debug reloader this module is
 # loaded twice; only the serving child process (WERKZEUG_RUN_MAIN) preloads.
+_SERVING = __name__ != "__main__" or os.environ.get("WERKZEUG_RUN_MAIN") == "true"
 PRELOADER = config.build_preloader(MODULES, _build_pool)
-if PRELOADER and (__name__ != "__main__" or os.environ.get("WERKZEUG_RUN_MAIN") == "true"):
+if PRELOADER and _SERVING:
     PRELOADER.start()
+# Load the relevance model now, in the background, so the first search
+# doesn't wait for it (~7 s).
+if MODULES.get("relevance") and _SERVING:
+    threading.Thread(target=lambda: MODULES["relevance"].model, name="relevance-warmup", daemon=True).start()
 
 
 def _free_port(start: int) -> int:
