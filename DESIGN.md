@@ -39,7 +39,7 @@ The design responds on three fronts:
 
 ![The funnel: each step narrows the pool through another modality](documentation/figures/funnel.drawio.png)
 
-*Figure 1. The funnel. Each stage narrows the pool through another modality, steered by another input of the curator (left). Surprise s lets objects in from beside the funnel at three stages (right, dashed).*
+*Figure 1. The funnel. Each stage narrows the pool through another modality, steered by another input of the curator (left). Surprise s lets objects in from beside the funnel at three stages (right, dashed). Bottom left, the conversational search recommendation: the chat assistant suggests keywords and angles that the curator can type (§8.2). The dashed line to the collection is a possible next step, not built: the assistant running such queries itself.*
 
 The stages run from cheap to expensive: keywords narrow by metadata (thesaurus concepts and words in the records), the description by text, and keeps and rejections by image and text.
 
