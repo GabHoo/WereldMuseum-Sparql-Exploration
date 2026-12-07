@@ -42,9 +42,10 @@ Tests (no model or endpoint needed): `pip install pytest`, then `python -m pytes
 3. **Surprise** (0–1): how far to stray.
    - Above 0, alternative queries also look one concept broader (a neighbouring place or type), and get a share *s* of the feed.
    - The same share of every feed chunk ignores your keeps.
-4. **The feed** loads in chunks as you scroll. Keep (✓) what fits and mark what doesn't (×); the next chunks follow your choices. Each card names the query that found it in one word: *main*, *words* (the text query, green) or *broader* (an alternative query, purple). Hover a card for a moment to see it bigger, with all its metadata.
+4. **The feed** loads in chunks as you scroll. Keep (✓) what fits and mark what doesn't (×); the next chunks follow your choices. Each card names the query that found it in one word: *main*, *words* (the text query, green) or *broader* (an alternative query, purple). Hover a card for a moment to see it bigger, with all its metadata; move onto that view to scroll a long description or copy text.
 5. **The map** (the tab next to *Feed*): the same objects as thumbnails, placed by similarity. Scroll or pinch to zoom, drag to move, hover a thumbnail for the bigger picture, all its metadata and ✓ / ×. With `EMBEDDING=multimodal` it appears about a minute after a new search.
 6. **With the selection:** export it as JSON, ask the chat assistant what to search next (it suggests searches, thesaurus terms and perspectives; you decide what to type), or build an exhibition wall.
+7. **New session** (top right) starts over with an empty feed, selection and chat. A reload keeps everything; this clears it.
 
 ---
 

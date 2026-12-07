@@ -384,7 +384,7 @@ Without an embedding, rerank keeps the sampled order. The other strategies (`clu
 **Making changes visible** (Implemented):
 - a thin divider before the first chunk after feedback changed the order ("Re-ranked from your 2 kept");
 - a small tag on each card naming the query that found it in one word: **main** (your search), **words** (the text query, green) or the alternative's kind, **broader** (purple). The query's full label ("broader place: Guinee-kust") is in the tag's tooltip and in the detail view;
-- **the detail view:** hovering a card for a moment shows it beside the card with a bigger picture (the whole object, not cropped) and every metadata field the fetcher returned: the query that found it, inventory number, type, material, place, date, maker, dimensions, intended use, acquisition, previous owners and the description. It is for looking only; the card's own ✓ and × stay where they are;
+- **the detail view:** hovering a card for a moment shows it beside the card with a bigger picture (the whole object, not cropped) and every metadata field the fetcher returned: the query that found it, inventory number, type, material, place, date, maker, dimensions, intended use, acquisition, previous owners and the whole description. The pointer can move onto it to scroll a long description or copy text; it closes a moment after the pointer leaves both the card and the view. The card's own ✓ and × stay where they are;
 - a row of the search's queries above the feed, each with the number of its objects in the working pool ("· 119 in pool"; hover for found and candidates).
 
 A card counts as *seen* once it is rendered. Negatives are explicit: the × on a card.
@@ -429,6 +429,9 @@ Rendering: no canvas. Each point is an `<img>` placed by CSS from the zoom and t
 ### 7.3 The page (Implemented: `templates/index.html`)
 
 A single page. The pool lives in the server's search session (§9); everything the curator does (cards shown, keeps, rejections, selection, chat messages, inputs) lives in the browser. On leaving the page (`pagehide`: going to the exhibition page, reloading) it is saved to `sessionStorage` under `curation-state-v2` and restored on the next load in the same tab, without asking the server. Closing the tab clears it.
+
+- **A new search** keeps the previous results in view, dimmed, until its own arrive. If it fails, the previous results stay as they were, and the reason appears at the top, in the row where the concepts would be.
+- **New session** (top right) starts over with an empty page: no feed, selection, negatives or chat. It asks first when the selection, negatives or chat would be lost, and it also clears the exhibition wall made from the old selection.
 
 ```
 ┌ Keywords ─ text box · Description ─ free text · Surprise ─ slider · Search ┐

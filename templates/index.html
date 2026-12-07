@@ -144,7 +144,30 @@
     .search-btn:hover { background: var(--accent-light); }
     .search-btn:disabled { opacity: 0.45; cursor: default; }
 
+    /* Starts over: an empty page (no feed, selection, negatives or chat). */
+    .session-btn {
+      margin-left: auto;
+      background: transparent;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 6px 14px;
+      cursor: pointer;
+    }
+    .session-btn:hover { background: rgba(160, 120, 40, 0.1); }
+
     /* ── Concept tags ───────────────────────────────────────────────────── */
+    /* Why a search failed, where its concepts would be */
+    .concept-error {
+      flex-basis: 100%;
+      color: #a8432c;
+      font-size: 0.75rem;
+      line-height: 1.4;
+    }
+
     #concept-tags {
       background: rgba(180, 150, 80, 0.06);
       border-bottom: 1px solid #d8cba8;
@@ -411,27 +434,20 @@
     }
 
     /* ── Detail view: a card with a bigger picture and every metadata field.
-       In the feed it floats beside the hovered card, to look at only (the
-       card's own buttons stay where they are); on the map it is the hover
-       card, buttons included. ─────────────────────────────────────────── */
+       In the feed it floats beside the hovered card; the pointer can move
+       onto it to scroll a long description or copy text (the card's own
+       buttons stay where they are). On the map it is the hover card,
+       buttons included. ───────────────────────────────────────────────── */
     #detail-pop {
       position: fixed;
       z-index: 50;
       width: 300px;
-      pointer-events: none;
       box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
     }
     #detail-pop[hidden] { display: none; }
-    #detail-pop .artifact-card { max-height: calc(100vh - 16px); }
-    #detail-pop .card-body { overflow: hidden; }
+    #detail-pop .artifact-card { max-height: calc(100vh - 16px); cursor: auto; }
     #detail-pop .card-actions,
     #detail-pop .neg-btn { display: none !important; }
-    #detail-pop .detail-desc {
-      display: -webkit-box;
-      -webkit-line-clamp: 14;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-    }
     .artifact-card.detail .card-img,
     .artifact-card.detail .card-no-img {
       aspect-ratio: auto;
@@ -440,7 +456,7 @@
       object-fit: contain;
       background: #ece5d8;
     }
-    .artifact-card.detail .card-body { min-height: 0; overflow-y: auto; }
+    .artifact-card.detail .card-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
     .artifact-card.detail .card-title { font-size: 0.85rem; }
     .card-detail {
       margin: 0;
@@ -610,6 +626,7 @@
       z-index: 3;
       width: 300px;
       cursor: default;
+      user-select: text;   /* the map itself does not select text while dragging */
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
     }
     #map-card[hidden] { display: none; }
@@ -789,6 +806,12 @@
     .err { color: #c04848; font-size: 0.7rem; margin-top: 12px; }
 
     #pool-section[hidden] { display: none; }
+    /* While a new search runs, the previous one stays in view, dimmed: if the
+       new one fails, it is still there to work with. */
+    #pool-section.searching :is(.section-meta, #source-tags, #search-notes, #feature-stats, #feed-scroll, #map-view) {
+      opacity: 0.45;
+      transition: opacity 0.2s;
+    }
 
     /* ── Curation assistant (chat) ──────────────────────────────────────── */
     #chat-section {
@@ -911,6 +934,8 @@
       <div class="surprise-scale"><span>stay on the query</span><span>wander off</span></div>
     </div>
     <button class="search-btn" type="submit">Search</button>
+    <button class="session-btn" type="button" id="new-session-btn"
+            title="Start over: clears the feed, the selection, the negatives and the chat">New session</button>
   </form>
 </div>
 
@@ -1215,9 +1240,13 @@
 
   // Hovering a feed card shows its detail view beside it, after a short
   // pause so that moving the mouse across the feed doesn't flash every card.
+  // The view stays open while the pointer is on the card or on the view
+  // itself (to scroll a long description or copy text); leaving both closes
+  // it after a short grace period, time enough to cross the gap between them.
   const DETAIL_DELAY_MS = 300;
+  const DETAIL_GRACE_MS = 250;
   const detailPop = document.getElementById('detail-pop');
-  let detailTimer = null, detailFor = null;
+  let detailTimer = null, detailHideTimer = null, detailFor = null;
 
   function showDetail(card) {
     const item = feed.find(e => e.item?.id === card.dataset.id)?.item;
@@ -1234,21 +1263,36 @@
 
   function hideDetail() {
     clearTimeout(detailTimer);
+    clearTimeout(detailHideTimer);
     detailFor = null;
     detailPop.hidden = true;
     detailPop.innerHTML = '';
   }
 
+  function scheduleHideDetail() {
+    clearTimeout(detailHideTimer);
+    detailHideTimer = setTimeout(hideDetail, DETAIL_GRACE_MS);
+  }
+
   poolGrid.addEventListener('mouseover', e => {
     const card = e.target.closest('.artifact-card');
-    if (!card || card.dataset.id === detailFor) return;
+    if (!card) return;
+    if (card.dataset.id === detailFor) { clearTimeout(detailHideTimer); return; }   // back on its card
     hideDetail();
     detailFor = card.dataset.id;
     detailTimer = setTimeout(() => showDetail(card), DETAIL_DELAY_MS);
   });
   poolGrid.addEventListener('mouseout', e => {
     const card = e.target.closest('.artifact-card');
-    if (card && !card.contains(e.relatedTarget)) hideDetail();
+    if (!card || card.contains(e.relatedTarget) || detailPop.contains(e.relatedTarget)) return;
+    if (detailPop.hidden) hideDetail();   // left before it opened
+    else scheduleHideDetail();
+  });
+  detailPop.addEventListener('mouseenter', () => clearTimeout(detailHideTimer));
+  detailPop.addEventListener('mouseleave', e => {
+    const card = e.relatedTarget?.closest?.('.artifact-card');
+    if (card && card.dataset.id === detailFor && poolGrid.contains(card)) return;   // back to its card
+    scheduleHideDetail();
   });
   feedScroll.addEventListener('scroll', hideDetail, { passive: true });
   window.addEventListener('scroll', hideDetail, { passive: true });
@@ -1615,21 +1659,23 @@
     clearErr();
     loading = true;   // no feed requests while the search runs
     statusMsg.textContent = 'Searching… new keywords take 10–20 s the first time';
-    featureStats.hidden = true;
-    sourceTags.hidden = true;
-    searchNotes.hidden = true;
-    currentConcepts = [];
+    poolSection.classList.add('searching');   // the previous results stay, dimmed, until there are new ones
     showConceptsLoading();
 
     try {
-      const r = await fetch('/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...inputs, n: N }),
-      });
-      const d = await r.json();
+      let r, d = {};
+      try {
+        r = await fetch('/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...inputs, n: N }),
+        });
+      } catch (_) {
+        throw new Error('Could not reach the server. Is it still running?');
+      }
+      try { d = await r.json(); } catch (_) { /* not JSON, e.g. a proxy's error page */ }
       renderConcepts(d.concepts || []);
-      if (!r.ok) throw new Error(d.error || 'Search failed');
+      if (!r.ok) throw new Error(d.error || `The search failed (HTTP ${r.status}).`);
 
       // A new search: a new feed. The selection and negatives stay.
       searchId        = d.search_id;
@@ -1658,14 +1704,21 @@
       renderFeatureStats(poolStats, currentConcepts, poolSize);
       if (poolView === 'map') openMap();   // the new search's map
     } catch (e) {
-      showErr(e.message);
-      // Hide any leftover loading animation (renderConcepts already called on HTTP errors)
-      if (conceptTags.querySelector('.concept-searching')) conceptTags.hidden = true;
+      // At the top, where the concepts would be. The previous search's
+      // results stay as they were.
+      showSearchError(e.message);
     } finally {
+      poolSection.classList.remove('searching');
       loading = false;
       updateStatus();
     }
     maybeLoadMore();
+  }
+
+  function showSearchError(msg) {
+    conceptTags.querySelector('.concept-searching')?.remove();
+    conceptTags.appendChild(el('div', 'concept-error', msg));
+    conceptTags.hidden = false;
   }
 
   /* ── Export ─────────────────────────────────────────────────────────── */
@@ -2083,7 +2136,36 @@
   // (searchId), which survives server restarts on disk.
   const SESSION_KEY = 'curation-state-v2';   // v1 held the whole pool and batches
 
+  /* ── New session ────────────────────────────────────────────────────── */
+  // Starts over with an empty page: no feed, selection, negatives or chat. A
+  // reload alone would bring them back from sessionStorage, so the saved
+  // state is removed first and not written again on the way out. Asks first
+  // when there is something to lose.
+  let startingOver = false;
+
+  function newSession() {
+    const lose = ['the feed'];
+    if (selected.length) lose.push(`your selection (${selected.length} object${selected.length === 1 ? '' : 's'})`);
+    if (negatives.length) lose.push(`${negatives.length} marked not relevant`);
+    if (chatWindow && chatMessages().length) lose.push('the chat');
+    if (lose.length > 1) {
+      const list = lose.slice(0, -1).join(', ') + ' and ' + lose[lose.length - 1];
+      if (!confirm(`Start a new session? This clears ${list}.` +
+                   (selected.length ? '\nExport the selection first if you want to keep it.' : ''))) return;
+    }
+    startingOver = true;
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem('digital-wall');   // the exhibition wall made from the old selection
+    } catch (_) { /* storage blocked: the reload starts empty anyway */ }
+    keywordInput.value = '';
+    themeInput.value = '';
+    surpriseInput.value = surpriseInput.defaultValue;
+    location.reload();
+  }
+
   function saveSession() {
+    if (startingOver) return;   // New session: nothing may be saved on the way out
     const chat = chatWindow ? chatMessages() : [];   // the greeting is in the template
     const state = {
       searchId, searchSeed, searchInputs, feed, seenIds, sources, notes, poolSize, candidateCount,
@@ -2146,6 +2228,7 @@
   surpriseInput.addEventListener('input', showSurprise);
   if (chatForm) chatForm.addEventListener('submit', sendChat);
 
+  document.getElementById('new-session-btn').addEventListener('click', newSession);
   document.getElementById('kw-form').addEventListener('submit', e => {
     e.preventDefault();
     doSearch();
