@@ -167,11 +167,12 @@ Themes are the thesaurus's *Functie en Context* concepts. No object has them as 
 
 **In the feed** the text query is on the *main side* with q₀. They share 1 − s (with the theme query, when the keywords match themes), and when q₀ runs out (Ghana: 3 objects) the others take over its share (§5.2). It runs at every *s*, so s = 0 means "your search and your words".
 
-**Theme query: objects that depict the themes** (**Implemented**, `THEME_QUERY=depicts`; details in [`modules/theme_query/README.md`](modules/theme_query/README.md)). Themes are never an object's type, but the museum records them as what an object *shows*: an object shows a visual item that represents a concept (§14). That is the case for 22,692 objects, 8,668 of them with a theme; mostly pictures (gouaches, lithographs, paintings, prints) and figures such as dolls.
-- The query asks for the objects that depict one of the matched themes or a theme below it. It takes 0.1–2 s.
+**Theme query: objects that depict the themes** (**Implemented**; built by `concept_query` next to q₀, `ConceptQuery.theme_query`, and run in parallel by `app.py`). Themes are never an object's type, but the museum records them as what an object *shows*: an object shows a visual item that represents a concept (§14). That is the case for 22,692 objects, 8,668 of them with a theme (335 of the 1,291 themes are used); mostly pictures (gouaches 1,823, lithographs 426, dolls 361, paintings 292, prints and watercolours about 200 each).
+- The query asks for the objects that depict one of the matched themes or a theme below it, at most `POOL_LIMIT`. It takes 0.1–2 s.
 - It is not limited to the searched places: a picture's production place is where it was made (a print of a Surinamese plantation printed in Amsterdam), not what it shows.
-- It makes theme-only keywords work: `ongelijkheid` finds 261 objects depicting *sociale ongelijkheid* or a theme below it, where q₀ has nothing to search on. Next to a place, it adds depictions to the search: `slavernij, slaven, plantage, status, Suriname` gets 978.
-- It runs at every *s* on the main side, like the text query. Its cards carry a teal tag, *theme*.
+- It makes theme-only keywords work: `ongelijkheid` finds 261 objects depicting *sociale ongelijkheid* or a theme below it, where q₀ has nothing to search on. Next to a place, it adds depictions to the search: `slavernij` alone 562, `slavernij, slaven, plantage, status, Suriname` 978.
+- It runs at every *s* on the main side, like the text query; it never stops a search. Its cards carry a teal tag, *theme*.
+- **Limits.** It reaches only the 2 % of objects with a depicted theme, mostly pictures. The matcher's loose matches bring in broad themes (*status* → *uiting van groepsgebondenheid of persoonlijke status*). Without a place filter, a funeral search in Ghana also shows funerals elsewhere (decision 16).
 
 **Alternative queries q₁ … q_k** run only when s > 0, in parallel with fetching q₀'s metadata (details in [`modules/alternative_queries/README.md`](modules/alternative_queries/README.md)). Each query, q₀ and the text query included, is a *source*:
 - **Every object remembers the sources that found it.** Its tag shows the first: your search, then the text query, then the theme query, then the alternatives.
@@ -789,7 +790,7 @@ keywords, description, surprise s
         │           each expanded below itself ([ConceptHierarchy], cached) → q0
         ├─ always: [TextQuery] the keywords as words in titles and descriptions, within the
         │          searched places and materials
-        ├─ always: [ThemeQuery] the objects that depict the matched themes
+        ├─ always: the theme query (concept_query): the objects that depict the matched themes
         ├─ s > 0:  [AlternativeQueries] q1 … qk, one concept broader per searched feature
         ▼
   [KnowledgeBase] artifact URIs per query ──▶ [ArtifactFetcher] (parallel batches)
@@ -812,11 +813,10 @@ keywords, description, surprise s
 
 | Module | Env var | Interface |
 |---|---|---|
-| QueryGeneration | `QUERY_GENERATION` | `convert(nl_query, context) -> str` (a find query) |
+| QueryGeneration | `QUERY_GENERATION` | `convert(nl_query, context) -> str` (a find query); `concept_query` also builds the theme query |
 | ConceptMatcher | `CONCEPT_MATCHER` | `match(nl_query) -> list[dict]` (used inside `concept_query`) |
 | KnowledgeBase | `KNOWLEDGE_BASE` | `execute(sparql) -> list[dict]` |
 | TextQuery | `TEXT_QUERY` | `generate(keywords) -> Source \| None`, `explain_skip(keywords) -> str \| None` |
-| ThemeQuery | `THEME_QUERY` | `generate(concepts) -> Source \| None` (objects that depict the matched themes) |
 | AlternativeQueries | `ALTERNATIVE_QUERIES` | `generate(concepts, main_ids) -> list[Source]` (only when s > 0) |
 | SelectionStrategy | `SELECTION` | `select(pool, n, history, seed, surprise) -> list[dict]` |
 | Embedding | `EMBEDDING` | `ObjectEncoder.encode(objects) -> [{view: vector}]` behind an `EmbeddingService` (optional) |
@@ -842,10 +842,9 @@ The ABCs live in `modules/base.py` (and in `base.py` in the folders of the text 
 
 **Adding an implementation:** copy `modules/<type>/_stub.py`, implement the abstract method, add an entry to `REGISTRY[<type>]` in `config.py` (and a branch in `_build_<type>()` if it needs settings), and set the env var.
 
-**Another graph:** create `collections/<graph>/` with its thesaurus CSVs (`concept, prefLabel, broad, altLabels`), its `artifact_fields.json` (§20.2) and its placeholder image, and point the settings in section 2 of `.env` there (`SPARQL_ENDPOINT_URL` or `RDF_FILE_PATH`, `KEYWORD_MATCHING_THESAURUS_FILES`, `ARTIFACT_FIELDS_FILE`, `PLACEHOLDER_IMAGE_FILE`, `IMAGE_HOSTS`). `config.py` only passes the paths on; the modules read the files. Three things depend on the data model and live in code:
+**Another graph:** create `collections/<graph>/` with its thesaurus CSVs (`concept, prefLabel, broad, altLabels`), its `artifact_fields.json` (§20.2) and its placeholder image, and point the settings in section 2 of `.env` there (`SPARQL_ENDPOINT_URL` or `RDF_FILE_PATH`, `KEYWORD_MATCHING_THESAURUS_FILES`, `ARTIFACT_FIELDS_FILE`, `PLACEHOLDER_IMAGE_FILE`, `IMAGE_HOSTS`). `config.py` only passes the paths on; the modules read the files. Two things depend on the data model and live in code:
 - which top categories of the thesaurus mean type, place, material or theme: `_CATEGORY_FEATURE_MAP` in `modules/concept_matching/thesaurus_matcher.py` (by label, e.g. *Objecttrefwoord* → type);
-- how an object links to its type, material and place in the find queries: CIDOC-CRM / Linked Art patterns, `_EXPANDED_PATTERNS` in `modules/query_generation/concept_query.py` (§20.1);
-- how an object links to what it depicts, for the theme query: `_QUERY` in `modules/theme_query/depicted.py`.
+- how an object links to its type, material and place, and to what it depicts, in the find queries: CIDOC-CRM / Linked Art patterns, `_EXPANDED_PATTERNS` and `_DEPICTS_TEMPLATE` in `modules/query_generation/concept_query.py` (§20.1).
 
 ## 20. Module reference
 
@@ -864,6 +863,7 @@ class ConceptMatcher(ABC):
 ```
 
 - **`ConceptQuery`** (`concept_query`) gets the concepts from the configured ConceptMatcher, groups them by feature, expands each with everything below it (ConceptHierarchy), and writes one required `VALUES` block per feature: AND across features, OR within one. Context concepts (themes) are left out. It does not check for an image (§4). The matcher runs once per query string, and the result is reused by `match_concepts`, `get_query_features` and `convert`.
+- **The theme query** is built by the same ConceptQuery: `themes(concepts)` picks the matched themes, `theme_query(themes)` writes the find query for the objects that depict one of them or a theme below it (`_DEPICTS_TEMPLATE`). `app.py` runs it like q₀, in parallel (§4).
 - **`ThesaurusMatcher`** (`thesaurus`) matches each keyword word against the thesaurus labels, collapses a word's matches to the parents they share, always keeps the concept the word names, and classifies every concept by its top category. Steps, examples and known noise: [`modules/concept_matching/README.md`](modules/concept_matching/README.md).
 
 **Shared feature schema.** Feature names are Artifact field names, so the searched concepts compare directly with every object's fields:
@@ -884,7 +884,7 @@ class KnowledgeBase(ABC):
 
 | Name | Key | How it works |
 |---|---|---|
-| `SPARQLEndpoint` | `sparql_endpoint` | a remote endpoint via SPARQLWrapper (`SPARQL_ENDPOINT_URL`); long queries go as POST; `SPARQL_TIMEOUT` (default 60 s) turns a hanging query into a readable error |
+| `SPARQLEndpoint` | `sparql_endpoint` | a remote endpoint via SPARQLWrapper (`SPARQL_ENDPOINT_URL`); long queries go as POST; `SPARQL_TIMEOUT` (default 60 s) turns a hanging query into a readable error; a busy endpoint's 503 is retried once after 1.5 s |
 | `RDFFile` | `rdf_file` | a local `.ttl` / `.n3` / `.rdf` file with rdflib (`RDF_FILE_PATH`) |
 
 **The ArtifactFetcher** turns artifact URIs into `Artifact` objects (§21). What is graph-specific, how each field is reached, is configuration in `ARTIFACT_FIELDS_FILE`:
@@ -1109,10 +1109,9 @@ modules/
 ├── preload.py                      demo queries warmed at startup (PRELOAD_QUERIES)
 ├── curation_assistant.py           the chat: system prompt + context for a ChatModel
 ├── run_logger.py                   JSON Lines event log
-├── query_generation/               concept_query.py: concepts → find query
+├── query_generation/               concept_query.py: concepts → the find query, and the theme query
 ├── concept_matching/               README.md · thesaurus_matcher.py · neighbourhood.py (terms for the chat)
 ├── text_query/                     README.md · words_in_records.py (main side, next to q0)
-├── theme_query/                    README.md · depicted.py (main side: objects that depict the themes)
 ├── alternative_queries/            README.md · base.py (Source) · broader.py (surprise side)
 ├── knowledge_base/                 sparql_endpoint.py · rdf_file.py
 ├── selection/                      rerank_strategy.py · clustering_strategy.py · random_strategy.py · utils.py

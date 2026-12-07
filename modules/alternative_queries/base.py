@@ -15,6 +15,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 MAIN = "q0"           # source id of the curator's own query
+THEME = "theme"       # source id of the theme query: objects that depict the matched themes
 MAIN_SIDE = "main"    # Source.side of q0 and the text query
 SURPRISE_SIDE = "surprise"
 

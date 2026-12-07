@@ -40,9 +40,6 @@ REGISTRY = {
     "text_query": {
         "words": "modules.text_query.words_in_records.WordsInRecords",
     },
-    "theme_query": {
-        "depicts": "modules.theme_query.depicted.DepictedThemes",
-    },
     "exporter": {
         "json": "modules.exporter.json_exporter.JSONExporter",
     },
@@ -107,14 +104,6 @@ def _build_text_query(key: str, matcher, hierarchy, knowledge_base):
             fields=tuple(f.strip() for f in fields.split(",") if f.strip()),
             limit=int(os.getenv("TEXT_QUERY_LIMIT", str(POOL_LIMIT))),
         )
-    return cls()
-
-
-def _build_theme_query(key: str, hierarchy, knowledge_base):
-    cls = _load_class("theme_query", key)
-    if key == "depicts":
-        return cls(hierarchy=hierarchy, knowledge_base=knowledge_base,
-                   limit=int(os.getenv("THEME_QUERY_LIMIT", str(POOL_LIMIT))))
     return cls()
 
 
@@ -356,8 +345,7 @@ def build_modules() -> dict:
     Always present: query_generation, knowledge_base, artifact_fetcher,
     image_cache, exporter, exhibition_builder, logger, selection, sessions.
     Only when configured: alternative_queries (ALTERNATIVE_QUERIES, default
-    broader), text_query (TEXT_QUERY, default words), theme_query
-    (THEME_QUERY, default depicts), relevance
+    broader), text_query (TEXT_QUERY, default words), relevance
     (RELEVANCE_MODEL, default on), pool_cache
     (PRELOAD_QUERIES), embedding (EMBEDDING), curation_assistant and
     chat_model_key (CHAT_MODEL). The RetrievalEvaluator is not built: it is
@@ -375,7 +363,6 @@ def build_modules() -> dict:
     emb_key  = os.getenv("EMBEDDING", "").strip()
     alt_key  = os.getenv("ALTERNATIVE_QUERIES", "broader").strip()
     text_key = os.getenv("TEXT_QUERY", "words").strip()
-    theme_key = os.getenv("THEME_QUERY", "depicts").strip()
 
     from modules.concept_hierarchy import ConceptHierarchy
     knowledge_base = _build_knowledge_base(kb_key)
@@ -397,8 +384,6 @@ def build_modules() -> dict:
                                                                     knowledge_base)
     if text_key:
         modules["text_query"] = _build_text_query(text_key, matcher, hierarchy, knowledge_base)
-    if theme_key:
-        modules["theme_query"] = _build_theme_query(theme_key, hierarchy, knowledge_base)
     relevance = _build_relevance()
     if relevance:
         modules["relevance"] = relevance

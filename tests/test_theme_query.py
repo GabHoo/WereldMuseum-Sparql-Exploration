@@ -1,12 +1,17 @@
 """
-Tests for the theme query (modules/theme_query/depicted.py) with a fake
-hierarchy and knowledge base (no endpoint needed).
+Tests for the theme query (ConceptQuery.themes / theme_query in
+modules/query_generation/concept_query.py) and for the SPARQL endpoint's
+retry on a busy endpoint (modules/knowledge_base/sparql_endpoint.py).
+No endpoint needed.
 
 Run: python -m pytest tests/
 """
-from modules.alternative_queries.base import MAIN_SIDE
-from modules.theme_query.base import THEME
-from modules.theme_query.depicted import DepictedThemes
+import urllib.error
+
+import pytest
+
+import modules.knowledge_base.sparql_endpoint as sparql_endpoint
+from modules.query_generation.concept_query import ConceptQuery
 
 SLAVERY = {"uri": "c:slavernij", "label": "slavernij", "feature": "context"}
 ABOLITION = {"uri": "c:afschaffing", "label": "afschaffing van slavernij", "feature": "context"}
@@ -19,49 +24,75 @@ class FakeHierarchy:
         return list(uris) + [u + "/below" for u in uris]
 
 
-class FakeKB:
-    def __init__(self, rows=None, fail=False):
-        self.rows, self.fail, self.queries = rows or [], fail, []
-
-    def execute(self, sparql):
-        self.queries.append(sparql)
-        if self.fail:
-            raise TimeoutError("too slow")
-        return self.rows
+def _values(query, var):
+    return sorted(query.split(f"VALUES ?{var} {{")[1].split("}")[0].split())
 
 
-def test_no_theme_no_query():
-    kb = FakeKB()
-    assert DepictedThemes(FakeHierarchy(), kb).generate([SURINAME, MASKS]) is None
-    assert kb.queries == []
+def test_only_themes_count_as_themes():
+    assert ConceptQuery.themes([SURINAME, MASKS]) == []
+    assert ConceptQuery.themes([SURINAME, SLAVERY, ABOLITION, SLAVERY]) == [SLAVERY, ABOLITION]
 
 
 def test_objects_depicting_the_themes_and_the_themes_below_them():
-    kb = FakeKB(rows=[{"artifact": "o1"}, {"artifact": "o2"}, {"artifact": "o1"}])
-    src = DepictedThemes(FakeHierarchy(), kb, limit=50).generate([SURINAME, SLAVERY, ABOLITION, SLAVERY])
-    assert src.id == THEME and src.side == MAIN_SIDE
-    assert src.ids == ["o1", "o2"]                                   # duplicates dropped, order kept
-    assert src.label == "depicts: slavernij, afschaffing van slavernij"   # the place is not a theme
-    query = kb.queries[0]
-    values = query.split("VALUES ?theme {")[1].split("}")[0].split()
-    assert sorted(values) == ["<c:afschaffing/below>", "<c:afschaffing>", "<c:slavernij/below>", "<c:slavernij>"]
+    query = ConceptQuery(matcher=None, hierarchy=FakeHierarchy(), limit=50).theme_query([SLAVERY, ABOLITION])
+    assert _values(query, "theme") == ["<c:afschaffing/below>", "<c:afschaffing>",
+                                       "<c:slavernij/below>", "<c:slavernij>"]
     assert "crm:P138_represents ?theme" in query and "crm:P65_shows_visual_item ?visual" in query
-    assert "p:suriname" not in query                                  # not limited to the searched place
+    assert "P7_took_place_at" not in query            # not limited to a place
     assert query.rstrip().endswith("LIMIT 50")
 
 
-def test_a_failing_query_is_retried_once_then_skipped():
-    kb = FakeKB(fail=True)
-    assert DepictedThemes(FakeHierarchy(), kb, retry_after=0).generate([SLAVERY]) is None
-    assert len(kb.queries) == 2
+def test_without_a_hierarchy_the_endpoint_walks_it():
+    query = ConceptQuery(matcher=None, hierarchy=None, limit=50).theme_query([SLAVERY])
+    assert _values(query, "chosenTheme") == ["<c:slavernij>"]
+    assert "?chosenTheme skos:narrower* ?theme ." in query
 
 
-def test_a_busy_endpoint_gets_a_second_chance():
-    class BusyOnce(FakeKB):
-        def execute(self, sparql):
-            self.queries.append(sparql)
-            if len(self.queries) == 1:
-                raise RuntimeError("HTTP Error 503: Service Temporarily Unavailable")
-            return [{"artifact": "o1"}]
-    src = DepictedThemes(FakeHierarchy(), BusyOnce(), retry_after=0).generate([SLAVERY])
-    assert src.ids == ["o1"]
+class FakeWrapper:
+    """Stands in for SPARQLWrapper: answers with the queued errors, then a result."""
+    errors: list = []
+    calls = 0
+
+    def __init__(self, url):
+        pass
+
+    def setQuery(self, q): pass
+    def setReturnFormat(self, f): pass
+    def setTimeout(self, t): pass
+    def setMethod(self, m): pass
+
+    def query(self):
+        FakeWrapper.calls += 1
+        if FakeWrapper.errors:
+            raise FakeWrapper.errors.pop(0)
+        return self
+
+    def convert(self):
+        return {"results": {"bindings": [{"artifact": {"value": "o1"}}]}}
+
+
+def _http_error(code):
+    return urllib.error.HTTPError("http://endpoint", code, "busy", {}, None)
+
+
+@pytest.fixture
+def endpoint(monkeypatch):
+    monkeypatch.setattr(sparql_endpoint, "SPARQLWrapper", FakeWrapper)
+    FakeWrapper.calls = 0
+    return sparql_endpoint.SPARQLEndpoint("http://endpoint", retry_after=0)
+
+
+def test_a_busy_endpoint_gets_a_second_chance(endpoint):
+    FakeWrapper.errors = [_http_error(503)]
+    assert endpoint.execute("SELECT …") == [{"artifact": "o1"}]
+    assert FakeWrapper.calls == 2
+
+
+def test_a_second_503_and_other_errors_are_raised(endpoint):
+    FakeWrapper.errors = [_http_error(503), _http_error(503)]
+    with pytest.raises(urllib.error.HTTPError):
+        endpoint.execute("SELECT …")
+    FakeWrapper.calls, FakeWrapper.errors = 0, [_http_error(504)]   # a timeout: no retry
+    with pytest.raises(urllib.error.HTTPError):
+        endpoint.execute("SELECT …")
+    assert FakeWrapper.calls == 1

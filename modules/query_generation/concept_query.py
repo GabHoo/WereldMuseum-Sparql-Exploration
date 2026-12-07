@@ -86,6 +86,26 @@ _PATH_PATTERNS = {
     ),
 }
 
+# Themes (the feature "context", e.g. slavernij, begrafenis) are never an
+# object's type, so the find query leaves them out. The museum records them as
+# what an object depicts: the object shows a visual item that represents the
+# theme (another visual item holds its photo). The theme query asks for the
+# objects that depict any of the given themes, each with every theme below it
+# (DESIGN.md §4). Graph-specific, like the patterns above.
+THEME_FEATURE = "context"
+_DEPICTS_TEMPLATE = """
+    PREFIX crm:  <http://www.cidoc-crm.org/cidoc-crm/>
+    PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+    SELECT DISTINCT ?artifact
+    WHERE {{
+      {themes}
+      ?visual crm:P138_represents ?theme .
+      ?artifact crm:P65_shows_visual_item ?visual .
+    }}
+    LIMIT {limit}
+"""
+
+
 def feature_blocks(features: dict[str, list[str]]) -> list[str]:
     """One required graph pattern per feature, for {feature: [every concept
     to match]} (already expanded). Also used by the text query."""
@@ -122,6 +142,24 @@ class ConceptQuery(QueryGeneration):
         concepts = self._matcher.match(nl_query)
         self._last = (nl_query, concepts)
         return concepts
+
+    @staticmethod
+    def themes(concepts: list) -> list[dict]:
+        """The matched themes (feature context), without duplicates."""
+        return list({c["uri"]: c for c in concepts if c.get("feature") == THEME_FEATURE}.values())
+
+    def theme_query(self, themes: list[dict], limit: int | None = None) -> str:
+        """
+        The find query for the objects that depict one of these themes or a
+        theme below it. Not limited to a place: a picture's production place
+        is where it was made, not what it shows.
+        """
+        uris = [t["uri"] for t in themes]
+        if self._hierarchy is None:
+            pattern = f"VALUES ?chosenTheme {{ {_values(uris)} }}\n      ?chosenTheme skos:narrower* ?theme ."
+        else:
+            pattern = f"VALUES ?theme {{ {_values(self._hierarchy.expand(uris))} }}"
+        return _DEPICTS_TEMPLATE.format(themes=pattern, limit=limit if limit is not None else self.limit)
 
     def match_concepts(self, nl_query: str) -> list:
         """The matched concepts that have a label: the concept chips and the

@@ -26,7 +26,7 @@ The matcher turns your keywords into concepts of the museum's thesaurus. Your se
   - Keywords that match only themes give q₀ nothing to search on, so it does not run; the theme query finds the objects that depict them. Only when nothing depicts them is there an error, asking for a place or material.
   - If q₀ fails (the endpoint gives up after about 57 s), the search goes on with the other queries. Only when they find nothing either does the curator get the error (`app.py` `_retrieve`).
 - **The text query** (`modules/text_query/`) matches each keyword word on its own. Words whose concepts are mostly places or materials are its constraints; all other words, themes included, are looked up in the records.
-- **The theme query** (`modules/theme_query/`) asks for the objects that depict the matched themes (context concepts), wherever they were made.
+- **The theme query** (built by `concept_query`, DESIGN.md §4) asks for the objects that depict the matched themes (context concepts), wherever they were made.
 - **The broader alternatives** (`modules/alternative_queries/`) climb from the type, place and material concepts.
 - **The page says when a query gave nothing** (`app.py` `_search_notes`, shown under the query chips):
   - q₀ failed: its chip reads "no answer", with the error on hover;
@@ -97,7 +97,7 @@ Most theme words match no theme at all, or a concept that has nothing to do with
 - **A stray type narrows q₀ to the wrong objects, or makes it too slow.** Every type is a requirement next to the place. Gezelligheid asked for two odd types AND everything in Indonesia; q₀ timed out after 58 s and, until the fix in `app.py`, stopped the whole search, though the text query alone would have finished in 42 s.
 - **Without a place, jealousy gave an empty feed and no message.** *jaloezie* matched a type, so the "add a place or type" error did not apply. q₀ found no window blinds, and with no place the text query did not run. The page now says both (`_search_notes`).
 - **The stray concepts are visible** as chips above the feed, so a curator can see why q₀ looks odd.
-- **The right themes are matched, and now used.** *slavernij*, *feesten* and *kwade krachten* are exactly the thesaurus's own themes. q₀ leaves them out, because no object has a theme as its type, but since 7 December 2026 the theme query finds the objects that depict them (`modules/theme_query/`).
+- **The right themes are matched, and now used.** *slavernij*, *feesten* and *kwade krachten* are exactly the thesaurus's own themes. q₀ leaves them out, because no object has a theme as its type, but since 7 December 2026 the theme query finds the objects that depict them (DESIGN.md §4).
 
 ### Word noise
 

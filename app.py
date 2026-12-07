@@ -14,7 +14,7 @@ from flask import Flask, Response, abort, jsonify, render_template, request, sen
 
 import config
 from modules import map_layout
-from modules.alternative_queries.base import MAIN, MAIN_SIDE, Source
+from modules.alternative_queries.base import MAIN, MAIN_SIDE, THEME, Source
 from modules.artifact import Artifact
 from modules.base import ChatModelError, SelectionHistory
 from modules.embedding.service import DISPLAYED, FEEDBACK, POOL
@@ -352,16 +352,15 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
     """
     qg, fetcher = MODULES["query_generation"], MODULES["artifact_fetcher"]
     text_query = MODULES.get("text_query")
-    theme_query = MODULES.get("theme_query")
     alternatives = MODULES.get("alternative_queries") if surprise > 0 else None
-    concepts = (qg.concepts(keywords) if (alternatives or theme_query) and hasattr(qg, "concepts")
-                else [])
+    concepts = qg.concepts(keywords) if hasattr(qg, "concepts") else []
+    themes = qg.themes(concepts) if hasattr(qg, "themes") else []
 
     main_error = main_skipped = None
     try:
         sparql = qg.convert(keywords, {})
     except ValueError as exc:   # no type, place or material to search on
-        if not (theme_query and concepts):
+        if not themes:
             raise
         sparql, main_skipped = "", exc
     pool_cache = MODULES.get("pool_cache")
@@ -381,7 +380,7 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
     with ThreadPoolExecutor(4, thread_name_prefix="search") as pool:
         main_job = pool.submit(lambda: cached if cached is not None else fetcher.fetch(main_ids))
         text_job = pool.submit(text_query.generate, keywords) if text_query else None
-        theme_job = pool.submit(theme_query.generate, concepts) if theme_query and concepts else None
+        theme_job = pool.submit(_theme_source, themes) if themes else None
         alt_job = (pool.submit(alternatives.generate, concepts, set(main_ids))
                    if alternatives and concepts and not main_skipped else None)
         artifacts = main_job.result()
@@ -408,6 +407,24 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
         artifacts = artifacts + fetcher.fetch(extra_ids)
     lap("extra_fetch")
     return sparql, sources, artifacts
+
+
+def _theme_source(themes: list) -> Source | None:
+    """
+    The theme query (DESIGN.md §4): the objects that depict the matched
+    themes or a theme below them, built by the QueryGeneration and run like
+    q0. None when it fails: like the text query, it never stops a search.
+    """
+    qg = MODULES["query_generation"]
+    try:
+        sparql = qg.theme_query(themes)
+        ids = list(dict.fromkeys(_find_ids(sparql)))
+    except Exception:
+        log.exception("Theme query for %s failed; skipped", [t.get("label") for t in themes])
+        return None
+    labels = [t["label"] for t in themes if t.get("label")]
+    return Source(id=THEME, label=f"depicts: {', '.join(labels)}", sparql=sparql, ids=ids, side=MAIN_SIDE,
+                  concepts=[{"uri": t["uri"], "label": t.get("label")} for t in themes])
 
 
 def _search_notes(keywords: str, sources: list) -> list[str]:

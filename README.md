@@ -10,7 +10,6 @@ It works as a funnel. Your keywords retrieve candidates from the collection; you
 |---|---|
 | [DESIGN.md](DESIGN.md) | How the tool works and why (start with §2, the funnel), the dataset, and the modules, data formats and API |
 | [modules/concept_matching/README.md](modules/concept_matching/README.md) | How keywords become thesaurus concepts, and what happens to abstract themes |
-| [modules/theme_query/README.md](modules/theme_query/README.md) | The theme query: objects that depict your themes |
 | [modules/text_query/README.md](modules/text_query/README.md) | The text query: your keywords as words in the records |
 | [modules/alternative_queries/README.md](modules/alternative_queries/README.md) | The alternative queries (surprise side), and how to read the query chips above the feed |
 | [modules/chat_model/README.md](modules/chat_model/README.md) | Plugging a language model into the chat assistant |
@@ -60,7 +59,6 @@ QUERY_GENERATION=concept_query    # keywords → thesaurus concepts → the main
 CONCEPT_MATCHER=thesaurus
 KNOWLEDGE_BASE=sparql_endpoint    # sparql_endpoint | rdf_file (a local file)
 TEXT_QUERY=words                  # keywords as words in the records | blank = off
-THEME_QUERY=depicts               # objects that depict the matched themes | blank = off
 ALTERNATIVE_QUERIES=broader       # alternative queries when surprise > 0 | blank = off
 SELECTION=rerank                  # rerank | clustering, random (baselines)
 EMBEDDING=multimodal              # multimodal | metadata_text | blank = off (no map, no feedback ranking)
@@ -77,7 +75,7 @@ Search settings: `POOL_LIMIT` (objects per main query, 1,000), `WORKING_POOL_SIZ
 - `ARTIFACT_FIELDS_FILE`: how each object field (title, type, material, place, description, images, …) is read from the graph, one SPARQL pattern per field, like [`collections/wereld_museum/artifact_fields.json`](collections/wereld_museum/artifact_fields.json);
 - `PLACEHOLDER_IMAGE_FILE` and `IMAGE_HOSTS`: its "image not available" picture and the hosts its images come from.
 
-A graph with another data model needs small changes in code as well: which top categories of the thesaurus mean type, place, material or theme (`_CATEGORY_FEATURE_MAP` in `modules/concept_matching/thesaurus_matcher.py`), how an object links to its type, material and place in the main query (CIDOC-CRM / Linked Art, `_EXPANDED_PATTERNS` in `modules/query_generation/concept_query.py`), and how it links to what it depicts (`_QUERY` in `modules/theme_query/depicted.py`). DESIGN.md §19.3.
+A graph with another data model needs small changes in code as well: which top categories of the thesaurus mean type, place, material or theme (`_CATEGORY_FEATURE_MAP` in `modules/concept_matching/thesaurus_matcher.py`), and how an object links to its type, material and place, and to what it depicts (CIDOC-CRM / Linked Art patterns in `modules/query_generation/concept_query.py`). DESIGN.md §19.3.
 
 **Feedback and vectors.**
 - `SELECTION=rerank` follows the sampled order until you keep or reject something.
@@ -127,10 +125,9 @@ modules/
   map_layout.py     The map: 2D positions of the object vectors
   concept_hierarchy.py  Concepts expanded with everything below them
   image_cache.py    Cached card thumbnails (/thumb) + placeholder detection
-  query_generation/ Your search: concepts → SPARQL
+  query_generation/ Your search and the theme query: concepts → SPARQL
   concept_matching/ Keywords → thesaurus concepts (README.md)
   text_query/       Your keywords as words in the records (README.md)
-  theme_query/      Objects that depict your themes (README.md)
   alternative_queries/ Broader queries when surprise > 0 (README.md)
   knowledge_base/   SPARQL execution backends
   selection/        The feed: rerank, clustering, random
