@@ -366,8 +366,10 @@ def build_modules() -> dict:
 
     from modules.concept_hierarchy import ConceptHierarchy
     knowledge_base = _build_knowledge_base(kb_key)
-    hierarchy = ConceptHierarchy(knowledge_base)
     matcher = _build_concept_matcher(os.getenv("CONCEPT_MATCHER", "thesaurus"))   # shared by q0 and the text query
+    # The hierarchy is looked up in the matcher's thesaurus files first, the
+    # endpoint only for concepts not in them (modules/concept_hierarchy.py).
+    hierarchy = ConceptHierarchy(knowledge_base, thesaurus=getattr(matcher, "thesaurus", None))
     query_generation = _build_query_generation(qg_key, hierarchy, matcher)
     modules = {
         "query_generation":     query_generation,

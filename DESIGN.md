@@ -105,8 +105,8 @@ Without a description, the keywords also serve as the description text.
 
 | Step | What happens | Queries to the endpoint | Result | Measured |
 |---|---|---|---|---|
-| 1 Concepts | the keywords are matched against the thesaurus files (ConceptMatcher, [`modules/concept_matching/README.md`](modules/concept_matching/README.md)) | one small query per concept, to find its feature (type, material, place, or context for themes); cached | concepts per feature | < 1 s |
-| 2 Expand | each concept becomes itself plus everything below it (`modules/concept_hierarchy.py`) | one per concept; cached while the server runs | concept URIs | 0.1–1 s, then free |
+| 1 Concepts | the keywords are matched against the thesaurus files (ConceptMatcher, [`modules/concept_matching/README.md`](modules/concept_matching/README.md)); each concept's feature (type, material, place, or context for themes) is its top category in the files | none (one per concept only for a concept not in the files) | concepts per feature | milliseconds |
+| 2 Expand | each concept becomes itself plus everything below it, from the same files (`modules/concept_hierarchy.py`) | none (one per concept only for a concept not in the files) | concept URIs | milliseconds |
 | 3 Find | q₀, the text query and, when s > 0, the alternative queries. An alternative that climbs adds a parents query, an expansion and a find query per level | one per query | **object URIs only**, at most `LIMIT` | 0.2–12 s; the text query 2.7–9.9 s |
 | 4 Metadata | the ArtifactFetcher fetches title, type, material, place, description, … and the image links of those URIs. q₀'s fetch runs while the text query and the alternatives run | one per 100 URIs, 8 in parallel (`FETCH_WORKERS`); one UNION branch per field in `artifact_fields.json` | text metadata and image URLs | ~4 s per 1,000 objects |
 | 5 Filter | objects without an image link, or whose images are all known placeholders, are dropped | none | the candidates | — |
@@ -183,7 +183,7 @@ Themes are the thesaurus's *Functie en Context* concepts. No object has them as 
 One level up can add almost nothing, so the alternative climbs one level at a time:
 - until it adds at least `ALTERNATIVE_MIN_NEW` (50) new objects;
 - for at most 3 levels;
-- never up to a top concept of the thesaurus, which would mean "any type".
+- never up to a top concept of the thesaurus, which would mean "any type": the five categories (*Objecttrefwoord*, *Geografische Herkomst*, …) count as tops.
 
 Measured for "masker, Ivoorkust" (q₀: 63 objects):
 
@@ -576,6 +576,7 @@ The text query itself takes 2.7–9.9 s cold, in parallel with the other queries
 
 - **Where the cold time goes:** mostly the alternative queries' SPARQL (climbing) and fetching their metadata.
 - **Model loading:** the relevance model loads in the background at startup, not during the first search.
+- **The thesaurus is read locally.** Classifying the matched concepts and finding everything below them used to take one endpoint query each, 0.45–3.2 s and 0.3–1.3 s on a search with new keywords. From the thesaurus files it takes milliseconds, with the same results (checked for all 22,967 concepts), and a search sends the endpoint fewer queries at once.
 - **Caching:** objects already embedded by earlier searches are free; the endpoint itself caches repeated queries.
 - **Preloading:** demo queries can be warmed up at startup (`PRELOAD_QUERIES`).
 - **Thumbnails:** the working pool's thumbnails are prefetched on the server in feed order. Without that, each new card makes the server download a 0.5–3 MB original, and the browser queues the next feed request behind those images (2.7 s per chunk instead of ~50 ms).
@@ -640,7 +641,7 @@ Still to do: a human check of the AI judge. Worth measuring: the working pool's 
 - **What it is.** The collection of the Nationaal Museum van Wereldculturen (NMVW), since 2023 the Wereldmuseum. It has locations in Amsterdam (formerly the Tropenmuseum), Leiden (Museum Volkenkunde), Berg en Dal (Afrika Museum) and Rotterdam. It is published as linked data on the Colonial Collections datahub.
 - **Endpoint.** `https://api.colonialcollections.nl/datasets/nmvw/collection-archives/sparql` (public, no key). Queries stop after about 57 s with HTTP 504, so aggregations over the whole collection often time out. The counts below are the ones that finished.
 - **Inventory numbers.** These carry the prefix of the originating museum, e.g. `TM-3305-18` (Tropenmuseum). Others use `RV-`, `AM-` and `WM-`.
-- **Local copy of the vocabulary.** The thesaurus CSVs in `collections/wereld_museum/` are exports of the same vocabulary, used by the ThesaurusMatcher and the chat assistant.
+- **Local copy of the vocabulary.** The thesaurus CSVs in `collections/wereld_museum/` are exports of the same vocabulary (22,967 concepts, 23,151 parent links; one row per parent), used by the ThesaurusMatcher, the ConceptHierarchy and the chat assistant. Checked against the endpoint on 7 December 2026: identical but for one parent link, corrected in the files.
 
 ## 14. Data model
 
@@ -834,7 +835,7 @@ The ABCs live in `modules/base.py` (and in `base.py` in the folders of the text 
 
 - **`.env`** chooses each implementation and holds its settings; `.env.example` documents every variable.
 - **`config.py`** maps each key to a class (`REGISTRY`) and builds it with its settings (one `_build_<type>()` per module type). It also wires the modules together:
-  - ConceptQuery gets the ConceptMatcher and the ConceptHierarchy; the text query, the theme query and the alternatives share them;
+  - ConceptQuery gets the ConceptMatcher and the ConceptHierarchy; the text query, the theme query and the alternatives share them. The ConceptHierarchy reads the matcher's thesaurus files and asks the endpoint only for concepts not in them;
   - the ArtifactFetcher is built around the KnowledgeBase;
   - the EmbeddingService wraps the encoder and the shared ImageCache, and is injected into `rerank` and `clustering`;
   - the CurationAssistant gets the ChatModel and a ThesaurusNeighbourhood made from the thesaurus files.
@@ -864,7 +865,7 @@ class ConceptMatcher(ABC):
 
 - **`ConceptQuery`** (`concept_query`) gets the concepts from the configured ConceptMatcher, groups them by feature, expands each with everything below it (ConceptHierarchy), and writes one required `VALUES` block per feature: AND across features, OR within one. Context concepts (themes) are left out. It does not check for an image (§4). The matcher runs once per query string, and the result is reused by `match_concepts`, `get_query_features` and `convert`.
 - **The theme query** is built by the same ConceptQuery: `themes(concepts)` picks the matched themes, `theme_query(themes)` writes the find query for the objects that depict one of them or a theme below it (`_DEPICTS_TEMPLATE`). `app.py` runs it like q₀, in parallel (§4).
-- **`ThesaurusMatcher`** (`thesaurus`) matches each keyword word against the thesaurus labels, collapses a word's matches to the parents they share, always keeps the concept the word names, and classifies every concept by its top category. Steps, examples and known noise: [`modules/concept_matching/README.md`](modules/concept_matching/README.md).
+- **`ThesaurusMatcher`** (`thesaurus`) matches each keyword word against the thesaurus labels, collapses a word's matches to the parents they share, always keeps the concept the word names, and classifies every concept by its top category in the files (the endpoint only for a concept not in them). Steps, examples and known noise: [`modules/concept_matching/README.md`](modules/concept_matching/README.md).
 
 **Shared feature schema.** Feature names are Artifact field names, so the searched concepts compare directly with every object's fields:
 

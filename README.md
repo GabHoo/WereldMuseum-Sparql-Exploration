@@ -71,7 +71,7 @@ Search settings: `POOL_LIMIT` (objects per main query, 1,000), `WORKING_POOL_SIZ
 
 **Another collection.** The collection is set in section 2 of `.env`, not in the code. To use another linked-data collection, put its files in `collections/<name>/` and point the settings at them:
 - `SPARQL_ENDPOINT_URL`: its SPARQL endpoint (or `KNOWLEDGE_BASE=rdf_file` with `RDF_FILE_PATH` for a local `.ttl` / `.rdf` file);
-- `KEYWORD_MATCHING_THESAURUS_FILES`: its vocabulary as CSV files with the columns `concept, prefLabel, broad, altLabels`;
+- `KEYWORD_MATCHING_THESAURUS_FILES`: its vocabulary as CSV files with the columns `concept, prefLabel, broad, altLabels` (one row per parent). Matching, classifying and the hierarchy are read from them, so they must match the collection's vocabulary;
 - `ARTIFACT_FIELDS_FILE`: how each object field (title, type, material, place, description, images, …) is read from the graph, one SPARQL pattern per field, like [`collections/wereld_museum/artifact_fields.json`](collections/wereld_museum/artifact_fields.json);
 - `PLACEHOLDER_IMAGE_FILE` and `IMAGE_HOSTS`: its "image not available" picture and the hosts its images come from.
 

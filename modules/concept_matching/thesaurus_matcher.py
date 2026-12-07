@@ -11,14 +11,15 @@ Algorithm (from the original KeywordMatching; see README.md in this folder):
      concept whose label *is* the word is kept as well, unless a kept
      concept already contains it: "japan" keeps Japan, not only the
      "Japanse stijlen en perioden" its partial matches collapse to.
-  4. Classify each resulting URI into a feature dimension by walking
-     skos:broader* on the live endpoint to its top-level category: type,
-     place, material, or context (themes; not used by the find queries).
+  4. Classify each resulting URI into a feature dimension by walking up
+     the thesaurus files to its top-level category: type, place, material,
+     or context (themes). Only a concept that is not in the files is looked
+     up on the endpoint (skos:broader*).
 
 Configure via .env:
     CONCEPT_MATCHER=thesaurus
     KEYWORD_MATCHING_THESAURUS_FILES=path/to/t1.csv,path/to/t2.csv,...
-    SPARQL_ENDPOINT_URL=...   (for step 4; without it everything is type)
+    SPARQL_ENDPOINT_URL=...   (step 4, only for concepts not in the files)
 
 The thesaurus CSV format is graph-agnostic: columns
 concept, prefLabel, broad, altLabels (altLabels separated by " | ").
@@ -56,8 +57,11 @@ _DEFAULT_FEATURE = "type"  # when the endpoint is unset or the lookup fails
 
 def _load_thesaurus(*paths: str) -> dict:
     """
-    Load thesaurus CSV files into a dict keyed by concept URI.
-    Missing files are silently skipped.
+    Load thesaurus CSV files into a dict keyed by concept URI:
+    {uri: {"parent": uri, "parents": [uri, …], "labels": [preferred, *alternative]}}.
+    A concept with several parents has one row per parent: "parents" holds
+    them all (for walking the hierarchy), "parent" the last one (for the
+    collapse in step 3, as before). Missing files are silently skipped.
     """
     result = {}
     for path in paths:
@@ -67,12 +71,41 @@ def _load_thesaurus(*paths: str) -> dict:
         with open(p, encoding="utf-8", newline="") as f:
             for row in csv.DictReader(f):
                 uri = row["concept"]
+                parent = row.get("broad", "") or ""
                 labels = [row["prefLabel"]]
                 for alt in row.get("altLabels", "").split(" | "):
                     if alt.strip():
                         labels.append(alt.strip())
-                result[uri] = {"parent": row.get("broad", ""), "labels": labels}
+                parents = result[uri]["parents"] if uri in result else []
+                if parent and parent not in parents:
+                    parents.append(parent)
+                result[uri] = {"parent": parent, "parents": parents, "labels": labels}
     return result
+
+
+def _local_feature(uri: str, thesaurus: dict) -> str | None:
+    """
+    The feature of uri from the thesaurus files alone: walk up through every
+    parent to the top concepts (those with no parent in the files: for the
+    Wereld Museum, the five categories) and read the feature from a top
+    concept's label. Only the top's label counts: a theme like "uiting van
+    culturele herkomst" names a place category in its own label. None when
+    uri is not in the files or its top is no known category.
+    """
+    seen, todo = set(), [uri]
+    while todo:
+        current = todo.pop(0)
+        if current in seen or current not in thesaurus:
+            continue
+        seen.add(current)
+        above = [p for p in thesaurus[current]["parents"] if p in thesaurus]
+        if not above:   # a top concept
+            label = thesaurus[current]["labels"][0].lower()
+            for cat_label, feature_key in _CATEGORY_FEATURE_MAP.items():
+                if cat_label in label:
+                    return feature_key
+        todo.extend(above)
+    return None
 
 
 def _get_coherent_superconcept(concepts: list, thesaurus: dict) -> set:
@@ -157,6 +190,11 @@ class ThesaurusMatcher(ConceptMatcher):
         self._timeout = timeout
         self._feature_cache: dict[str, str] = {}
 
+    @property
+    def thesaurus(self) -> dict:
+        """The loaded files, {uri: {parent, parents, labels}}; shared with the ConceptHierarchy."""
+        return self._thesaurus
+
     def match(self, nl_query: str) -> list:
         uris = sorted(_prompt_to_uris(nl_query, self._thesaurus))
         return [
@@ -169,9 +207,14 @@ class ThesaurusMatcher(ConceptMatcher):
         ]
 
     def _feature_for(self, uri: str) -> str:
-        """Walk skos:broader* to find which top-level category owns this concept."""
+        """Which top-level category owns this concept: from the files, or
+        (for a concept not in them) by walking skos:broader* on the endpoint."""
         if uri in self._feature_cache:
             return self._feature_cache[uri]
+        key = _local_feature(uri, self._thesaurus)
+        if key is not None:
+            self._feature_cache[uri] = key
+            return key
         key = _DEFAULT_FEATURE
         if self._endpoint_url:
             try:

@@ -58,3 +58,41 @@ def test_partial_matches_still_collapse(tmp_path):
 
 def test_an_alternative_label_can_be_the_exact_match(tmp_path):
     assert _uris(_matcher(tmp_path), "java") == {"indonesisch", "jawa"}
+
+
+# ── Classifying from the files (no endpoint) ──────────────────────────────────
+
+# Five top categories under one root that is not in the files, as in the Wereld
+# Museum export; "streek" has two parents, one under a theme that names a place
+# category in its own label.
+CATEGORY_ROWS = [
+    ("obj", "Objecttrefwoord", "root", ""),
+    ("geo", "Geografische Herkomst", "root", ""),
+    ("fc", "Functie en Context", "root", ""),
+    ("maskers", "maskers (kleding)", "obj", ""),
+    ("ghana", "Ghana", "geo", ""),
+    ("uiting", "uiting van culturele herkomst", "fc", ""),
+    ("kleding", "kleding naar functie", "obj", ""),
+    ("streek", "streekgebonden mode", "uiting", ""),
+    ("streek", "streekgebonden mode", "kleding", ""),
+]
+
+
+def _category_matcher(tmp_path):
+    csv = tmp_path / "categories.csv"
+    csv.write_text("concept,prefLabel,broad,altLabels\n"
+                   + "".join(",".join(row) + "\n" for row in CATEGORY_ROWS), encoding="utf-8")
+    return ThesaurusMatcher(thesaurus_files=[str(csv)])   # no endpoint
+
+
+def test_every_parent_is_kept(tmp_path):
+    entry = _category_matcher(tmp_path).thesaurus["streek"]
+    assert entry["parents"] == ["uiting", "kleding"]
+    assert entry["parent"] == "kleding"          # the collapse keeps using one parent, as before
+
+
+def test_features_come_from_the_top_category_in_the_files(tmp_path):
+    m = _category_matcher(tmp_path)
+    assert [m._feature_for(u) for u in ("maskers", "ghana", "obj")] == ["type", "place", "type"]
+    assert m._feature_for("uiting") == "context"   # its own label names a place category: only the top counts
+    assert m._feature_for("unknown") == "type"     # not in the files and no endpoint: the default

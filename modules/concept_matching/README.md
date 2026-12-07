@@ -10,15 +10,15 @@ The matcher turns your keywords into concepts of the museum's thesaurus. Your se
    - shorter words only at the start of a word: *rouw* matches *rouwritueel* but not *kleding vervaardigd voor vrouwen* or the place *Grouw*; *mali* matches *Mali* but not *Somalië*.
 3. **Collapse each word's matches to a shared parent** while two or more of them share one. *masker* matches many mask concepts, which collapse to *maskers (kleding)*.
    - **The concept the word names is always kept** (since 2 December 2026): a concept with a label that *is* the word, case ignored. It is skipped only when a concept already kept contains it: *goud* collapses to *goud en goudlegering*, which holds *goud*.
-4. **Classify every concept by its top category**, walking `skos:broader*` on the endpoint (cached):
+4. **Classify every concept by its top category**, walking up the thesaurus files (every parent of a concept is kept; only the top's label counts). A concept that is not in the files is looked up on the endpoint (`skos:broader*`). Same results as the endpoint for all 22,967 concepts:
 
 | Top category | Concepts | Feature | Used by the find queries |
 |---|---|---|---|
-| Geografische Herkomst | 10,954 | place | yes |
-| Objecttrefwoord | 6,068 | type | yes |
-| Culturele Herkomst | 3,294 | place | yes |
-| Functie en Context | 1,447 | context | **not q₀**: themes such as *begrafenis*, *rouwritueel*, *familie*. No object has them as its type; the theme query finds the objects that depict them (`crm:P138_represents`) |
-| Materiaal en techniek | 1,390 | material | yes |
+| Geografische Herkomst | 10,945 | place | yes |
+| Objecttrefwoord | 6,065 | type | yes |
+| Culturele Herkomst | 3,288 | place | yes |
+| Functie en Context | 1,291 | context | **not q₀**: themes such as *begrafenis*, *rouwritueel*, *familie*. No object has them as its type; the theme query finds the objects that depict them (`crm:P138_represents`) |
+| Materiaal en techniek | 1,378 | material | yes |
 
 ## How the result is used
 
@@ -43,7 +43,8 @@ The matcher turns your keywords into concepts of the museum's thesaurus. Your se
   - Some English words match through them: `africa` → *Afrikaans* (the cultural origin) and *Afrika naar regio*, not the geographic *Afrika*.
   - Occasionally they match something unexpected: `family` also gives the place *Chadisch-sprekende volken*.
   - The matched concepts are shown as chips above the feed, so you can see what happened.
-- **Without the endpoint** (no `SPARQL_ENDPOINT_URL`), every concept counts as a type.
+- **A concept not in the files**, without an endpoint (no `SPARQL_ENDPOINT_URL`), counts as a type.
+- **The files must match the collection's vocabulary.** They hold the same 22,967 concepts and 23,151 parent links as the endpoint (checked 7 December 2026; one wrong parent, *betelscharen*, was corrected). Export them again when the museum updates its thesaurus.
 
 ## Abstract themes: what the matcher does with them
 
