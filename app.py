@@ -336,27 +336,39 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
     """
     The search's queries (DESIGN.md §4): the main find query
     (served from the preload cache when warmed); then, while the main
-    query's metadata is fetched, the text query (at every s) and, when
-    surprise > 0, the alternative queries; then the metadata of the objects
-    only those found.
+    query's metadata is fetched, the text query and the theme query (at
+    every s) and, when surprise > 0, the alternative queries; then the
+    metadata of the objects only those found.
 
-    A main query that fails (the endpoint gives up after about a minute,
-    e.g. when theme words add many types) does not stop the search: the
-    other queries still run, and q0's source carries the error
-    (detail["error"]). Only when they find nothing either is the error raised.
-    Returns (main query, sources: q0, the text query, the alternatives;
-    fetched artifacts).
+    The main query may not run or may fail without stopping the search:
+      - keywords that match only themes give it nothing to search on; the
+        theme query can still find objects that depict them
+        (detail["skipped"]);
+      - the endpoint may give up after about a minute, e.g. when theme words
+        add many types (detail["error"]).
+    Only when the other queries find nothing either is the reason raised.
+    Returns (main query, sources: q0, the text query, the theme query, the
+    alternatives; fetched artifacts).
     """
     qg, fetcher = MODULES["query_generation"], MODULES["artifact_fetcher"]
     text_query = MODULES.get("text_query")
+    theme_query = MODULES.get("theme_query")
     alternatives = MODULES.get("alternative_queries") if surprise > 0 else None
-    concepts = qg.concepts(keywords) if alternatives and hasattr(qg, "concepts") else []
+    concepts = (qg.concepts(keywords) if (alternatives or theme_query) and hasattr(qg, "concepts")
+                else [])
 
-    sparql = qg.convert(keywords, {})
+    main_error = main_skipped = None
+    try:
+        sparql = qg.convert(keywords, {})
+    except ValueError as exc:   # no type, place or material to search on
+        if not (theme_query and concepts):
+            raise
+        sparql, main_skipped = "", exc
     pool_cache = MODULES.get("pool_cache")
-    cached = pool_cache.get(sparql) if pool_cache else None
-    main_error = None
-    if cached is not None:
+    cached = pool_cache.get(sparql) if pool_cache and sparql else None
+    if main_skipped:
+        main_ids = []
+    elif cached is not None:
         main_ids = [a.id for a in cached]
     else:
         try:
@@ -366,22 +378,30 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
             main_ids, main_error = [], exc
     lap("main_query")
 
-    with ThreadPoolExecutor(3, thread_name_prefix="search") as pool:
+    with ThreadPoolExecutor(4, thread_name_prefix="search") as pool:
         main_job = pool.submit(lambda: cached if cached is not None else fetcher.fetch(main_ids))
         text_job = pool.submit(text_query.generate, keywords) if text_query else None
-        alt_job = pool.submit(alternatives.generate, concepts, set(main_ids)) if concepts else None
+        theme_job = pool.submit(theme_query.generate, concepts) if theme_query and concepts else None
+        alt_job = (pool.submit(alternatives.generate, concepts, set(main_ids))
+                   if alternatives and concepts and not main_skipped else None)
         artifacts = main_job.result()
         text_source = text_job.result() if text_job else None
+        theme_source = theme_job.result() if theme_job else None
         alt_sources = alt_job.result() if alt_job else []
     lap("main_fetch_and_parallel_queries")
 
     # Order matters: an object several queries found belongs to the first
-    # (modules/sampling.py groups), so q0, then the text query, then the rest.
+    # (modules/sampling.py groups), so q0, then the text query, the theme
+    # query, then the alternatives.
+    detail = ({"error": str(main_error)} if main_error
+              else {"skipped": str(main_skipped)} if main_skipped else {})
     main_source = Source(id=MAIN, label="your search", sparql=sparql, ids=main_ids, side=MAIN_SIDE,
-                         detail={"error": str(main_error)} if main_error else {})
-    sources = [main_source] + ([text_source] if text_source else []) + alt_sources
-    if main_error and not any(src.ids for src in sources[1:]):
-        raise main_error   # nothing to show: the curator sees why
+                         detail=detail)
+    sources = ([main_source] + ([text_source] if text_source else [])
+               + ([theme_source] if theme_source else []) + alt_sources)
+    reason = main_error or main_skipped
+    if reason and not any(src.ids for src in sources[1:]):
+        raise reason   # nothing to show: the curator sees why
     in_main = set(main_ids)
     extra_ids = list(dict.fromkeys(i for src in sources[1:] for i in src.ids if i not in in_main))
     if extra_ids:
@@ -400,7 +420,10 @@ def _search_notes(keywords: str, sources: list) -> list[str]:
     """
     notes = []
     main = sources[0]
-    if main.detail.get("error"):
+    if main.detail.get("skipped"):
+        notes.append("Your keywords matched only themes, which no object has as its type, so your "
+                     "search did not run: the feed shows objects that depict them.")
+    elif main.detail.get("error"):
         notes.append("Your search got no answer from the collection (its chip shows the error), "
                      "so the feed holds only what the other queries found.")
     elif not main.ids:

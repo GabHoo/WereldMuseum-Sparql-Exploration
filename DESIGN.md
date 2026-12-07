@@ -59,11 +59,12 @@ There are two loops:
 1. **Queries.** The keywords become thesaurus concepts (§4).
    - **Your search** (q₀) asks for objects catalogued under all of them.
    - **The text query** looks the keywords up as words in the objects' titles and descriptions, within the places and materials you gave.
+   - **The theme query** asks for the objects that depict the themes the keywords matched (*slavernij*, *begrafenis*).
    - When s > 0, the **alternative queries** ask for objects one concept broader.
-2. **Candidates.** All objects found go into one list. Each remembers the first query that found it (its *group*), in this order: your search, the text query, the alternatives. Objects without an image are dropped.
+2. **Candidates.** All objects found go into one list. Each remembers the first query that found it (its *group*), in this order: your search, the text query, the theme query, the alternatives. Objects without an image are dropped.
 3. **Text score.** Every candidate's metadata text is compared with the description (§5.1).
 4. **Sampling, once per search** (§5.2). Each position in the order first draws a query, then takes that query's most relevant object not drawn yet:
-   - your search and the text query share 1 − s;
+   - your search, the text query and the theme query share 1 − s;
    - the alternatives share s.
 
    The first 300 objects of this order are the *working pool*.
@@ -77,7 +78,7 @@ There are two loops:
 | Sampling: the alternatives' share of the order (§5.2) | none | half | all (your search and the text query come after them) |
 | Feed after feedback: share of surprise cards per chunk (§7.1) | none: fully steered by your keeps | half | all: your keeps have no effect |
 
-The text query does not depend on *s*: it runs at every level, on the main side with your search.
+The text query and the theme query do not depend on *s*: they run at every level, on the main side with your search.
 
 ### Two kinds of vectors
 
@@ -128,8 +129,9 @@ Each concept is expanded first with a separate, cached query (`modules/concept_h
 `LIMIT` without `ORDER BY` returns rows in the store's internal order. That is not a random sample, and it may lean toward particular acquisitions. When q₀ has more matches than `POOL_LIMIT`, we should either order randomly (`ORDER BY RAND()`, cost to be measured) or page through every match. **Decision:** the value of `POOL_LIMIT`, and random order or paging.
 
 **When a query gives nothing** (**Implemented**).
-- If q₀ fails (the endpoint gives up after about 57 s, e.g. when theme words add many types), the search goes on with the text query and the alternatives. Only when they find nothing either does the curator get the error.
-- A line under the query chips says when q₀ failed or found nothing, or when the text query did not run (no place or material to search within, or it failed). q₀'s chip then reads "no answer", with the error on hover.
+- If q₀ fails (the endpoint gives up after about 57 s, e.g. when theme words add many types), the search goes on with the other queries. Only when they find nothing either does the curator get the error.
+- If the keywords match only themes, q₀ has nothing to search on and does not run; the theme query still finds the objects that depict them (`ongelijkheid`: 261). Only when nothing depicts them does the curator get an error, asking for a place or material.
+- A line under the query chips says when q₀ failed, did not run or found nothing, or when the text query did not run (no place or material to search within, or it failed). q₀'s chip then reads "no answer" or "not run", with the reason on hover.
 
 **Text query: your keywords as words in the records** (**Implemented**, `TEXT_QUERY=words`; details in [`modules/text_query/README.md`](modules/text_query/README.md)). q₀ finds what the museum *catalogued* under your concepts. A theme often cuts across those catalogue types:
 - Winti objects that protect against evil spirits are catalogued as *magische objecten* or *bezweringsattributen*, not as *amuletten*;
@@ -154,7 +156,7 @@ Their records do say what they are for ("Magische bezem, waarmee de wintiprieste
 - **a constraint** if at least half of its concepts are places or materials;
 - **a word** otherwise: types (*rouw* → *rouwkleding*), themes (*begrafenis*), or nothing at all (*grief*).
 
-Themes are the thesaurus's *Functie en Context* concepts. No object has them as its type, so q₀ ignores them and only the text query uses them.
+Themes are the thesaurus's *Functie en Context* concepts. No object has them as its type, so q₀ ignores them; the text query looks them up as words, and the theme query finds the objects that depict them.
 
 **How words match** (`modules/words.py`, the same rule as the thesaurus matcher):
 - Plural endings are cut off (*amuletten* → *amulet*).
@@ -163,11 +165,17 @@ Themes are the thesaurus's *Functie en Context* concepts. No object has them as 
 
 **Type the words in Dutch.** The records are Dutch. Within the place, English words found 20 (Ghana) and 17 (Suriname) objects; Dutch words found 90 and 160.
 
-**In the feed** the text query is on the *main side* with q₀. The two share 1 − s, and when q₀ runs out (Ghana: 3 objects) the text query takes over its share (§5.2). It runs at every *s*, so s = 0 means "your search and your words".
+**In the feed** the text query is on the *main side* with q₀. They share 1 − s (with the theme query, when the keywords match themes), and when q₀ runs out (Ghana: 3 objects) the others take over its share (§5.2). It runs at every *s*, so s = 0 means "your search and your words".
+
+**Theme query: objects that depict the themes** (**Implemented**, `THEME_QUERY=depicts`; details in [`modules/theme_query/README.md`](modules/theme_query/README.md)). Themes are never an object's type, but the museum records them as what an object *shows*: an object shows a visual item that represents a concept (§14). That is the case for 22,692 objects, 8,668 of them with a theme; mostly pictures (gouaches, lithographs, paintings, prints) and figures such as dolls.
+- The query asks for the objects that depict one of the matched themes or a theme below it. It takes 0.1–2 s.
+- It is not limited to the searched places: a picture's production place is where it was made (a print of a Surinamese plantation printed in Amsterdam), not what it shows.
+- It makes theme-only keywords work: `ongelijkheid` finds 261 objects depicting *sociale ongelijkheid* or a theme below it, where q₀ has nothing to search on. Next to a place, it adds depictions to the search: `slavernij, slaven, plantage, status, Suriname` gets 978.
+- It runs at every *s* on the main side, like the text query. Its cards carry a teal tag, *theme*.
 
 **Alternative queries q₁ … q_k** run only when s > 0, in parallel with fetching q₀'s metadata (details in [`modules/alternative_queries/README.md`](modules/alternative_queries/README.md)). Each query, q₀ and the text query included, is a *source*:
-- **Every object remembers the sources that found it.** Its tag shows the first: your search, then the text query, then the alternatives.
-- **Every source is on a side.** q₀ and the text query are the *main side*; the alternatives are the *surprise side*. The sampling in §5 gives the sides 1 − s and s, whatever the sources find.
+- **Every object remembers the sources that found it.** Its tag shows the first: your search, then the text query, then the theme query, then the alternatives.
+- **Every source is on a side.** q₀, the text query and the theme query are the *main side*; the alternatives are the *surprise side*. The sampling in §5 gives the sides 1 − s and s, whatever the sources find.
 
 **Implemented: one concept broader** (`ALTERNATIVE_QUERIES=broader`, `modules/alternative_queries/broader.py`). There is one alternative per feature the keywords searched on. That feature's concept is replaced by its broader concept, and the other features stay as searched. The alternative asks for the broader concept *minus* the original (the siblings and everything below them), so its `LIMIT` is spent on objects q₀ did not find.
 
@@ -215,7 +223,7 @@ The label matters: the page lists the queries above the feed, and each card from
 - It can also be right: the Winti objects come from *objectgenres naar functie* ∧ Suriname.
 - **Decision** (§12): don't climb into a guide term for a single keyword.
 
-**Fetch** (step 4 above). q₀, the text query and the alternatives return URIs only. The ArtifactFetcher then fetches the objects' text metadata and image links in parallel batches of 100 (`FETCH_WORKERS`). Measured: 1,000 objects in 2.5–4.9 s with 8 batches in parallel.
+**Fetch** (step 4 above). q₀, the text query, the theme query and the alternatives return URIs only. The ArtifactFetcher then fetches the objects' text metadata and image links in parallel batches of 100 (`FETCH_WORKERS`). Measured: 1,000 objects in 2.5–4.9 s with 8 batches in parallel.
 
 ## 5. Stage 2 — Sample N
 
@@ -250,9 +258,10 @@ where $\ell_i$ is the length of the text in tokens and $\ell_0 \approx 20$–$30
 Each object belongs to one *group*, the first query that found it:
 - q₀: every object that q₀ found, even if another query found it too;
 - the text query: the objects it found and q₀ did not;
+- the theme query: the objects it found and neither of those did;
 - one group per alternative query, for the rest.
 
-q₀ and the text query are the *main side*; the alternatives are the *surprise side*.
+q₀, the text query and the theme query are the *main side*; the alternatives are the *surprise side*.
 
 The group gives the tag on the card (§7.1). Whether it also steers the sampling depends on the method. There are two methods, switched with `SAMPLING` in `.env`, and both put *all* candidates in one order.
 
@@ -265,7 +274,7 @@ The group gives the tag on the card (§7.1). Whether it also steers the sampling
 | 0.5 | 25 % | 25 % | 25 % |
 | 1 | 0 % (after the alternatives) | 0 % | 50 % |
 
-Without a text query, q₀ has the main side to itself: at s = 0.5, 50 % against 25 % for each alternative.
+When the keywords also match themes, the theme query takes a third of the main side: at s = 0, a third each for q₀, the text query and the theme query. Without a text query, q₀ has the main side to itself: at s = 0.5, 50 % against 25 % for each alternative.
 
 - **A query that runs out hands its share to the others on its side.** In the Ghana search q₀ has 3 objects; after them, the text query has the main side to itself. A side that runs out hands everything to the other side.
 - **The shares hold at every position, whatever the queries' sizes.** 5,000 main-query objects don't drown 200 alternative ones, and a third alternative query doesn't raise the alternatives' total share. At N = 300 and s = 0.3 there are 90 ± 8 alternative objects (checked in `tests/test_sampling.py`, also for positions 270–300).
@@ -476,7 +485,7 @@ Covered in §7: kept and rejected objects decide the next feed chunk and the map
   - the description, the current search (keywords and matched concepts), the kept objects (one line each, at most 40) and the last 10 objects marked not relevant;
   - the last 6 chat messages, as strict user/assistant turns (a question that failed is left out);
   - **thesaurus terms near all of these** (`modules/concept_matching/neighbourhood.py`): for each searched concept and each type, place and material of the kept objects, its broader term and a few narrower and related terms, plus the themes whose labels match words of the description. Every term is a real preferred label, so a suggested search matches. The whole thesaurus (23,000 concepts) would not fit.
-- **The system prompt** (`SYSTEM_PROMPT`) tells the model how a search works (Dutch thesaurus concepts; type AND place AND material; theme words only next to a place), to use the listed terms, to tie each idea to the description or the kept objects, not to invent objects or facts, and to answer briefly in plain text.
+- **The system prompt** (`SYSTEM_PROMPT`) tells the model how a search works (Dutch thesaurus concepts; type AND place AND material; theme words as words only next to a place, and the objects that depict a theme), to use the listed terms, to tie each idea to the description or the kept objects, not to invent objects or facts, and to answer briefly in plain text.
 - **It only suggests.** It runs no queries and calls no tools; the curator types a suggestion or not. The server keeps no chat state.
 - **Errors** (no key, model unavailable, too slow, empty answer) appear in the chat as one readable sentence with *Try again*.
 
@@ -575,7 +584,7 @@ The text query itself takes 2.7–9.9 s cold, in parallel with the other queries
 
 **Built** (November–December 2026):
 - the inputs: keywords, description and the surprise slider;
-- retrieval: q₀ with concepts expanded first, the text query, and adaptive broader alternatives; a failing q₀ does not stop the search, and the page says when a query gave nothing (§4);
+- retrieval: q₀ with concepts expanded first, the text query, the theme query (objects that depict the matched themes), and adaptive broader alternatives; a failing q₀ does not stop the search, and the page says when a query gave nothing (§4);
 - the text score, shrunk for short records, and surprise-aware sampling, `by_query` or `pooled` (§5);
 - the server-side search session (§9);
 - the feed: rerank with a share *s* of surprise cards, source tags, the detail view on hover (§7.1);
@@ -592,7 +601,7 @@ Tests: `tests/`, no model or endpoint needed (README).
 - description vs. image before the first keep (§6);
 - `POOL_LIMIT`: random order or paging when q₀ has more matches (§4);
 - more kinds of alternative queries (§4) and adaptive source weights (§8.3);
-- better theme words (decision 16).
+- better theme words: phrases, short words, word forms (decision 16).
 
 **Evaluation.** Two evaluations were run, each with an AI judge and rubrics written before any run: three searches on abstract themes (Winti amulets in Suriname, Akan funerals in Ghana, initiation in the Sepik), comparing the plain search and an expert regex with the text query at several *s*, with simulated feedback; and five abstract human themes (jealousy, father and son, inequality, manual labour, gezelligheid). Their files are kept outside the repository. What they changed:
 - `by_query` became the default sampling (§5.2);
@@ -616,10 +625,10 @@ Still to do: a human check of the AI judge. Worth measuring: the working pool's 
 10. `ALTERNATIVE_MIN_NEW` (now 50) and `ALTERNATIVE_LIMIT` (now 500).
 11. ~~How to keep short records from being penalised in the text stage~~ → *decided:* no separate scoring; accepted and documented as a limitation (§5.1).
 12. Description vs. image before the first keep (§6).
-13. The main side's split between q₀ and the text query (now equal).
+13. The main side's split between q₀, the text query and the theme query (now equal).
 14. The text query's words: as typed (now; Dutch works best), or proposed by the chat assistant from the description, with Dutch translations, for the curator to confirm.
 15. Broader alternatives and grouping nodes ("… naar …", §4): don't climb into one for a single keyword?
-16. Theme words (`modules/concept_matching/README.md`): a word that is both a material and something else (*koffie*) as a word rather than a constraint; the matched themes through `crm:P138_represents`; quoted phrases kept together; 3-letter words dropped.
+16. Theme words (`modules/concept_matching/README.md`): a word that is both a material and something else (*koffie*) as a word rather than a constraint; quoted phrases kept together; 3-letter words dropped. (The matched themes through `crm:P138_represents`: built, the theme query.) Should the theme query be limited to the searched place when one is given (made there, or depicting it)?
 
 ---
 
@@ -654,8 +663,11 @@ The data uses CIDOC-CRM with Linked Art terms. An object is a `crm:E22_Human-Mad
 │                                P22_transferred_title_to → the museum
 │                                P9i_forms_part_of → provenance activity]
 ├─ crm:P67i_is_referred_to_by → [E33_Linguistic_Object; label "Description"; P190 "<long Dutch text>"]
-└─ crm:P65_shows_visual_item → [E36_Visual_Item; la:digitally_shown_by → [la:access_point <image URL>]]
+├─ crm:P65_shows_visual_item → [E36_Visual_Item; la:digitally_shown_by → [la:access_point <image URL>]]   the photo
+└─ crm:P65_shows_visual_item → [E36_Visual_Item; crm:P138_represents → concept]                     what it depicts (one per subject)
 ```
+
+**Two kinds of visual item.** Almost every photographed object has one that links to its image file (459,669 such items). Objects that represent something other than what they materially are (pictures, figures) also get one visual item per depicted subject, which `crm:P138_represents` a concept: 48,467 links on 22,692 objects. They point to places (15,372), themes (9,834), object types (7,806, e.g. the hats and walking sticks a portrait shows), materials (253) and concepts without a published label (15,202). The theme query (§4) uses the themes.
 
 **Concepts** are `skos:Concept`s with:
 - `skos:prefLabel` (Dutch) and `skos:altLabel` (English and Dutch synonyms);
@@ -679,6 +691,8 @@ The app's field mapping ([`collections/wereld_museum/artifact_fields.json`](coll
 | … with a material | 388,087 |
 | … with an object type from the Objecttrefwoord scheme | 293,152 |
 | … with a maker | 32,874 |
+| … with a depicted subject (`P65` → `P138_represents`) | 22,692 |
+| … depicting a theme (*Functie en Context*) | 8,668 |
 | Texts labelled "Description" | 239,175 |
 
 The untitled E22 nodes we sampled carry only custody and ownership links. They are provenance stubs rather than catalogue records, so the catalogue itself is closer to **430,000 objects**.
@@ -697,7 +711,7 @@ Within one search result (1,000 masks that have an image link), the share of obj
 | Objecttrefwoord (`conceptscheme2`) | 6,065 | object type → `type` |
 | Cultuur (`conceptscheme3`) | 3,288 | cultural attribution; the ThesaurusMatcher also maps it to `place` |
 | Materiaal en techniek (`conceptscheme5`) | 1,378 | `material` |
-| Functie en Context (`conceptscheme4`) | 1,291 | themes such as *begrafenis* → `context`: not an object's type, so the find queries leave them out; the text query looks them up as words |
+| Functie en Context (`conceptscheme4`) | 1,291 | themes such as *begrafenis* → `context`: not an object's type, so q₀ leaves them out; the text query looks them up as words, the theme query finds the objects that depict them (§14) |
 
 **Curated sets.** There are 277 `la:Set` nodes; 196 of them have members, 51,124 objects in total (via `la:member_of`). They are thematic groupings with titles such as "Asmat houtsnijwerk", "Marrons en religie" and "Kralenkleed Moçambique".
 
@@ -775,6 +789,7 @@ keywords, description, surprise s
         │           each expanded below itself ([ConceptHierarchy], cached) → q0
         ├─ always: [TextQuery] the keywords as words in titles and descriptions, within the
         │          searched places and materials
+        ├─ always: [ThemeQuery] the objects that depict the matched themes
         ├─ s > 0:  [AlternativeQueries] q1 … qk, one concept broader per searched feature
         ▼
   [KnowledgeBase] artifact URIs per query ──▶ [ArtifactFetcher] (parallel batches)
@@ -801,6 +816,7 @@ keywords, description, surprise s
 | ConceptMatcher | `CONCEPT_MATCHER` | `match(nl_query) -> list[dict]` (used inside `concept_query`) |
 | KnowledgeBase | `KNOWLEDGE_BASE` | `execute(sparql) -> list[dict]` |
 | TextQuery | `TEXT_QUERY` | `generate(keywords) -> Source \| None`, `explain_skip(keywords) -> str \| None` |
+| ThemeQuery | `THEME_QUERY` | `generate(concepts) -> Source \| None` (objects that depict the matched themes) |
 | AlternativeQueries | `ALTERNATIVE_QUERIES` | `generate(concepts, main_ids) -> list[Source]` (only when s > 0) |
 | SelectionStrategy | `SELECTION` | `select(pool, n, history, seed, surprise) -> list[dict]` |
 | Embedding | `EMBEDDING` | `ObjectEncoder.encode(objects) -> [{view: vector}]` behind an `EmbeddingService` (optional) |
@@ -818,7 +834,7 @@ The ABCs live in `modules/base.py` (and in `base.py` in the folders of the text 
 
 - **`.env`** chooses each implementation and holds its settings; `.env.example` documents every variable.
 - **`config.py`** maps each key to a class (`REGISTRY`) and builds it with its settings (one `_build_<type>()` per module type). It also wires the modules together:
-  - ConceptQuery gets the ConceptMatcher and the ConceptHierarchy; the text query and the alternatives share them;
+  - ConceptQuery gets the ConceptMatcher and the ConceptHierarchy; the text query, the theme query and the alternatives share them;
   - the ArtifactFetcher is built around the KnowledgeBase;
   - the EmbeddingService wraps the encoder and the shared ImageCache, and is injected into `rerank` and `clustering`;
   - the CurationAssistant gets the ChatModel and a ThesaurusNeighbourhood made from the thesaurus files.
@@ -826,9 +842,10 @@ The ABCs live in `modules/base.py` (and in `base.py` in the folders of the text 
 
 **Adding an implementation:** copy `modules/<type>/_stub.py`, implement the abstract method, add an entry to `REGISTRY[<type>]` in `config.py` (and a branch in `_build_<type>()` if it needs settings), and set the env var.
 
-**Another graph:** create `collections/<graph>/` with its thesaurus CSVs (`concept, prefLabel, broad, altLabels`), its `artifact_fields.json` (§20.2) and its placeholder image, and point the settings in section 2 of `.env` there (`SPARQL_ENDPOINT_URL` or `RDF_FILE_PATH`, `KEYWORD_MATCHING_THESAURUS_FILES`, `ARTIFACT_FIELDS_FILE`, `PLACEHOLDER_IMAGE_FILE`, `IMAGE_HOSTS`). `config.py` only passes the paths on; the modules read the files. Two things depend on the data model and live in code:
+**Another graph:** create `collections/<graph>/` with its thesaurus CSVs (`concept, prefLabel, broad, altLabels`), its `artifact_fields.json` (§20.2) and its placeholder image, and point the settings in section 2 of `.env` there (`SPARQL_ENDPOINT_URL` or `RDF_FILE_PATH`, `KEYWORD_MATCHING_THESAURUS_FILES`, `ARTIFACT_FIELDS_FILE`, `PLACEHOLDER_IMAGE_FILE`, `IMAGE_HOSTS`). `config.py` only passes the paths on; the modules read the files. Three things depend on the data model and live in code:
 - which top categories of the thesaurus mean type, place, material or theme: `_CATEGORY_FEATURE_MAP` in `modules/concept_matching/thesaurus_matcher.py` (by label, e.g. *Objecttrefwoord* → type);
-- how an object links to its type, material and place in the find queries: CIDOC-CRM / Linked Art patterns, `_EXPANDED_PATTERNS` in `modules/query_generation/concept_query.py` (§20.1).
+- how an object links to its type, material and place in the find queries: CIDOC-CRM / Linked Art patterns, `_EXPANDED_PATTERNS` in `modules/query_generation/concept_query.py` (§20.1);
+- how an object links to what it depicts, for the theme query: `_QUERY` in `modules/theme_query/depicted.py`.
 
 ## 20. Module reference
 
@@ -856,7 +873,7 @@ class ConceptMatcher(ABC):
 | `type` | `?artifact crm:P2_has_type` | `type`, `type_uris` |
 | `material` | `?artifact crm:P45_consists_of` | `material`, `material_uris` |
 | `place` | `?artifact crm:P108i_was_produced_by/crm:P7_took_place_at` | `place`, `place_uris` |
-| `context` | none: themes are never an object's type; the text query looks them up as words | — |
+| `context` | none: themes are never an object's type; the text query looks them up as words, the theme query asks for the objects that depict them | — |
 
 ### 20.2 KnowledgeBase and ArtifactFetcher
 
@@ -1095,6 +1112,7 @@ modules/
 ├── query_generation/               concept_query.py: concepts → find query
 ├── concept_matching/               README.md · thesaurus_matcher.py · neighbourhood.py (terms for the chat)
 ├── text_query/                     README.md · words_in_records.py (main side, next to q0)
+├── theme_query/                    README.md · depicted.py (main side: objects that depict the themes)
 ├── alternative_queries/            README.md · base.py (Source) · broader.py (surprise side)
 ├── knowledge_base/                 sparql_endpoint.py · rdf_file.py
 ├── selection/                      rerank_strategy.py · clustering_strategy.py · random_strategy.py · utils.py

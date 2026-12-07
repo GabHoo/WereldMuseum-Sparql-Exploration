@@ -378,6 +378,12 @@
       background: rgba(47, 110, 74, 0.08);
       color: #2f6e4a;
     }
+    /* The theme query: objects that depict the matched themes (main side, teal) */
+    .source-chip.theme {
+      border-color: rgba(31, 111, 120, 0.4);
+      background: rgba(31, 111, 120, 0.08);
+      color: #1f6f78;
+    }
 
     /* ── Feed: cards load in chunks as you scroll (its own scroll area, so the
        selection and chat below stay within reach) ─────────────────────── */
@@ -411,6 +417,7 @@
        purple). The query's full label is in the tooltip and the detail view. */
     .artifact-card.alt { border-color: #a898c4; }
     .artifact-card.words { border-color: #9cc4ab; }
+    .artifact-card.theme { border-color: #93c3c8; }
     .card-source {
       align-self: flex-start;
       border: 1px solid rgba(90, 63, 138, 0.3);
@@ -426,6 +433,11 @@
       border-color: rgba(47, 110, 74, 0.35);
       background: rgba(47, 110, 74, 0.07);
       color: #2f6e4a;
+    }
+    .card-source.theme {
+      border-color: rgba(31, 111, 120, 0.35);
+      background: rgba(31, 111, 120, 0.07);
+      color: #1f6f78;
     }
     .card-source.main {
       border-color: rgba(106, 80, 22, 0.3);
@@ -611,6 +623,7 @@
       transition: transform 0.12s;
     }
     .map-pt.words { border: 2px solid #9cc4ab; }
+    .map-pt.theme { border: 2px solid #93c3c8; }
     .map-pt.alt   { border: 2px solid #a898c4; }
     .map-pt.kept  { box-shadow: 0 0 0 2px #2a4e2a; }
     .map-pt.negative { opacity: 0.3; }
@@ -1184,7 +1197,7 @@
     const neg  = isNegative(item.id);
     const src  = sourceOf(item);
     const word = sourceWord(src);
-    const kind = !src ? ' main' : word === 'words' ? ' words' : ' alt';
+    const kind = !src ? ' main' : word === 'words' ? ' words' : word === 'theme' ? ' theme' : ' alt';
     const tip  = !src ? 'Found by your search'
                : word === 'words' ? `Found by your keywords in its title or description (${src.label})`
                : `Found by an alternative query: ${src.label}`;
@@ -1319,10 +1332,10 @@
     if (!sources.length) { sourceTags.hidden = true; return; }
     sourceTags.appendChild(el('span', 'concept-prefix', 'Queries:'));
     for (const s of sources) {
-      const kind = s.id === 'q0' ? ' main' : (s.side === 'main' ? ' words' : '');
-      const chip = el('span', 'source-chip' + kind,
-                      `${s.label} · ${s.error ? 'no answer' : s.in_pool + ' in pool'}`);
-      chip.title = s.error || `${s.found} found · ${s.candidates} candidates · ${s.in_pool} in the pool`;
+      const kind = s.id === 'q0' ? ' main' : s.id === 'theme' ? ' theme' : (s.side === 'main' ? ' words' : '');
+      const state = s.error ? 'no answer' : s.skipped ? 'not run' : s.in_pool + ' in pool';
+      const chip = el('span', 'source-chip' + kind, `${s.label} · ${state}`);
+      chip.title = s.error || s.skipped || `${s.found} found · ${s.candidates} candidates · ${s.in_pool} in the pool`;
       sourceTags.appendChild(chip);
     }
     sourceTags.hidden = false;
@@ -1970,7 +1983,7 @@
       if (mapPoints.has(item.id)) continue;
       const src = sourceOf(item);
       const el = document.createElement('img');
-      el.className = 'map-pt' + (src ? (src.side === 'main' ? ' words' : ' alt') : '');
+      el.className = 'map-pt' + (!src ? '' : src.id === 'theme' ? ' theme' : src.side === 'main' ? ' words' : ' alt');
       el.alt = '';
       el.draggable = false;
       el.style.setProperty('--x', p.x);

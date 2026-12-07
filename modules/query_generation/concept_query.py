@@ -153,8 +153,9 @@ class ConceptQuery(QueryGeneration):
         if not features:
             raise ValueError(
                 f"{nl_query!r} matched only themes (such as funerals or family), "
-                "no object type, material or place. Add a place or type: the "
-                "themes are then looked up as words in the records."
+                "not an object type, place or material, and no object found depicts "
+                "them. Add a place or material: the themes are then also looked up "
+                "as words in the records of that place."
             )
         return self.query_for(features)
 

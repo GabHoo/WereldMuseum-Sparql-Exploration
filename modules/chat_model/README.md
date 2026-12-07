@@ -57,7 +57,7 @@ The OpenAI-style client makes no retries, so a curator never waits for three tim
 Every question goes as three parts (`modules/curation_assistant.py`):
 1. **The system prompt** (`SYSTEM_PROMPT`), which says:
    - the task: recommend where to look next, in at most four ideas: *Search* (keywords to type), *Term* (a thesaurus term to widen, narrow or shift the search) and *Perspective* (another angle, with the kind of object that carries it);
-   - how the search tool works, so the suggestions can be typed as they are: keywords become Dutch thesaurus concepts, type AND place AND material, and theme words only work next to a place;
+   - how the search tool works, so the suggestions can be typed as they are: keywords become Dutch thesaurus concepts, type AND place AND material; theme words are looked up as words only next to a place, and a theme also finds the objects that depict it;
    - to stay grounded: thesaurus terms from the list, ideas tied to the description or to kept objects, no invented objects or facts, Dutch keywords, respectful language about colonial contexts;
    - the format: plain text, one idea per line starting with its kind, under about 150 words, in the curator's language.
 2. **The last few messages** of the chat (6), so follow-up questions work. A question that failed is left out.

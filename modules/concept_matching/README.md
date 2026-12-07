@@ -17,15 +17,16 @@ The matcher turns your keywords into concepts of the museum's thesaurus. Your se
 | Geografische Herkomst | 10,954 | place | yes |
 | Objecttrefwoord | 6,068 | type | yes |
 | Culturele Herkomst | 3,294 | place | yes |
-| Functie en Context | 1,447 | context | **no**: themes such as *begrafenis*, *rouwritueel*, *familie*. No object has them as its type, only as what it depicts (`crm:P138_represents`) |
+| Functie en Context | 1,447 | context | **not q₀**: themes such as *begrafenis*, *rouwritueel*, *familie*. No object has them as its type; the theme query finds the objects that depict them (`crm:P138_represents`) |
 | Materiaal en techniek | 1,390 | material | yes |
 
 ## How the result is used
 
 - **Your search (q₀)** asks for objects with all features at once (type AND place AND material). Several concepts of one feature are alternatives: a type list means "any of these types". Context concepts are left out.
-  - Keywords that match only themes give an error asking for a place or type: there is nothing to search on.
+  - Keywords that match only themes give q₀ nothing to search on, so it does not run; the theme query finds the objects that depict them. Only when nothing depicts them is there an error, asking for a place or material.
   - If q₀ fails (the endpoint gives up after about 57 s), the search goes on with the other queries. Only when they find nothing either does the curator get the error (`app.py` `_retrieve`).
 - **The text query** (`modules/text_query/`) matches each keyword word on its own. Words whose concepts are mostly places or materials are its constraints; all other words, themes included, are looked up in the records.
+- **The theme query** (`modules/theme_query/`) asks for the objects that depict the matched themes (context concepts), wherever they were made.
 - **The broader alternatives** (`modules/alternative_queries/`) climb from the type, place and material concepts.
 - **The page says when a query gave nothing** (`app.py` `_search_notes`, shown under the query chips):
   - q₀ failed: its chip reads "no answer", with the error on hover;
@@ -88,15 +89,15 @@ Most theme words match no theme at all, or a concept that has nothing to do with
 | *jaloezie* | *jaloezieën (bedekkingen)*: window blinds (type) | q₀ searches for window blinds |
 | *samenkomst* | *ruimten voor culturele en officiële samenkomsten*: rooms for official gatherings (type) | q₀ searches for rooms |
 | *koffie* | *keukengereedschap voor het scheiden*: kitchen tools for separating (type), and now the material *koffie* | q₀ asks for kitchen tools made of coffee |
-| *oog* | *oogsten*: harvesting (theme) | ignored by q₀ |
-| *boze* | *kwade krachten*: evil forces (theme) | ignored by q₀ |
-| *feest*, *slavernij* | five themes each (*feesten*, *volksfeesten en festivals*, …; *slavernij*, *afschaffing van slavernij*, …) | ignored by q₀ |
+| *oog* | *oogsten*: harvesting (theme) | ignored by q₀; the theme query asks for what depicts it |
+| *boze* | *kwade krachten*: evil forces (theme) | ignored by q₀; the theme query asks for what depicts it |
+| *feest*, *slavernij* | five themes each (*feesten*, *volksfeesten en festivals*, …; *slavernij*, *afschaffing van slavernij*, …) | ignored by q₀; the theme query finds what depicts them (*slavernij*: 562 objects) |
 | *afgunst*, *vader*, *zoon*, *erfstuk* | nothing | text-query words only |
 
 - **A stray type narrows q₀ to the wrong objects, or makes it too slow.** Every type is a requirement next to the place. Gezelligheid asked for two odd types AND everything in Indonesia; q₀ timed out after 58 s and, until the fix in `app.py`, stopped the whole search, though the text query alone would have finished in 42 s.
 - **Without a place, jealousy gave an empty feed and no message.** *jaloezie* matched a type, so the "add a place or type" error did not apply. q₀ found no window blinds, and with no place the text query did not run. The page now says both (`_search_notes`).
 - **The stray concepts are visible** as chips above the feed, so a curator can see why q₀ looks odd.
-- **The right themes are matched but unused.** *slavernij*, *feesten* and *kwade krachten* are exactly the thesaurus's own themes, but q₀ leaves context concepts out, because no object has them as its type.
+- **The right themes are matched, and now used.** *slavernij*, *feesten* and *kwade krachten* are exactly the thesaurus's own themes. q₀ leaves them out, because no object has a theme as its type, but since 7 December 2026 the theme query finds the objects that depict them (`modules/theme_query/`).
 
 ### Word noise
 
@@ -109,7 +110,7 @@ The theme words go through the same word rule as the matcher (`modules/words.py`
 ### Open (not built; discuss first)
 
 - **The text query's constraint rule** for a word that is both a material and something else (*koffie*): a constraint only when *more* than half its concepts are places or materials, or let the curator mark a word as a theme.
-- **Use the matched themes** (*slavernij*, *feesten*): through `crm:P138_represents` (what an object depicts), or by adding their labels as text-query words.
+- **The matched themes as text-query words** too (their labels next to the typed words). Using them through what an object depicts is built: the theme query.
 - **Keep quoted phrases together** ("boze oog"), and drop or warn about 3-letter words.
 - **Word forms and synonyms** proposed by the chat assistant (*jaloers*, *nijd*; *erfstuk*, *pusaka*) for the curator to confirm (decision 14 in `DESIGN.md` §12).
 - Elsewhere, from the same run:
