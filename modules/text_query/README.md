@@ -44,7 +44,7 @@ Without one, the query would read the text of the whole collection. For one them
 
 Each keyword word is matched on its own against the thesaurus, with the same matcher as your search (`modules/concept_matching/`):
 
-- **A constraint** if at least half of the concepts it matches are places or materials. Example: `Oceanië`.
+- **A constraint** if at least half of the concepts it matches are places or materials. Example: `Oceanië`. As in your search, every constraint word must hold, through any of its places and materials: `Suriname, hout` means wood AND Suriname, and `Japan, China` asks for both.
 - **A word to look for** in every other case:
   - it matched types: `amuletten`; `rouw` → *rouwkleding*, *rouwlinten*;
   - it matched themes: `begrafenis` → the funeral ritual;
@@ -52,7 +52,7 @@ Each keyword word is matched on its own against the thesaurus, with the same mat
   - it matched mostly types and one stray place: `family` → *familiewapens*, … and the place *Chadisch-sprekende volken* through an English label.
 
 Note the difference with your search:
-- **Type keywords are used twice.** Your search uses them as constraints (`rouw` adds *rouwkleding* and the other mourning types to its type list); the text query also looks them up as words.
+- **Type keywords are used twice.** Your search asks for them (`rouw`: one of *rouwkleding* and the other mourning types); the text query also looks them up as words.
 - **Themes are never constraints.** These are concepts under *Functie en Context*, such as *begrafenis*, *rouwritueel* and *familie*. No object has them as its type, so only the text query uses them.
 
 ## How a word matches

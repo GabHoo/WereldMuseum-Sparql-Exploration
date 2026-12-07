@@ -200,6 +200,24 @@
       transition: background 0.1s, border-color 0.1s;
     }
     .concept-chip:hover { background: rgba(160, 120, 40, 0.22); border-color: var(--accent); }
+    /* The keyword word a group of concept chips belongs to, and the toggle that shows a long group's rest. */
+    .concept-word {
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.71rem;
+      font-weight: 600;
+      margin-left: 8px;
+    }
+    .concept-more {
+      background: none;
+      border: 1px dashed #c4a85a;
+      border-radius: 11px;
+      color: var(--accent);
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 0.71rem;
+      padding: 2px 10px;
+    }
 
     .concept-searching {
       color: var(--text-muted);
@@ -1546,8 +1564,10 @@
 
       if (pinned[feature]) {
         const chips = el('div', 'fstat-chips');
-        for (const v of pinned[feature]) chips.appendChild(el('span', 'fstat-fixed', v));
-        chips.appendChild(el('span', 'fstat-fixed-note', 'searched'));
+        const values = pinned[feature];
+        for (const v of values.slice(0, CONCEPTS_SHOWN)) chips.appendChild(el('span', 'fstat-fixed', v));
+        const rest = values.length > CONCEPTS_SHOWN ? ` (+${values.length - CONCEPTS_SHOWN} more)` : '';
+        chips.appendChild(el('span', 'fstat-fixed-note', `searched${rest}`));
         box.appendChild(chips);
       }
       // Also for a searched feature: the alternative queries may have broadened it.
@@ -1638,25 +1658,53 @@
     conceptTags.hidden = false;
   }
 
+  // A keyword word can match hundreds of concepts ("rivier": every river
+  // place); a group shows this many chips and a toggle for the rest.
+  const CONCEPTS_SHOWN = 6;
+
+  function conceptChip(c) {
+    const chip = document.createElement('a');
+    chip.className = 'concept-chip';
+    chip.href = c.uri;
+    chip.target = '_blank';
+    chip.rel = 'noopener';
+    chip.title = `${c.feature}: ${c.uri}`;
+    chip.textContent = c.label;
+    return chip;
+  }
+
+  // The chips grouped by the keyword word that matched them: your search asks
+  // for each word, met by any of its concepts. Concepts without words (another
+  // matcher) form one group without a word.
   function renderConcepts(concepts) {
     conceptTags.innerHTML = '';
     if (!concepts || concepts.length === 0) {
       conceptTags.hidden = true;
       return;
     }
-    const prefix = document.createElement('span');
-    prefix.className = 'concept-prefix';
-    prefix.textContent = 'Concepts:';
-    conceptTags.appendChild(prefix);
+    conceptTags.appendChild(el('span', 'concept-prefix', 'Concepts:'));
+    const groups = new Map();
     for (const c of concepts) {
-      const chip = document.createElement('a');
-      chip.className = 'concept-chip';
-      chip.href = c.uri;
-      chip.target = '_blank';
-      chip.rel = 'noopener';
-      chip.title = c.uri;
-      chip.textContent = c.label;
-      conceptTags.appendChild(chip);
+      for (const word of (c.words && c.words.length ? c.words : [''])) {
+        if (!groups.has(word)) groups.set(word, []);
+        groups.get(word).push(c);
+      }
+    }
+    for (const [word, group] of groups) {
+      if (word) conceptTags.appendChild(el('span', 'concept-word', `${word}:`));
+      const chips = group.map(conceptChip);
+      chips.forEach((chip, i) => { chip.hidden = i >= CONCEPTS_SHOWN; conceptTags.appendChild(chip); });
+      if (chips.length > CONCEPTS_SHOWN) {
+        const more = el('button', 'concept-more', `+${chips.length - CONCEPTS_SHOWN} more`);
+        more.type = 'button';
+        more.addEventListener('click', () => {
+          const open = more.dataset.open !== '1';
+          chips.forEach((chip, i) => { chip.hidden = !open && i >= CONCEPTS_SHOWN; });
+          more.dataset.open = open ? '1' : '';
+          more.textContent = open ? 'fewer' : `+${chips.length - CONCEPTS_SHOWN} more`;
+        });
+        conceptTags.appendChild(more);
+      }
     }
     conceptTags.hidden = false;
   }

@@ -18,9 +18,11 @@ Steps:
   2. No word to look for, or no constraint: no text query (without a place
      or material it would search the whole collection: 5,000–21,000 matches
      and ~40 s for one theme).
-  3. The query: the constraints, each expanded with every concept below it
-     (as q0 does), AND a title or description matching any of the words'
-     stems (modules/words.py: 5+ letters anywhere, shorter at a word start).
+  3. The query: every constraint word, its concepts expanded with every
+     concept below it, as q0 asks for each word (an object from one of its
+     places, or of one of its materials), AND a title or description
+     matching any of the words' stems (modules/words.py: 5+ letters
+     anywhere, shorter at a word start).
 
 Configure via .env:
     TEXT_QUERY=words               # empty: no text query
@@ -32,7 +34,7 @@ import logging
 import pathlib
 
 from modules.alternative_queries.base import MAIN_SIDE, Source
-from modules.query_generation.concept_query import feature_blocks
+from modules.query_generation.concept_query import requirement_blocks, requirements
 from modules.text_query.base import TEXT, TextQuery
 from modules.words import regex_for, split_words, stem
 
@@ -71,27 +73,26 @@ class WordsInRecords(TextQuery):
         at least half of the concepts it matches are places or materials:
         "Oceanië" (a place) is a constraint; "rouw" (types such as
         rouwritueel) and "grief" (nothing) are words. Words come back as
-        stems, without duplicates; constraints as [{uri, label, feature}].
+        stems, without duplicates; constraints as [{uri, label, feature,
+        words}], each with the word it constrains for.
         """
-        words, constraints = [], {}
+        words, constraints = [], []
         for word in split_words(keywords):
             concepts = self._matcher.match(word)
             kept = [c for c in concepts if c["feature"] in CONSTRAINT_FEATURES]
             if concepts and 2 * len(kept) >= len(concepts):
-                constraints.update({c["uri"]: c for c in kept})
+                constraints.extend({**c, "words": [word]} for c in kept)
             else:
                 words.append(stem(word))
-        return list(dict.fromkeys(words)), list(constraints.values())
+        return list(dict.fromkeys(words)), constraints
 
     def query(self, words: list, constraints: list) -> str:
-        """The find query: every constraint (expanded) AND a text matching any word."""
-        features: dict[str, list[str]] = {}
-        for c in constraints:
-            features.setdefault(c["feature"], []).append(c["uri"])
-        expanded = {f: self._hierarchy.expand(uris) for f, uris in features.items()}
+        """The find query: every constraint word (its concepts expanded) AND a text matching any word."""
+        reqs = [{f: self._hierarchy.expand(uris) for f, uris in req.items()}
+                for req in requirements(constraints).values()]
         return _QUERY.format(
             prefixes=self._prefixes,
-            constraints="\n  ".join(feature_blocks(expanded)),
+            constraints="\n  ".join(requirement_blocks(reqs)),
             texts="\n  UNION\n  ".join("{ " + p + " }" for p in self._text_patterns),
             regex=regex_for(words),
             limit=self.limit,

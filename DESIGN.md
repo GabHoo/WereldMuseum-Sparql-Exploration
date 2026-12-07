@@ -178,7 +178,7 @@ Themes are the thesaurus's *Functie en Context* concepts. No object has them as 
 - **Every object remembers the sources that found it.** Its tag shows the first: your search, then the text query, then the theme query, then the alternatives.
 - **Every source is on a side.** q₀, the text query and the theme query are the *main side*; the alternatives are the *surprise side*. The sampling in §5 gives the sides 1 − s and s, whatever the sources find.
 
-**Implemented: one concept broader** (`ALTERNATIVE_QUERIES=broader`, `modules/alternative_queries/broader.py`). There is one alternative per feature the keywords searched on. That feature's concept is replaced by its broader concept, and the other features stay as searched. The alternative asks for the broader concept *minus* the original (the siblings and everything below them), so its `LIMIT` is spent on objects q₀ did not find.
+**Implemented: one concept broader** (`ALTERNATIVE_QUERIES=broader`, `modules/alternative_queries/broader.py`). There is one alternative per keyword word q₀ asked for. That word's concepts are replaced by their broader concepts, and the other words stay as searched. The alternative asks for the broader concepts *minus* the original (the siblings and everything below them), so its `LIMIT` is spent on objects q₀ did not find.
 
 One level up can add almost nothing, so the alternative climbs one level at a time:
 - until it adds at least `ALTERNATIVE_MIN_NEW` (50) new objects;
@@ -189,9 +189,9 @@ Measured for "masker, Ivoorkust" (q₀: 63 objects):
 
 | Alternative | Levels up | New objects |
 |---|---|---|
-| type: *kleding naar functie* ∧ Ivoorkust | 1 | 1 → keep climbing |
-| type: *kleding* ∧ Ivoorkust | 2 | 53 ✓ |
-| place: masks ∧ *Guinee-kust* | 1 | 91 ✓ |
+| masker: *kleding naar functie* ∧ Ivoorkust | 1 | 1 → keep climbing |
+| masker: *kleding* ∧ Ivoorkust | 2 | 53 ✓ |
+| ivoorkust: masks ∧ *Guinee-kust* | 1 | 91 ✓ |
 
 Unlike dropping a constraint, this also works for a single keyword: "Suriname" broadens to *Zuid-Amerika*.
 
@@ -212,11 +212,11 @@ They plug into the same module type (`modules/alternative_queries/`; copy `_stub
 ```python
 class AlternativeQueries(ABC):
     def generate(self, concepts, main_ids) -> list[Source]: ...
-# Source: id, label shown to the curator (e.g. "broader place: Guinee-kust"),
+# Source: id, label shown to the curator (e.g. "broader ivoorkust: Guinee-kust"),
 #         the find query (SPARQL), and the artifact URIs it found
 ```
 
-The label matters: the page lists the queries above the feed, and each card from another query than your search carries its label, so the curator can see *why* an object is in the pool. In the row of queries, "broader place: Midden- en Zuid-Amerika (2 levels up) · 119 in pool" means that this alternative has 119 objects in the working pool (hover for found and candidates).
+The label matters: the page lists the queries above the feed, and each card from another query than your search carries its label, so the curator can see *why* an object is in the pool. In the row of queries, "broader suriname: Midden- en Zuid-Amerika (2 levels up) · 119 in pool" means that this alternative has 119 objects in the working pool (hover for found and candidates).
 
 **Known problem: grouping nodes.**
 - The thesaurus has about 409 guide terms labelled "… naar …" ("Culturele herkomst naar regio"). They only sort the list below them, and no object is catalogued with them.
@@ -393,7 +393,7 @@ Without an embedding, rerank keeps the sampled order. The other strategies (`clu
 
 **Making changes visible** (Implemented):
 - a thin divider before the first chunk after feedback changed the order ("Re-ranked from your 2 kept");
-- a small tag on each card naming the query that found it in one word: **main** (your search), **words** (the text query, green) or the alternative's kind, **broader** (purple). The query's full label ("broader place: Guinee-kust") is in the tag's tooltip and in the detail view;
+- a small tag on each card naming the query that found it in one word: **main** (your search), **words** (the text query, green) or the alternative's kind, **broader** (purple). The query's full label ("broader ivoorkust: Guinee-kust") is in the tag's tooltip and in the detail view;
 - **the detail view:** hovering a card for a moment shows it beside the card with a bigger picture (the whole object, not cropped) and every metadata field the fetcher returned: the query that found it, inventory number, type, material, place, date, maker, dimensions, intended use, acquisition, previous owners and the whole description. The pointer can move onto it to scroll a long description or copy text; it closes a moment after the pointer leaves both the card and the view. The card's own ✓ and × stay where they are;
 - a row of the search's queries above the feed, each with the number of its objects in the working pool ("· 119 in pool"; hover for found and candidates).
 
@@ -445,10 +445,10 @@ A single page. The pool lives in the server's search session (§9); everything t
 
 ```
 ┌ Keywords ─ text box · Description ─ free text · Surprise ─ slider · Search ┐
-├ Concepts: chips for each matched concept (link to its URI)                 ┤
+├ Concepts: per keyword word, chips for its concepts (link to URI; 6, +more) ┤
 ├ Pool section ──────────────────────────────────────────────────────────────┤
 │  EXPLORING  40 shown · 300 in the pool, sampled from 1,414 candidates      │
-│  QUERIES  your search · 218   broader type: kleding naar functie · 82      │
+│  QUERIES  your search · 218   broader masker: kleding naar functie · 82    │
 │  (a line here when a query failed, found nothing or did not run)           │
 │ ┌ In this pool ┐ ┌ FEED | MAP ───────────────────────────────────────────┐ │
 │ │ TYPE         │ │ Feed: cards in their own scroll area                  │ │
@@ -860,12 +860,12 @@ class QueryGeneration(ABC):
     def get_query_features(self, nl_query: str) -> dict: ...         # {feature: [concept URIs]}, for the log and evaluator
 
 class ConceptMatcher(ABC):
-    def match(self, nl_query: str) -> list[dict]: ...                # [{uri, label | None, feature}]
+    def match(self, nl_query: str) -> list[dict]: ...                # [{uri, label | None, feature, words}]
 ```
 
-- **`ConceptQuery`** (`concept_query`) gets the concepts from the configured ConceptMatcher, groups them by feature, expands each with everything below it (ConceptHierarchy), and writes one required `VALUES` block per feature: AND across features, OR within one. Context concepts (themes) are left out. It does not check for an image (§4). The matcher runs once per query string, and the result is reused by `match_concepts`, `get_query_features` and `convert`.
+- **`ConceptQuery`** (`concept_query`) gets the concepts from the configured ConceptMatcher, groups them by the keyword word that matched them, expands each with everything below it (ConceptHierarchy), and writes one required block per word: every word must hold, each through any of its concepts (one `VALUES` list per feature, joined by `UNION` when a word has several). Each word has its own variables, so two type words ask for an object with a type of each. Context concepts (themes) are left out. It does not check for an image (§4). The matcher runs once per query string, and the result is reused by `match_concepts`, `get_query_features` and `convert`.
 - **The theme query** is built by the same ConceptQuery: `themes(concepts)` picks the matched themes, `theme_query(themes)` writes the find query for the objects that depict one of them or a theme below it (`_DEPICTS_TEMPLATE`). `app.py` runs it like q₀, in parallel (§4).
-- **`ThesaurusMatcher`** (`thesaurus`) matches each keyword word against the thesaurus labels, collapses a word's matches to the parents they share, always keeps the concept the word names, and classifies every concept by its top category in the files (the endpoint only for a concept not in them). Steps, examples and known noise: [`modules/concept_matching/README.md`](modules/concept_matching/README.md).
+- **`ThesaurusMatcher`** (`thesaurus`) matches each keyword word against the thesaurus labels, keeps every match except one below another match of the same word (no vote since 7 December 2026), records which words matched each concept, and classifies every concept by its top category in the files (the endpoint only for a concept not in them). Steps, examples and known noise: [`modules/concept_matching/README.md`](modules/concept_matching/README.md).
 
 **Shared feature schema.** Feature names are Artifact field names, so the searched concepts compare directly with every object's fields:
 

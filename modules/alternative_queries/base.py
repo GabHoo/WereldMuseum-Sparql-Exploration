@@ -22,11 +22,11 @@ SURPRISE_SIDE = "surprise"
 
 @dataclass
 class Source:
-    id: str                 # unique within a search: "q0", "broader:place", …
-    label: str              # shown to the curator, e.g. "broader place: Guinee-kust"
+    id: str                 # unique within a search: "q0", "broader:ivoorkust", …
+    label: str              # shown to the curator, e.g. "broader ivoorkust: Guinee-kust"
     sparql: str             # the find query that was run
     ids: list = field(default_factory=list)   # artifact URIs found, in result order
-    feature: str | None = None                # the feature this source varies, if any
+    feature: str | None = None                # the feature(s) this source varies, if any: "place", "place, type"
     concepts: list = field(default_factory=list)   # [{uri, label}] it searched on instead
     detail: dict = field(default_factory=dict)     # anything else worth logging
     side: str = SURPRISE_SIDE                      # MAIN_SIDE or SURPRISE_SIDE (module docstring)

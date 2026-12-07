@@ -13,9 +13,22 @@ one; at most `limit` URIs. It does not ask for an image: checking the image
 path for thousands of matches makes the endpoint time out ("masker": 2,148
 matches, 57 s timeout with the check, 1–12 s without). Objects without an
 image link are dropped after their metadata is fetched (app.py _build_pool),
-~5 % for masks. Several concepts of one
-feature are alternatives (OR, one VALUES list); different features must all
-hold (AND, one block each), e.g. type = masks AND material = wood.
+~5 % for masks.
+
+Each keyword word is one requirement, and an object must meet every one
+(AND, one block each). A word is met by any of its concepts, whatever their
+feature (OR: one VALUES list per feature, joined by UNION when the word has
+several):
+    "masker, Ivoorkust"  type in masks AND place in Ivoorkust
+    "rivier"             place in one of the river places OR type in river
+                         views, river boats, …
+    "rivier, Suriname"   the same AND place in Suriname: objects from a
+                         Surinamese river (those places are below Suriname),
+                         or river pictures made in Suriname
+    "masker, hoofdtooi"  a mask type AND a headdress type, each with its own
+                         variables, so the two words need not share a value
+A stray concept therefore only widens its own word; it never adds a
+requirement of its own. Themes (feature context) are left out (see below).
 
 With a ConceptHierarchy (the default from config), each concept is expanded
 into itself and everything below it *before* querying, and the query lists
@@ -33,8 +46,8 @@ from modules.base import ConceptMatcher, QueryGeneration
 
 # Find query: returns only the URIs of matching artifacts. Their metadata is
 # fetched afterwards by ArtifactFetcher, so LIMIT counts artifacts, not rows.
-# {required_pattern} is filled with one anchor block per feature. No image
-# check here (see the module docstring).
+# {required_pattern} is filled with one block per requirement (keyword word).
+# No image check here (see the module docstring).
 _SELECT_TEMPLATE = """
     PREFIX la:   <https://linked.art/ns/terms/>
     PREFIX crm:  <http://www.cidoc-crm.org/cidoc-crm/>
@@ -47,21 +60,22 @@ _SELECT_TEMPLATE = """
 """
 
 # Per-feature anchor, concepts already expanded: {uri_values} lists every
-# concept to match. Keys are the shared feature names, which are also
-# Artifact field names (modules/artifact.py).
+# concept to match, {n} numbers the requirement, so each keyword word has its
+# own variables. Keys are the shared feature names, which are also Artifact
+# field names (modules/artifact.py).
 _EXPANDED_PATTERNS = {
     "type": (
-        "VALUES ?type {{ {uri_values} }}\n"
-        "      ?artifact crm:P2_has_type ?type ."
+        "VALUES ?type{n} {{ {uri_values} }}\n"
+        "      ?artifact crm:P2_has_type ?type{n} ."
     ),
     "material": (
-        "VALUES ?material {{ {uri_values} }}\n"
-        "      ?artifact crm:P45_consists_of ?material ."
+        "VALUES ?material{n} {{ {uri_values} }}\n"
+        "      ?artifact crm:P45_consists_of ?material{n} ."
     ),
     "place": (
-        "VALUES ?place {{ {uri_values} }}\n"
-        "      ?production crm:P7_took_place_at ?place .\n"
-        "      ?artifact crm:P108i_was_produced_by ?production ."
+        "VALUES ?place{n} {{ {uri_values} }}\n"
+        "      ?production{n} crm:P7_took_place_at ?place{n} .\n"
+        "      ?artifact crm:P108i_was_produced_by ?production{n} ."
     ),
 }
 
@@ -69,20 +83,20 @@ _EXPANDED_PATTERNS = {
 # (skos:narrower*). Used only without a ConceptHierarchy.
 _PATH_PATTERNS = {
     "type": (
-        "VALUES ?chosenType {{ {uri_values} }}\n"
-        "      ?chosenType skos:narrower* ?specificType .\n"
-        "      ?artifact crm:P2_has_type ?specificType ."
+        "VALUES ?chosenType{n} {{ {uri_values} }}\n"
+        "      ?chosenType{n} skos:narrower* ?specificType{n} .\n"
+        "      ?artifact crm:P2_has_type ?specificType{n} ."
     ),
     "material": (
-        "VALUES ?chosenMat {{ {uri_values} }}\n"
-        "      ?chosenMat skos:narrower* ?specificMat .\n"
-        "      ?artifact crm:P45_consists_of ?specificMat ."
+        "VALUES ?chosenMat{n} {{ {uri_values} }}\n"
+        "      ?chosenMat{n} skos:narrower* ?specificMat{n} .\n"
+        "      ?artifact crm:P45_consists_of ?specificMat{n} ."
     ),
     "place": (
-        "VALUES ?chosenPlace {{ {uri_values} }}\n"
-        "      ?chosenPlace skos:narrower* ?specificPlace .\n"
-        "      ?artifact crm:P108i_was_produced_by ?prod .\n"
-        "      ?prod crm:P7_took_place_at ?specificPlace ."
+        "VALUES ?chosenPlace{n} {{ {uri_values} }}\n"
+        "      ?chosenPlace{n} skos:narrower* ?specificPlace{n} .\n"
+        "      ?artifact crm:P108i_was_produced_by ?prod{n} .\n"
+        "      ?prod{n} crm:P7_took_place_at ?specificPlace{n} ."
     ),
 }
 
@@ -106,19 +120,40 @@ _DEPICTS_TEMPLATE = """
 """
 
 
-def feature_blocks(features: dict[str, list[str]]) -> list[str]:
-    """One required graph pattern per feature, for {feature: [every concept
-    to match]} (already expanded). Also used by the text query."""
-    return [_EXPANDED_PATTERNS[f].format(uri_values=_values(uris)) for f, uris in features.items()]
-
-
-def by_feature(concepts: list) -> dict[str, list[str]]:
-    """{feature: [concept URIs]} for the known features, in first-seen order."""
-    out: dict[str, list[str]] = {}
+def requirements(concepts: list) -> dict[str, dict[str, list[str]]]:
+    """
+    {word: {feature: [concept URIs]}}: one requirement per keyword word (the
+    concept's "words"), for the type, place and material concepts, in
+    first-seen order. A word with only themes or nothing makes none. A
+    concept without "words" (a matcher that does not say) counts under its
+    feature's name, so such concepts form one requirement per feature.
+    """
+    out: dict[str, dict[str, list[str]]] = {}
     for c in concepts:
-        if c["feature"] in _EXPANDED_PATTERNS:
-            out.setdefault(c["feature"], []).append(c["uri"])
+        if c["feature"] not in _EXPANDED_PATTERNS:
+            continue
+        for word in c.get("words") or [c["feature"]]:
+            uris = out.setdefault(word, {}).setdefault(c["feature"], [])
+            if c["uri"] not in uris:
+                uris.append(c["uri"])
     return out
+
+
+def requirement_blocks(reqs: list[dict[str, list[str]]], patterns: dict = _EXPANDED_PATTERNS) -> list[str]:
+    """
+    One required graph pattern per requirement ({feature: [concepts]}):
+    the feature's pattern, or the UNION of them when the requirement has
+    several features. The concepts are listed as given (already expanded,
+    with the default patterns). Also used by the text query.
+    """
+    blocks = []
+    for n, req in enumerate(reqs):
+        parts = [patterns[f].format(uri_values=_values(uris), n=n) for f, uris in req.items() if uris]
+        if len(parts) == 1:
+            blocks.append(parts[0])
+        elif parts:
+            blocks.append("{\n      " + "\n      } UNION {\n      ".join(parts) + "\n      }")
+    return blocks
 
 
 class ConceptQuery(QueryGeneration):
@@ -162,10 +197,11 @@ class ConceptQuery(QueryGeneration):
         return _DEPICTS_TEMPLATE.format(themes=pattern, limit=limit if limit is not None else self.limit)
 
     def match_concepts(self, nl_query: str) -> list:
-        """The matched concepts that have a label: the concept chips and the
-        "searched" values in the page's feature stats."""
+        """The matched concepts that have a label: the concept chips (grouped
+        by the keyword words that matched them) and the "searched" values in
+        the page's feature stats."""
         return [
-            {"label": c["label"], "uri": c["uri"], "feature": c["feature"]}
+            {"label": c["label"], "uri": c["uri"], "feature": c["feature"], "words": c.get("words", [])}
             for c in self.concepts(nl_query)
             if c["label"] is not None
         ]
@@ -187,34 +223,34 @@ class ConceptQuery(QueryGeneration):
                 f"No concepts matched {nl_query!r}. "
                 "Try different or simpler keywords."
             )
-        features = by_feature(concepts)
-        if not features:
+        reqs = requirements(concepts)
+        if not reqs:
             raise ValueError(
                 f"{nl_query!r} matched only themes (such as funerals or family), "
                 "not an object type, place or material, and no object found depicts "
                 "them. Add a place or material: the themes are then also looked up "
                 "as words in the records of that place."
             )
-        return self.query_for(features)
+        return self.query_for(list(reqs.values()))
 
-    def query_for(self, features: dict[str, list[str]], limit: int | None = None) -> str:
+    def query_for(self, reqs: list[dict[str, list[str]]], limit: int | None = None) -> str:
         """
-        The find query for {feature: [concept URIs]}: each concept matches
-        itself and everything below it. With a hierarchy the concepts are
-        expanded here; without one the endpoint walks skos:narrower*.
+        The find query for requirements [{feature: [concept URIs]}] (one per
+        keyword word, see requirements()): each concept matches itself and
+        everything below it. With a hierarchy the concepts are expanded here;
+        without one the endpoint walks skos:narrower*.
         """
         if self._hierarchy is None:
-            parts = [_PATH_PATTERNS[f].format(uri_values=_values(uris)) for f, uris in features.items()]
-            return self._fill(parts, limit)
+            return self._fill(requirement_blocks(reqs, _PATH_PATTERNS), limit)
         return self.query_for_expanded(
-            {f: self._hierarchy.expand(uris) for f, uris in features.items()}, limit)
+            [{f: self._hierarchy.expand(uris) for f, uris in req.items()} for req in reqs], limit)
 
-    def query_for_expanded(self, features: dict[str, list[str]], limit: int | None = None) -> str:
-        """The find query for {feature: [every concept to match]}, nothing expanded."""
-        return self._fill(feature_blocks(features), limit)
+    def query_for_expanded(self, reqs: list[dict[str, list[str]]], limit: int | None = None) -> str:
+        """The find query for requirements [{feature: [every concept to match]}], nothing expanded."""
+        return self._fill(requirement_blocks(reqs), limit)
 
     def _fill(self, parts: list[str], limit: int | None) -> str:
-        # One required block per feature → AND semantics across features.
+        # One required block per requirement → every keyword word must hold.
         return _SELECT_TEMPLATE.format(
             required_pattern="\n      ".join(parts),
             limit=limit if limit is not None else self.limit,

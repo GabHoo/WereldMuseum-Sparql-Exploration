@@ -42,13 +42,19 @@ class ConceptMatcher(ABC):
         """
         Map user text to concepts in the collection's vocabulary.
 
-        Returns a list of {"uri": str, "label": str | None, "feature": str}:
+        Returns a list of {"uri": str, "label": str | None, "feature": str,
+        "words": [str]}:
           uri     : concept URI to anchor the query on
           label   : human-readable label, or None if the URI is not in the
-                    vocabulary (e.g. an ancestor reached by generalisation)
+                    vocabulary
           feature : which item feature the concept constrains, using the
                     shared feature vocabulary, which matches Artifact
-                    field names (type | material | place)
+                    field names (type | material | place), or context for
+                    themes
+          words   : the keyword words that matched it. The find queries
+                    ask for each word: an object must have one of every
+                    word's concepts. Optional: without it, the concepts of
+                    one feature count as one word.
         Returns [] when nothing matches.
         """
 
@@ -72,8 +78,8 @@ class QueryGeneration(ABC):
     def match_concepts(self, nl_query: str) -> list:
         """
         Return the concepts derived from nl_query, for display in the UI.
-        Each entry is {"label": str, "uri": str, "feature": str} — the
-        ConceptMatcher output, minus concepts that have no label.
+        Each entry is {"label": str, "uri": str, "feature": str, "words": [str]}
+        — the ConceptMatcher output, minus concepts that have no label.
         Default is empty — override in implementations that do explicit concept matching.
         """
         return []

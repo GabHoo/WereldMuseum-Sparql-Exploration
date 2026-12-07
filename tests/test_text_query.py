@@ -104,3 +104,12 @@ def test_explain_skip_says_why_there_was_no_text_query(tmp_path):
     note = q.explain_skip("amuletten, rouw")
     assert "amulet, rouw" in note and "add a place or material" in note
     assert "failed" in q.explain_skip("amuletten, Suriname")     # words and a place: the query failed
+
+
+def test_every_constraint_word_must_hold(tmp_path):
+    # As in q0: each place or material word is its own requirement, so
+    # "Suriname, hout" asks for wood AND Suriname, with their own variables.
+    q = _query(tmp_path)
+    words, constraints = q.split("amuletten, Suriname, hout")
+    sparql = q.query(words, constraints)
+    assert "VALUES ?place0" in sparql and "VALUES ?material1" in sparql

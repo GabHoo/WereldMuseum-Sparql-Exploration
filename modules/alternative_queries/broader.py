@@ -1,20 +1,25 @@
 """
-BroaderAlternatives — one alternative query per searched feature: that
-feature's concept replaced by its broader concept, the other features kept.
+BroaderAlternatives — one alternative query per searched keyword word: that
+word's concepts replaced by their broader concepts, the other words kept.
 
-"masker, Ivoorkust" (type = maskers, place = Ivoorkust) gives
-    broader type : objects from Ivoorkust of a type next to maskers
-                   (under the same parent, kleding naar functie)
-    broader place: masks from a place next to Ivoorkust (under Guinee-kust)
+"masker, Ivoorkust" (masker → maskers, Ivoorkust → Ivoorkust) gives
+    broader masker   : objects from Ivoorkust of a type next to maskers
+                       (under the same parent, kleding naar functie)
+    broader ivoorkust: masks from a place next to Ivoorkust (under Guinee-kust)
 
-Each alternative asks for the broader concept *minus* the original one (the
-siblings and everything below them), so its LIMIT is spent on objects the
-main query did not find. One step up can add almost nothing (kleding naar
-functie ∧ Ivoorkust adds 1 object to the 63 masks), so the climb continues
-one level at a time until the alternative adds at least `min_new` objects,
-for at most `max_levels` levels, and never to a top concept (a root of the
-hierarchy, which would mean "any type"). A query with a single feature
-("masker") still gets an alternative, unlike dropping the constraint.
+A word can have concepts of several features ("rivier": river places and
+river views); each climbs within its own feature, and the alternative asks
+for any of the broader ones, as q0 asks for any of the word's concepts
+(modules/query_generation/concept_query.py).
+
+Each alternative asks for the broader concepts *minus* the original ones
+(the siblings and everything below them), so its LIMIT is spent on objects
+the main query did not find. One step up can add almost nothing (kleding
+naar functie ∧ Ivoorkust adds 1 object to the 63 masks), so the climb
+continues one level at a time until the alternative adds at least `min_new`
+objects, for at most `max_levels` levels, and never to a top concept (a
+root of the hierarchy, which would mean "any type"). A query with a single
+word ("masker") still gets an alternative, unlike dropping the constraint.
 
 Configure via .env:
     ALTERNATIVE_QUERIES=broader
@@ -26,7 +31,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 
 from modules.alternative_queries.base import AlternativeQueries, Source
-from modules.query_generation.concept_query import by_feature
+from modules.query_generation.concept_query import requirements
 
 log = logging.getLogger(__name__)
 
@@ -44,46 +49,51 @@ class BroaderAlternatives(AlternativeQueries):
         self.max_levels = max_levels
 
     def generate(self, concepts: list, main_ids: set) -> list[Source]:
-        features = by_feature(concepts)
-        if not features:
+        reqs = requirements(concepts)
+        if not reqs:
             return []
-        with ThreadPoolExecutor(len(features), thread_name_prefix="broader") as pool:
-            results = list(pool.map(lambda f: self._safe_climb(f, features, main_ids), features))
+        with ThreadPoolExecutor(len(reqs), thread_name_prefix="broader") as pool:
+            results = list(pool.map(lambda w: self._safe_climb(w, reqs, main_ids), reqs))
         return [s for s in results if s is not None]
 
     # ── Private ───────────────────────────────────────────────────────────────
 
-    def _safe_climb(self, feature: str, features: dict, main_ids: set) -> Source | None:
+    def _safe_climb(self, word: str, reqs: dict, main_ids: set) -> Source | None:
         try:
-            return self._climb(feature, features, main_ids)
+            return self._climb(word, reqs, main_ids)
         except Exception:
-            log.exception("Broader alternative for %s failed; skipped", feature)
+            log.exception("Broader alternative for %r failed; skipped", word)
             return None
 
-    def _climb(self, feature: str, features: dict, main_ids: set) -> Source | None:
-        """Climb `feature` one level at a time until the query adds min_new new objects."""
+    def _climb(self, word: str, reqs: dict, main_ids: set) -> Source | None:
+        """Climb `word`'s concepts one level at a time until the query adds min_new new objects."""
         h = self._hierarchy
-        original = set(h.expand(features[feature]))
-        # The other features stay as searched, expanded once.
-        others = {f: h.expand(uris) for f, uris in features.items() if f != feature}
+        original = {x for uris in reqs[word].values() for x in h.expand(uris)}
+        # The other words stay as searched, expanded once.
+        others = [{f: h.expand(uris) for f, uris in req.items()} for w, req in reqs.items() if w != word]
 
-        current, best = features[feature], None
+        current, best = dict(reqs[word]), None
         for level in range(1, self.max_levels + 1):
-            # A parent inside the original (e.g. "Ivoorkust" when both it and
-            # "Ivoorkust: regionaal" were matched) broadens nothing.
-            parents = {p["uri"]: p for uri in current for p in h.parents(uri)
-                       if not p["top"] and p["uri"] not in original}
+            # Each feature climbs on its own. A parent inside the original
+            # (e.g. "Ivoorkust" when both it and "Ivoorkust: regionaal" were
+            # matched) broadens nothing.
+            parents = {}
+            for feature, uris in current.items():
+                above = {p["uri"]: p for uri in uris for p in h.parents(uri)
+                         if not p["top"] and p["uri"] not in original}
+                if above:
+                    parents[feature] = above
             if not parents:
-                break                      # at the top of the hierarchy
-            current = list(parents)
-            siblings = [x for x in h.expand(current) if x not in original]
+                break                      # every feature is at the top of the hierarchy
+            current = {f: list(above) for f, above in parents.items()}
+            siblings = {f: [x for x in h.expand(uris) if x not in original] for f, uris in current.items()}
+            siblings = {f: xs for f, xs in siblings.items() if xs}
             if not siblings:
-                continue                   # the parent only contains the original: climb on
-            query_features = {f: (siblings if f == feature else others[f]) for f in features}
-            sparql = self._qg.query_for_expanded(query_features, limit=self.limit)
+                continue                   # the parents only contain the original: climb on
+            sparql = self._qg.query_for_expanded([siblings] + others, limit=self.limit)
             ids = [r["artifact"] for r in self._kb.execute(sparql) if r.get("artifact")]
             new = [i for i in ids if i not in main_ids]
-            best = (level, list(parents.values()), sparql, ids, len(new))
+            best = (level, [p for above in parents.values() for p in above.values()], sparql, ids, len(new))
             if len(new) >= self.min_new:
                 break
 
@@ -95,11 +105,11 @@ class BroaderAlternatives(AlternativeQueries):
         labels = [p["label"] or p["uri"].rsplit("/", 1)[-1] for p in parents]
         shown = ", ".join(labels[:3]) + (f" +{len(labels) - 3}" if len(labels) > 3 else "")
         return Source(
-            id=f"broader:{feature}",
-            label=f"broader {feature}: {shown}{_LEVEL_WORDS.get(level, '')}",
+            id=f"broader:{word}",
+            label=f"broader {word}: {shown}{_LEVEL_WORDS.get(level, '')}",
             sparql=sparql,
             ids=ids,
-            feature=feature,
+            feature=", ".join(reqs[word]),
             concepts=[{"uri": p["uri"], "label": p["label"]} for p in parents],
             detail={"levels_up": level, "new": n_new},
         )

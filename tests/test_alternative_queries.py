@@ -7,7 +7,7 @@ Run: python -m pytest tests/
 import re
 
 from modules.alternative_queries.broader import BroaderAlternatives
-from modules.query_generation.concept_query import ConceptQuery
+from modules.query_generation.concept_query import ConceptQuery, requirements
 
 # A small hierarchy:  root ─ clothing ─┬─ by_function ─┬─ masks ── dance_masks
 #                                      │               └─ headdress
@@ -49,7 +49,9 @@ class FakeHierarchy:
 
 
 class FakeKB:
-    """Answers find queries in the expanded VALUES form over OBJECTS."""
+    """Answers find queries in the expanded VALUES form over OBJECTS: every
+    requirement (the number after the variable, ?type0, ?place1) must hold,
+    each through any of its features (the UNION of a keyword's features)."""
 
     def __init__(self):
         self.queries = []
@@ -57,11 +59,12 @@ class FakeKB:
     def execute(self, sparql):
         self.queries.append(sparql)
         assert "narrower*" not in sparql
-        wanted = {var: set(re.findall(r"<([^>]+)>", body))
-                  for var, body in re.findall(r"VALUES \?(\w+) \{([^}]*)\}", sparql)}
+        reqs: dict[str, dict[str, set]] = {}
+        for feature, n, body in re.findall(r"VALUES \?(type|place)(\d+) \{([^}]*)\}", sparql):
+            reqs.setdefault(n, {})[feature] = set(re.findall(r"<([^>]+)>", body))
         limit = int(re.search(r"LIMIT (\d+)", sparql).group(1))
         hits = [oid for oid, (t, p) in OBJECTS.items()
-                if t in wanted.get("type", {t}) and p in wanted.get("place", {p})]
+                if all(t in req.get("type", ()) or p in req.get("place", ()) for req in reqs.values())]
         return [{"artifact": oid} for oid in hits[:limit]]
 
 
@@ -70,7 +73,7 @@ def _qg():
 
 
 def test_expanded_query_lists_concepts_and_limit():
-    q = _qg().query_for({"type": ["masks"], "place": ["ivory_coast"]})
+    q = _qg().query_for([{"type": ["masks"]}, {"place": ["ivory_coast"]}])
     assert "narrower*" not in q
     assert "<masks>" in q and "<dance_masks>" in q and "<headdress>" not in q
     assert "LIMIT 50" in q
@@ -79,7 +82,7 @@ def test_expanded_query_lists_concepts_and_limit():
 
 
 def test_without_hierarchy_the_endpoint_walks_the_tree():
-    q = ConceptQuery(matcher=None, limit=10).query_for({"type": ["masks"]})
+    q = ConceptQuery(matcher=None, limit=10).query_for([{"type": ["masks"]}])
     assert "skos:narrower*" in q and "LIMIT 10" in q
 
 
@@ -89,27 +92,27 @@ def _alternatives(min_new=1, max_levels=3):
                                max_levels=max_levels), kb
 
 
-CONCEPTS = [{"uri": "masks", "label": "masks", "feature": "type"},
-            {"uri": "ivory_coast", "label": "ivory coast", "feature": "place"}]
+CONCEPTS = [{"uri": "masks", "label": "masks", "feature": "type", "words": ["masker"]},
+            {"uri": "ivory_coast", "label": "ivory coast", "feature": "place", "words": ["ivoorkust"]}]
 
 
-def test_one_alternative_per_feature_with_siblings_only():
+def test_one_alternative_per_word_with_siblings_only():
     alt, _ = _alternatives()
     sources = {s.id: s for s in alt.generate(CONCEPTS, main_ids={"m1", "m2"})}
-    assert set(sources) == {"broader:type", "broader:place"}
+    assert set(sources) == {"broader:masker", "broader:ivoorkust"}
     # Sibling types of masks (headdress) at the same place; never masks themselves.
-    assert sources["broader:type"].ids == ["h1"]
-    assert sources["broader:type"].concepts == [{"uri": "by_function", "label": "BY_FUNCTION"}]
+    assert sources["broader:masker"].ids == ["h1"]
+    assert sources["broader:masker"].concepts == [{"uri": "by_function", "label": "BY_FUNCTION"}]
     # Masks from a sibling place (liberia), not from ivory_coast.
-    assert sources["broader:place"].ids == ["l1", "l2"]
-    assert sources["broader:place"].label.startswith("broader place: GUINEA_COAST")
+    assert sources["broader:ivoorkust"].ids == ["l1", "l2"]
+    assert sources["broader:ivoorkust"].label.startswith("broader ivoorkust: GUINEA_COAST")
 
 
 def test_climbs_until_enough_new_objects():
     alt, _ = _alternatives(min_new=2)
     sources = {s.id: s for s in alt.generate(CONCEPTS, main_ids={"m1", "m2"})}
     # One level up gives 1 new object (h1) < 2: climb to clothing, which adds the jewellery.
-    t = sources["broader:type"]
+    t = sources["broader:masker"]
     assert t.detail["levels_up"] == 2
     assert set(t.ids) == {"h1", "j1", "j2"}
 
@@ -118,15 +121,15 @@ def test_never_climbs_to_a_top_concept():
     alt, kb = _alternatives(min_new=100)
     sources = {s.id: s for s in alt.generate(CONCEPTS, main_ids={"m1", "m2"})}
     # type: by_function, then clothing; "root" is a top concept and is never queried.
-    assert sources["broader:type"].detail["levels_up"] == 2
+    assert sources["broader:masker"].detail["levels_up"] == 2
     assert not any("<root>" in q or "<places>" in q for q in kb.queries)
 
 
 def test_single_feature_query_still_gets_an_alternative():
     alt, _ = _alternatives()
-    sources = alt.generate([{"uri": "masks", "label": "masks", "feature": "type"}],
+    sources = alt.generate([{"uri": "masks", "label": "masks", "feature": "type", "words": ["masker"]}],
                            main_ids={"m1", "m2", "l1", "l2", "s1"})
-    assert [s.id for s in sources] == ["broader:type"]
+    assert [s.id for s in sources] == ["broader:masker"]
     assert sources[0].ids == ["h1"]
 
 
@@ -137,3 +140,52 @@ def test_parent_inside_the_original_is_skipped():
     alt, _ = _alternatives()
     (source,) = alt.generate(concepts, main_ids={"m1", "m2", "l1", "l2", "s1"})
     assert [c["uri"] for c in source.concepts] == ["by_function"]
+
+
+# ── One requirement per keyword word ──────────────────────────────────────────
+
+def test_requirements_group_concepts_by_word():
+    concepts = [{"uri": "masks", "feature": "type", "words": ["masker"]},
+                {"uri": "liberia", "feature": "place", "words": ["masker"]},       # a stray place of the same word
+                {"uri": "ivory_coast", "feature": "place", "words": ["ivoorkust", "masker"]},
+                {"uri": "funeral", "feature": "context", "words": ["masker"]}]    # themes: no requirement
+    assert requirements(concepts) == {
+        "masker": {"type": ["masks"], "place": ["liberia", "ivory_coast"]},
+        "ivoorkust": {"place": ["ivory_coast"]},
+    }
+
+
+def test_without_words_each_feature_is_one_requirement():
+    concepts = [{"uri": "masks", "feature": "type"}, {"uri": "headdress", "feature": "type"},
+                {"uri": "liberia", "feature": "place"}]
+    assert requirements(concepts) == {"type": {"type": ["masks", "headdress"]}, "place": {"place": ["liberia"]}}
+
+
+def test_a_word_is_met_by_any_of_its_concepts_whatever_the_feature():
+    # "rivier": a river place or a river type, not both at once.
+    q = _qg().query_for([{"type": ["headdress"], "place": ["liberia"]}])
+    assert "UNION" in q
+    assert [r["artifact"] for r in FakeKB().execute(q)] == ["h1", "l1", "l2"]
+
+
+def test_every_word_must_hold_each_with_its_own_variables():
+    # Two type words: an object needs a type of each, not one type in both lists.
+    q = _qg().query_for([{"type": ["masks"]}, {"type": ["jewellery"]}])
+    assert "?type0" in q and "?type1" in q and "UNION" not in q
+    assert [r["artifact"] for r in FakeKB().execute(q)] == []          # no object here is both
+    q = _qg().query_for([{"type": ["masks"]}, {"type": ["clothing"]}])
+    assert [r["artifact"] for r in FakeKB().execute(q)] == ["m1", "m2", "l1", "l2", "s1"]   # masks are clothing
+    # A place word within a place word: masks or headdresses from guinea_coast, i.e. its places.
+    q = _qg().query_for([{"type": ["masks"], "place": ["liberia"]}, {"place": ["guinea_coast"]}])
+    assert [r["artifact"] for r in FakeKB().execute(q)] == ["m1", "m2", "l1", "l2"]
+
+
+def test_a_word_with_several_features_climbs_each_and_asks_for_any():
+    concepts = [{"uri": "masks", "label": "masks", "feature": "type", "words": ["x"]},
+                {"uri": "ivory_coast", "label": "ivory coast", "feature": "place", "words": ["x"]}]
+    alt, _ = _alternatives()
+    (source,) = alt.generate(concepts, main_ids={"m1", "m2"})
+    assert source.id == "broader:x" and source.feature == "type, place"
+    assert {c["uri"] for c in source.concepts} == {"by_function", "guinea_coast"}
+    # a sibling type (headdress) or a sibling place (liberia), never masks or ivory_coast themselves
+    assert source.ids == ["h1", "l1", "l2"]
