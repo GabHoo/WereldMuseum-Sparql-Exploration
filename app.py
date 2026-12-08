@@ -202,6 +202,22 @@ def search():
     })
 
 
+@app.route("/concepts")
+def concepts_for():
+    """
+    The concepts ?keywords= match, before the search runs (milliseconds: the
+    thesaurus files). The page shows them at once, and warns when the search
+    will look words up in every record of the collection, which takes about
+    40 s (modules/text_query/). Returns {concepts, whole_collection: [words]}.
+    """
+    keywords = (request.args.get("keywords") or "").strip()
+    if not keywords:
+        return jsonify({"concepts": [], "whole_collection": []})
+    text_query = MODULES.get("text_query")
+    whole = text_query.whole_collection_words(keywords) if text_query else []
+    return jsonify({"concepts": MODULES["query_generation"].match_concepts(keywords), "whole_collection": whole})
+
+
 @app.route("/feed/next", methods=["POST"])
 def feed_next():
     """
@@ -421,6 +437,8 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
       - keywords that match only themes give it nothing to search on; the
         theme query can still find objects that depict them
         (detail["skipped"]);
+      - keywords that match no concept at all ("angst"): the text query
+        looks them up in every record of the collection (detail["skipped"]);
       - the endpoint may give up after about a minute, e.g. when theme words
         add many types (detail["error"]).
     Only when the other queries find nothing either is the reason raised.
@@ -437,7 +455,7 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
     try:
         sparql = qg.convert(keywords, {})
     except ValueError as exc:   # no type, place or material to search on
-        if not themes:
+        if not themes and not (text_query and text_query.whole_collection_words(keywords)):
             raise
         sparql, main_skipped = "", exc
     pool_cache = MODULES.get("pool_cache")
@@ -514,7 +532,15 @@ def _search_notes(keywords: str, sources: list) -> list[str]:
     """
     notes = []
     main = sources[0]
-    if main.detail.get("skipped"):
+    whole = next((src for src in sources if src.id == TEXT and src.detail.get("whole_collection")), None)
+    if whole:
+        words = ", ".join(whole.detail["words"])
+        notes.append(f"{words}: not in the museum's thesaurus, so your search can't ask for it. Instead, the feed "
+                     f"shows objects whose title or description uses the word, from the whole collection "
+                     f"({len(whole.ids)} found).")
+    if main.detail.get("skipped") and whole:
+        pass   # said above
+    elif main.detail.get("skipped"):
         notes.append("Your keywords matched only themes, which no object has as its type, so your "
                      "search did not run: the feed shows objects that depict them.")
     elif main.detail.get("error"):

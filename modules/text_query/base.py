@@ -25,6 +25,14 @@ class TextQuery(ABC):
         the search.
         """
 
+    def whole_collection_words(self, keywords: str) -> list[str]:
+        """
+        The words generate() will look up in every record of the collection
+        (slow: ~40 s), so the page can warn before the search runs, and the
+        search goes on when they match no concept. [] by default.
+        """
+        return []
+
     def explain_skip(self, keywords: str) -> str | None:
         """
         Why generate() returned None for these keywords, as one sentence the

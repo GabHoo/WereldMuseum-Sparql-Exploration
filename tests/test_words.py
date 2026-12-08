@@ -57,9 +57,23 @@ def test_matcher_uses_the_rule(tmp_path):
         "c1,rouwritueel,,\n"
         "c2,kleding vervaardigd voor vrouwen,,\n"
         "c3,Grouw,,\n"
-        "c4,dansmaskers,,\n",
+        "c4,dansmaskers,,\n"
+        "c5,maskers (kleding),,\n"
+        "c6,vaartuigen voor de visserij,,visvangst\n",
         encoding="utf-8",
     )
     matcher = ThesaurusMatcher(thesaurus_files=[str(csv)])
     assert [c["uri"] for c in matcher.match("rouw")] == ["c1"]
-    assert [c["uri"] for c in matcher.match("masker")] == ["c4"]
+    assert [c["uri"] for c in matcher.match("masker")] == ["c4", "c5"]   # inside "dansmaskers" too
+
+
+def test_a_word_only_inside_other_words_is_not_in_the_thesaurus(tmp_path):
+    csv = tmp_path / "thesaurus.csv"
+    csv.write_text("concept,prefLabel,broad,altLabels\n"
+                   "c1,vaartuigen voor de visserij,,visvangst\n"
+                   "c2,ontvangstruimten,,\n", encoding="utf-8")
+    assert ThesaurusMatcher(thesaurus_files=[str(csv)]).match("angst") == []
+
+
+def test_regex_for_at_a_word_start():
+    assert regex_for(["angst", "rouw"], word_start=True) == "(^|\\\\W)angst|(^|\\\\W)rouw"

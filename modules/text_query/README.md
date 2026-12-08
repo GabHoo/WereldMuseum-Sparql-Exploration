@@ -9,6 +9,7 @@ The main query ("your search", q₀) finds the objects that the museum *catalogu
 | `Oceanië, rouw, familie` | place: Oceanië | rouw, familie | objects from Oceania whose record mentions mourning or family |
 | `Suriname` | place: Suriname | — | no text query: nothing to look for |
 | `amuletten, rouw` | — | amulet, rouw | no text query: nowhere to look (see "Why a place or material is required"); the page says so above the feed |
+| `angst` | — (the whole collection) | angst, at a word start | 341 objects whose title or description uses *angst*, *angstig*, *angstaanjagend*: "a shield painted to frighten the opponent", "an amulet to drive away fear". *angst* is not in the thesaurus (see the exception below) |
 
 ## Why it exists
 
@@ -39,6 +40,12 @@ The text query keeps your **places and materials** as constraints. Your **other 
 ### Why a place or material is required
 
 Without one, the query would read the text of the whole collection. For one theme, the regex words of the evaluation matched 5,221–21,124 objects, and counting them took about 40 s. That is close to the endpoint's 57 s limit, and with a `LIMIT` the endpoint returns an arbitrary 1,000 objects in its own storage order, not the most relevant. So keywords without a place or material get no text query; your search runs as before.
+
+**One exception: words that are not in the thesaurus.** A word that matches no concept at all (*angst*; the matcher's rule in `modules/concept_matching/README.md`) gives your search nothing to ask for, so without a place or material it would not be searched anywhere. Such words are looked up in every record of the collection:
+- **only at the start of a word:** *angst* finds 341 objects (*angst*, *angstig*, *angstaanjagend*); anywhere in a word it would find 2,977, mostly *vangst* and *ontvangst*. It is not faster: the endpoint reads every title and description either way;
+- **it takes about 40 s** the first time (52 s right after a server start), instant when repeated (the endpoint caches it). The endpoint has no text index that could make it faster (checked 8 December 2026). So as soon as you search, the page says which words are looked up in every record and that it takes about a minute (`GET /concepts`, before the results);
+- **above the feed** a note says what the feed shows: objects whose title or description uses the word, from the whole collection;
+- your other keywords stay with your search: in *angst, masker*, your search asks for masks, and only *angst* is looked up in every record.
 
 ## Which keywords are words
 

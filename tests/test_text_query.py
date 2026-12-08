@@ -90,8 +90,21 @@ def test_no_text_query_without_words_or_without_a_place(tmp_path):
     kb = FakeKB()
     q = _query(tmp_path, kb)
     assert q.generate("Suriname") is None           # nothing to look for
-    assert q.generate("amuletten, rouw") is None    # nowhere to look: the whole collection is too big
+    assert q.generate("amuletten") is None          # nowhere to look: the whole collection is too big
     assert kb.queries == []
+
+
+def test_words_not_in_the_thesaurus_are_looked_up_in_every_record(tmp_path):
+    # "rouw" matches no concept: without a place, it is looked up in the whole
+    # collection, at a word start; "amuletten" (a type) is left to your search.
+    kb = FakeKB(rows=[{"artifact": "o1"}])
+    q = _query(tmp_path, kb)
+    assert q.whole_collection_words("amuletten, rouw") == ["rouw"]
+    assert q.whole_collection_words("amuletten, rouw, Suriname") == []   # a place: the usual text query
+    src = q.generate("amuletten, rouw")
+    assert src.ids == ["o1"] and src.detail == {"words": ["rouw"], "whole_collection": True}
+    assert src.label == "your words in every record: rouw"
+    assert "VALUES" not in kb.queries[0] and '"(^|\\\\W)rouw"' in kb.queries[0]
 
 
 def test_a_failing_query_is_skipped(tmp_path):
@@ -101,8 +114,9 @@ def test_a_failing_query_is_skipped(tmp_path):
 def test_explain_skip_says_why_there_was_no_text_query(tmp_path):
     q = _query(tmp_path, FakeKB(fail=True))
     assert q.explain_skip("Suriname") is None                    # nothing to look for: nothing to tell
-    note = q.explain_skip("amuletten, rouw")
-    assert "amulet, rouw" in note and "add a place or material" in note
+    note = q.explain_skip("amuletten")
+    assert "amulet" in note and "add a place or material" in note
+    assert "every record" in q.explain_skip("amuletten, rouw")     # the whole-collection lookup failed
     assert "failed" in q.explain_skip("amuletten, Suriname")     # words and a place: the query failed
 
 

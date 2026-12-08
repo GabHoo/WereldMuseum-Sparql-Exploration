@@ -26,6 +26,7 @@ In short: **the matcher finds every concept whose label contains one of your wor
 2. **Match each word against every label**, the Dutch preferred label and the alternative labels (some English). A label matches when it *contains* the word:
    - words of 5 or more letters anywhere: *masker* matches *dansmaskers*;
    - shorter words only at the start of a word: *rouw* matches *rouwritueel* but not *kleding vervaardigd voor vrouwen* or the place *Grouw*; *mali* matches *Mali* but not *Somalië*.
+   - **A word that starts no word in any matched label is not in the thesaurus** and gets no concepts. *angst* (fear) is only inside other words: *visvangst*, *ontvangstruimten* and *Overgangstijd* (fishing vessels, reception rooms and two Egyptian periods). The text query then looks it up in the records instead ([`modules/text_query/`](../text_query/README.md)). Of 52 test words with matches, only *angst* was caught: a real word always starts a word somewhere, e.g. *masker* in *maskers (kleding)*.
 3. **Keep every match, except one below an umbrella of the same word.** *masker* gives *maskers (kleding)* (its dance masks, face masks, … are below it), *maskers (beeldhouwwerk)*, *gasmaskers* and six more. A stray match stays, visible as a concept chip.
 4. **Classify every concept by its top category**, walking up the thesaurus files (every parent of a concept is kept; only the top's label counts). A concept that is not in the files is looked up on the endpoint (`skos:broader*`). Same results as the endpoint for all 22,967 concepts:
 

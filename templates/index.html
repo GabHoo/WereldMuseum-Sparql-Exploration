@@ -249,6 +249,13 @@
       padding: 2px 10px;
     }
 
+    /* Before a slow search: which words are looked up in every record, and that it takes a while. */
+    .concept-wait {
+      flex-basis: 100%;
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      font-style: italic;
+    }
     .concept-searching {
       color: var(--text-muted);
       font-size: 0.75rem;
@@ -1887,6 +1894,8 @@
     statusMsg.textContent = 'Searching… new keywords take 10–20 s the first time';
     poolSection.classList.add('searching');   // the previous results stay, dimmed, until there are new ones
     showConceptsLoading();
+    const thisSearch = ++searchCount;
+    previewConcepts(inputs.keywords, thisSearch);
 
     try {
       let r, d = {};
@@ -1939,6 +1948,32 @@
       updateStatus();
     }
     maybeLoadMore();
+  }
+
+  // While the search runs: its concepts at once (GET /concepts, from the
+  // thesaurus files), and a warning when words that are not in the
+  // thesaurus will be looked up in every record of the collection (~40 s).
+  // Only for the search still running; its own result replaces them.
+  let searchCount = 0;
+  async function previewConcepts(keywords, thisSearch) {
+    let d;
+    try {
+      const r = await fetch('/concepts?keywords=' + encodeURIComponent(keywords));
+      if (!r.ok) return;
+      d = await r.json();
+    } catch (_) { return; }
+    if (thisSearch !== searchCount || !loading) return;
+    if (d.concepts?.length) renderConcepts(d.concepts);
+    else conceptTags.innerHTML = '';
+    if (d.whole_collection?.length) {
+      const words = d.whole_collection.join(', ');
+      conceptTags.appendChild(el('div', 'concept-wait',
+        `${words}: not in the museum's thesaurus, so it is looked up in the title and description of ` +
+        'every object in the collection. This takes about a minute.'));
+      statusMsg.textContent = `Searching… looking up ${words} in every record takes about a minute`;
+    }
+    conceptTags.appendChild(el('span', 'concept-searching', 'Searching'));
+    conceptTags.hidden = false;
   }
 
   function showSearchError(msg) {

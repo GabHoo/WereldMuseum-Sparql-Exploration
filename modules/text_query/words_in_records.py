@@ -15,9 +15,11 @@ Steps:
      its own with the ConceptMatcher. A word whose concepts are mostly
      places or materials is a *constraint*; every other word, whether it
      matched type concepts or nothing at all, is a *word to look for*.
-  2. No word to look for, or no constraint: no text query (without a place
-     or material it would search the whole collection: 5,000–21,000 matches
-     and ~40 s for one theme).
+  2. No word to look for: no text query. No constraint: the query would
+     read the text of the whole collection (~40 s, whatever the words), so
+     only the words that are not in the thesaurus are looked up there, at a
+     word start ("angst": 341 objects, not the 2,977 with "vangst" or
+     "ontvangst"); without such words, no text query.
   3. The query: the constraint words as q0 asks for them (each word, or
      words of the same kind together, is a requirement: "Suriname, hout"
      wood AND Suriname, "Japan, China" either), their concepts expanded
@@ -99,19 +101,35 @@ class WordsInRecords(TextQuery):
             limit=self.limit,
         )
 
+    def unknown_words(self, keywords: str) -> list[str]:
+        """The stems of the keyword words that matched no concept at all:
+        not in the thesaurus ("angst")."""
+        return list(dict.fromkeys(stem(w) for w in split_words(keywords) if not self._matcher.match(w)))
+
+    def whole_collection_words(self, keywords: str) -> list[str]:
+        """The words generate() looks up in every record of the collection
+        (step 2): the unknown words, when there is no place or material to
+        search within. The page warns that this takes about 40 s."""
+        words, constraints = self.split(keywords)
+        return [] if not words or constraints else self.unknown_words(keywords)
+
     def generate(self, keywords: str) -> Source | None:
         try:
             words, constraints = self.split(keywords)
-            if not words or not constraints:
+            whole = [] if not words or constraints else self.unknown_words(keywords)
+            if not words or not (constraints or whole):
                 log.info("No text query for %r: %s", keywords,
                          "no word to look for" if not words else "no place or material to search within")
                 return None
-            sparql = self.query(words, constraints)
+            sparql = self.query(words, constraints) if constraints else self.query_everywhere(whole)
             rows = self._kb.execute(sparql)
         except Exception:
             log.exception("Text query for %r failed; skipped", keywords)
             return None
         ids = list(dict.fromkeys(r["artifact"] for r in rows if r.get("artifact")))
+        if whole:
+            return Source(id=TEXT, label=f"your words in every record: {', '.join(whole)}", sparql=sparql,
+                          ids=ids, side=MAIN_SIDE, detail={"words": whole, "whole_collection": True})
         return Source(
             id=TEXT,
             label=f"your words in the records: {', '.join(words)}",
@@ -120,6 +138,17 @@ class WordsInRecords(TextQuery):
             side=MAIN_SIDE,
             concepts=[{"uri": c["uri"], "label": c["label"]} for c in constraints],
             detail={"words": words},
+        )
+
+    def query_everywhere(self, words: list) -> str:
+        """The find query over the whole collection: a title or description
+        with one of the words at a word start (step 2)."""
+        return _QUERY.format(
+            prefixes=self._prefixes,
+            constraints="",
+            texts="\n  UNION\n  ".join("{ " + p + " }" for p in self._text_patterns),
+            regex=regex_for(words, word_start=True),
+            limit=self.limit,
         )
 
     def explain_skip(self, keywords: str) -> str | None:
@@ -131,6 +160,10 @@ class WordsInRecords(TextQuery):
             return "Looking up your words in the records failed."
         if not words:
             return None   # every keyword is a place or material: nothing to look up
+        whole = [] if constraints else self.unknown_words(keywords)
+        if whole:
+            return (f"Looking up {', '.join(whole)} in every record of the collection failed "
+                    "(the collection gives up after about a minute); try again, or add a place or material.")
         if not constraints:
             return (f"Your words ({', '.join(words)}) were not looked up in the records: "
                     "add a place or material to search within.")

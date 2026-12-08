@@ -18,6 +18,12 @@ of a word, because short words hide inside longer ones:
     "graf"  matches  "grafbeeld", "graf"                 not "fotografie"
     "mali"  matches  "Mali"                              not "Somalië"
 
+A word that is in no label at a word start (only inside other words) is
+not in the thesaurus: "angst" (fear) is only inside "visvangst",
+"ontvangstruimten" and "overgangstijd". The matcher gives it no concepts,
+and the text query looks it up at a word start only (word_start in
+regex_for), so it finds "angst", "angstig", "angstaanjagend", not "vangst".
+
 Stems (text query only). Thesaurus labels and keywords are usually plural,
 records often singular, so the text query looks for a simple stem: a Dutch
 plural ending is cut off ("amuletten" → "amulet", "maskers" → "masker",
@@ -47,6 +53,11 @@ def word_matcher(word: str) -> Callable[[str], bool]:
     return lambda text: pattern.search(text) is not None
 
 
+def at_word_start(word: str, text: str) -> bool:
+    """Whether `word` begins a word somewhere in `text` (case-insensitive)."""
+    return re.search(r"(?<!\w)" + re.escape(word), text, re.IGNORECASE) is not None
+
+
 def stem(word: str) -> str:
     """The word without a Dutch plural ending: -en (and a doubled consonant
     before it) or -s. Short words are left alone."""
@@ -60,17 +71,18 @@ def stem(word: str) -> str:
     return w
 
 
-def regex_for(words: list[str]) -> str:
+def regex_for(words: list[str], word_start: bool = False) -> str:
     """
     One XPath regular expression (SPARQL REGEX, used with the "i" flag) that
     matches any of `words` under the rule above, escaped for a SPARQL string
-    literal. Characters other than letters, digits and hyphens are dropped
-    from each word, so a keyword can never change the query.
+    literal; with word_start, every word only at a word start. Characters
+    other than letters, digits and hyphens are dropped from each word, so a
+    keyword can never change the query.
     """
     parts = []
     for word in words:
         clean = re.sub(r"[^\w\-]", "", word.lower())
         if not clean:
             continue
-        parts.append(clean if len(clean) >= MIN_ANYWHERE else r"(^|\W)" + clean)
+        parts.append(clean if len(clean) >= MIN_ANYWHERE and not word_start else r"(^|\W)" + clean)
     return "|".join(parts).replace("\\", "\\\\")
