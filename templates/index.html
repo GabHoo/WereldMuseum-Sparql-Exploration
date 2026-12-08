@@ -1124,7 +1124,7 @@
   let feedbackAtLastChunk = '';   // kept / negative ids when the previous chunk was fetched
   let selected       = [];   // accumulated yes-picks — persists across searches
   let negatives      = [];   // items marked not relevant (the × on a card) — persists across searches
-  let currentConcepts = [];  // concepts from /search: [{label, uri, feature, words, removed, removable}]
+  let currentConcepts = [];  // concepts from /search: [{label, uri, feature, words, removed, excluded, removable, last}]
   let meta     = { query: '', sparql: '', exhibition_theme: '' };
 
   function isKept(id)   { return selected.some(s => s.id === id); }
@@ -1430,7 +1430,8 @@
 
   // The server no longer has this search (e.g. its session files were
   // deleted): run it again with the same inputs and seed, which gives the
-  // same pool. The cards already shown stay; seenIds keeps them from returning.
+  // same pool, except that removed concepts are now left out of its queries.
+  // The cards already shown stay; seenIds keeps them from returning.
   async function rerunSearch() {
     if (!searchInputs) return false;
     statusMsg.textContent = 'Running the search again…';
@@ -1445,6 +1446,10 @@
     searchId = d.search_id;
     meta.search_id = d.search_id;
     candidateCount = d.candidates;
+    currentConcepts = d.concepts || currentConcepts;
+    sources = d.sources || sources;
+    renderConcepts(currentConcepts);
+    renderSources();
     return true;
   }
 
@@ -1730,12 +1735,13 @@
   const CONCEPT_LINES = 2;
   let conceptsOpen = false;   // the whole list is shown; a new search folds it again
 
-  const SEARCHED_FEATURES = ['type', 'place', 'material'];
 
   // A concept chip: its label links to the concept. A type, place or
-  // material can be removed (×) unless it is the last one left for its
-  // keyword, and put back (↺) once removed (removeConcept).
-  function conceptChip(c) {
+  // material can be removed (×) and put back (↺): by hiding the objects
+  // catalogued under it (removeConcept), or, when it is the last concept
+  // left for its keyword, by searching again without it (searchAgain).
+  // active false: no buttons (while the search runs, or when it failed).
+  function conceptChip(c, active = true) {
     const chip = el('span', 'concept-chip' + (c.removed ? ' removed' : ''));
     const link = el('a', 'concept-link', c.label);
     link.href = c.uri;
@@ -1743,19 +1749,45 @@
     link.rel = 'noopener';
     link.title = `${c.feature}: ${c.uri}`;
     chip.appendChild(link);
-    if (c.removed || c.removable) {
-      const x = el('button', 'concept-x', c.removed ? '↺' : '×');
-      x.type = 'button';
-      x.title = c.removed
-        ? 'Put back: the objects it brought return to the pool'
-        : 'Remove: hide the objects catalogued under it (unless also under another concept of its keyword)';
-      x.addEventListener('click', () => removeConcept(c.uri, !!c.removed));
-      chip.appendChild(x);
-    } else if (searchId && SEARCHED_FEATURES.includes(c.feature) && 'removable' in c) {
-      link.title += '\nThe last concept left for its keyword: to search without it, '
-                  + 'take the word out of your keywords and search again.';
+    if (!active) return chip;
+    let sign, title, act;
+    if (c.excluded) {
+      sign = '↺';
+      title = 'Put back: search again with it';
+      act = () => searchAgain(c.uri, false);
+    } else if (c.removed) {
+      sign = '↺';
+      title = 'Put back: the objects it brought return to the pool';
+      act = () => removeConcept(c.uri, true);
+    } else if (c.removable) {
+      sign = '×';
+      title = 'Remove: hide the objects catalogued under it (unless also under another concept of its keyword)';
+      act = () => removeConcept(c.uri, false);
+    } else if (c.last) {
+      sign = '×';
+      title = 'Remove: it is the last concept of its keyword, so your search runs again without it, and the '
+            + 'word is looked up in the titles and descriptions of the objects instead (in the whole '
+            + 'collection when you gave no place or material: that takes about a minute)';
+      act = () => searchAgain(c.uri, true);
+    } else {
+      return chip;   // a theme
     }
+    const x = el('button', 'concept-x', sign);
+    x.type = 'button';
+    x.title = title;
+    x.addEventListener('click', act);
+    chip.appendChild(x);
     return chip;
+  }
+
+  // Remove the last concept of a keyword, or put back a concept removed
+  // that way: the shown search runs again, and the server leaves every
+  // removed concept out of its queries (POST /search, removed).
+  function searchAgain(uri, remove) {
+    if (conceptBusy) return;
+    const removed = currentConcepts.filter(c => c.removed && c.uri !== uri).map(c => c.uri);
+    if (remove) removed.push(uri);
+    doSearch({ removed });
   }
 
   // Remove a concept, or put it back (restore), without searching again:
@@ -1774,8 +1806,12 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ search_id: searchId, uri, restore }),
       });
-      let r = await post();
-      if (r.status === 410 && await rerunSearch()) r = await post();
+      const r = await post();
+      if (r.status === 410) {   // the server no longer has this search: run it again without them
+        conceptBusy = false;
+        searchAgain(uri, !restore);
+        return;
+      }
       let d = {};
       try { d = await r.json(); } catch (_) { /* not JSON */ }
       if (!r.ok) throw new Error(d.error || `Could not change the concepts (HTTP ${r.status}).`);
@@ -1818,7 +1854,7 @@
   // when there are several): a word is met by any of its concepts (words of
   // the same kind by any of theirs). Concepts without words (another
   // matcher) form one group without a word.
-  function renderConcepts(concepts) {
+  function renderConcepts(concepts, active = true) {
     conceptTags.innerHTML = '';
     if (!concepts || concepts.length === 0) {
       conceptTags.hidden = true;
@@ -1836,7 +1872,7 @@
     for (const [word, group] of groups) {
       if (word) list.appendChild(el('span', 'concept-word', group.length > 1 ? `${word} (${group.length}):` : `${word}:`));
       group.forEach((c, i) => {
-        const chip = conceptChip(c);
+        const chip = conceptChip(c, active);
         chip.hidden = !conceptsOpen && i >= CONCEPTS_SHOWN;
         list.appendChild(chip);
       });
@@ -1845,7 +1881,7 @@
     more.type = 'button';
     more.addEventListener('click', () => {
       conceptsOpen = !conceptsOpen;
-      renderConcepts(concepts);
+      renderConcepts(concepts, active);
     });
     conceptTags.appendChild(list);
     conceptTags.appendChild(more);
@@ -1880,22 +1916,27 @@
   window.addEventListener('resize', fitConcepts);
 
   /* ── Search ─────────────────────────────────────────────────────────── */
-  async function doSearch() {
-    const inputs = {
+  // A search: the keywords as typed (the Search button), or the shown
+  // search again without the concepts in again.removed (searchAgain).
+  async function doSearch(again) {
+    const inputs = again ? searchInputs : {
       keywords:    keywordInput.value.trim(),
       description: themeInput.value.trim(),
       surprise:    Number(surpriseInput.value),
     };
-    if (!inputs.keywords) return;
+    if (!inputs?.keywords) return;
+    const removed = again ? again.removed : [];
     clearErr();
-    conceptsOpen = false;
-    statsOpen.clear();
+    if (!again) {
+      conceptsOpen = false;
+      statsOpen.clear();
+    }
     loading = true;   // no feed requests while the search runs
-    statusMsg.textContent = 'Searching… new keywords take 10–20 s the first time';
+    statusMsg.textContent = again ? 'Searching again…' : 'Searching… new keywords take 10–20 s the first time';
     poolSection.classList.add('searching');   // the previous results stay, dimmed, until there are new ones
     showConceptsLoading();
     const thisSearch = ++searchCount;
-    previewConcepts(inputs.keywords, thisSearch);
+    previewConcepts(inputs.keywords, removed, thisSearch);
 
     try {
       let r, d = {};
@@ -1903,13 +1944,17 @@
         r = await fetch('/search', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...inputs, n: N }),
+          body: JSON.stringify({ ...inputs, n: N, removed, ...(again ? { seed: searchSeed } : {}) }),
         });
       } catch (_) {
         throw new Error('Could not reach the server. Is it still running?');
       }
       try { d = await r.json(); } catch (_) { /* not JSON, e.g. a proxy's error page */ }
-      renderConcepts(d.concepts || []);
+      if (thisSearch !== searchCount) return;   // a newer search runs: only its result counts
+      // A search run again that failed keeps the shown search's chips, so a
+      // concept can be put back.
+      if (!r.ok && again) renderConcepts(currentConcepts);
+      else renderConcepts(d.concepts || [], r.ok);
       if (!r.ok) throw new Error(d.error || `The search failed (HTTP ${r.status}).`);
 
       // A new search: a new feed. The selection and negatives stay.
@@ -1941,34 +1986,43 @@
     } catch (e) {
       // At the top, where the concepts would be. The previous search's
       // results stay as they were.
-      showSearchError(e.message);
+      if (thisSearch === searchCount) showSearchError(e.message);
     } finally {
-      poolSection.classList.remove('searching');
-      loading = false;
-      updateStatus();
+      if (thisSearch === searchCount) {
+        poolSection.classList.remove('searching');
+        loading = false;
+        updateStatus();
+      }
     }
-    maybeLoadMore();
+    if (thisSearch === searchCount) maybeLoadMore();
   }
 
-  // While the search runs: its concepts at once (GET /concepts, from the
-  // thesaurus files), and a warning when words that are not in the
-  // thesaurus will be looked up in every record of the collection (~40 s).
-  // Only for the search still running; its own result replaces them.
+  // While the search runs: its concepts at once (POST /concepts, from the
+  // thesaurus files; the removed ones struck through), and a warning when
+  // words without concepts will be looked up in every record of the
+  // collection (~40 s). Only for the search still running; its own result
+  // replaces them.
   let searchCount = 0;
-  async function previewConcepts(keywords, thisSearch) {
+  async function previewConcepts(keywords, removed, thisSearch) {
     let d;
     try {
-      const r = await fetch('/concepts?keywords=' + encodeURIComponent(keywords));
+      const r = await fetch('/concepts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keywords, removed }),
+      });
       if (!r.ok) return;
       d = await r.json();
     } catch (_) { return; }
     if (thisSearch !== searchCount || !loading) return;
-    if (d.concepts?.length) renderConcepts(d.concepts);
+    if (d.concepts?.length) renderConcepts(d.concepts, false);
     else conceptTags.innerHTML = '';
     if (d.whole_collection?.length) {
       const words = d.whole_collection.join(', ');
+      const why = removed.length ? "no concept left (you removed them, or the museum's thesaurus has none)"
+                                 : "not in the museum's thesaurus";
       conceptTags.appendChild(el('div', 'concept-wait',
-        `${words}: not in the museum's thesaurus, so it is looked up in the title and description of ` +
+        `${words}: ${why}, so it is looked up in the title and description of ` +
         'every object in the collection. This takes about a minute.'));
       statusMsg.textContent = `Searching… looking up ${words} in every record takes about a minute`;
     }

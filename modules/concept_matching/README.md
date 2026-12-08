@@ -76,7 +76,7 @@ Also:
 
 ## Removing a concept chip
 
-The matcher keeps stray matches on purpose, so the curator can see them and take them out. A × on a concept chip removes that concept **without searching again**: no query is run or changed.
+The matcher keeps stray matches on purpose, so the curator can see them and take them out. A × on a concept chip removes that concept. Usually this happens **without searching again**: no query is run or changed, and the objects the concept brought in are hidden. The last concept left for a keyword is the exception: removing it runs the search again ([below](#the-last-concept-of-a-keyword-searching-again)).
 
 **What disappears:** the objects catalogued under the removed concept (their type, place or material is that concept or below it), whichever query found them, **unless** they are also catalogued under another concept of the same keyword. They leave the feed (except the ones you kept), the next batches, the counts, the stats and the map. ↺ puts the concept back, and its objects return to the pool (cards already shown don't come back).
 
@@ -87,14 +87,20 @@ The matcher keeps stray matches on purpose, so the curator can see them and take
 
 *java* has strays too: *Ontong Java* (an atoll in the Solomon Islands) and the material *kapok*.
 
-**What can't be removed:**
-- **The last concept left for a keyword.** Removing it would hide nearly everything the search found for that word. To search without the word, take it out of your keywords and search again. *masker, Ivoorkust*: *Ivoorkust* has no ×.
-- **Themes.** The pool doesn't record what each object depicts, so the page can't tell which objects a theme brought in.
+**What can't be removed:** themes. The pool doesn't record what each object depicts, so the page can't tell which objects a theme brought in.
 
 **What stays** (`modules/concept_removal.py`):
 - an object also catalogued under another concept of the same keyword: a kris hilt of crystal glass is still a kris hilt. Keywords of the same kind count together: in *masker, hoofdtooi*, a sculpted mask that is also a headdress stays;
 - what a broader alternative found by *climbing* from the removed concept: those objects are catalogued under its siblings, not under the concept itself. Only concepts count, not queries. The alternative's label stays as it was too;
 - what the search's limit of 1,000 objects cut off doesn't come back; searching again without the concept would find it.
+
+### The last concept of a keyword: searching again
+
+Hiding the objects of a keyword's last concept would empty the feed for that word. So its × runs your search again, without that concept. The word then has no concept left, and is treated like a word that matched nothing (`modules/text_query/README.md`): its letters are looked up in the objects' titles and descriptions instead. With a place or material in your keywords, only the records from there are searched. Without one, every record of the collection is searched, which takes about a minute; the page warns about the wait.
+
+Example, *angst* (fear): it matches five concepts, all strays found inside other words: *ontvangstruimten* (reception rooms), two fishing and hunting types (*visvangst*) and two periods (through their other name, *Overgangstijd*). Remove four of them with their ×: the feed empties, since every object was catalogued under one of them. Remove the fifth: the search runs again, and finds the 341 objects whose title or description uses *angst*, *angstig* or *angstaanjagend* (8 December 2026).
+
+When the search runs again, every concept you removed before is left out of it too. ↺ on any of them runs the search again with that concept put back.
 
 ## Surprises to know about
 

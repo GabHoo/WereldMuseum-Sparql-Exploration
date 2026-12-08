@@ -1,10 +1,14 @@
 """
-Tests for removing a concept chip without searching again
-(modules/concept_removal.py and the session's hidden objects).
+Tests for removing a concept chip (modules/concept_removal.py): by hiding
+objects (the session's hidden objects), or, for the last concept of a
+keyword, by searching again without it (excluded).
 
 Run: python -m pytest tests/
 """
-from modules.concept_removal import concept_states, hidden_ids, removable
+import pytest
+
+from modules.concept_removal import concept_states, hidden_ids, last_ones, removable, without
+from modules.query_generation.concept_query import ConceptQuery
 from modules.query_generation.concept_query import requirements
 from modules.search_session import SearchSession, SessionStore
 from tests.test_alternative_queries import FakeHierarchy
@@ -23,11 +27,38 @@ def _item(oid, sources, types=(), places=()):
             "properties": {"type_uris": list(types), "place_uris": list(places)}}
 
 
-def test_the_last_concept_of_a_word_cannot_be_removed():
+def test_the_last_concept_of_a_word_is_removed_by_searching_again():
     assert removable(SEARCH, []) == {"masks", "photo_masks"}       # ivory_coast is ivoorkust's only one
+    assert last_ones(SEARCH, []) == {"ivory_coast"}
     assert removable(SEARCH, ["photo_masks"]) == set()             # masks is now masker's last
+    assert last_ones(SEARCH, ["photo_masks"]) == {"masks", "ivory_coast"}
     states = {c["uri"]: c for c in concept_states(SEARCH, ["photo_masks"])}
-    assert states["photo_masks"]["removed"] and not states["masks"]["removable"]
+    assert states["photo_masks"]["removed"] and not states["photo_masks"]["excluded"]
+    assert not states["masks"]["removable"] and states["masks"]["last"]
+
+
+def test_excluded_concepts_count_as_removed():
+    # masks was removed by searching again; photo_masks is then masker's last.
+    states = {c["uri"]: c for c in concept_states(SEARCH, [], ["masks"])}
+    assert states["masks"]["removed"] and states["masks"]["excluded"]
+    assert not states["masks"]["removable"] and not states["masks"]["last"]
+    assert states["photo_masks"]["last"] and not states["photo_masks"]["removable"]
+    assert not states["masquerade"]["last"] and not states["masquerade"]["removable"]   # a theme
+    assert [c["uri"] for c in without(SEARCH, ["masks"])] == ["photo_masks", "ivory_coast", "masquerade"]
+
+
+class _Matcher:
+    def match(self, text):
+        return [MASKS, PHOTO, COAST]
+
+
+def test_the_find_query_leaves_excluded_concepts_out():
+    qg = ConceptQuery(matcher=_Matcher(), hierarchy=FakeHierarchy(), limit=10)
+    assert "photo_masks" in qg.convert("masker, ivoorkust", {})
+    sparql = qg.convert("masker, ivoorkust", {"excluded": ["photo_masks"]})
+    assert "photo_masks" not in sparql and "masks" in sparql
+    with pytest.raises(ValueError):
+        qg.convert("masker, ivoorkust", {"excluded": ["masks", "photo_masks", "ivory_coast"]})
 
 
 def test_themes_are_never_removable():
@@ -71,3 +102,7 @@ def test_the_session_leaves_hidden_objects_out_and_saves_them(tmp_path):
     store.put(s)
     again = SessionStore(str(tmp_path)).get(s.id)
     assert again.hidden == {"o1"} and again.removed == ["photo_masks"] and again.searched == SEARCHED
+    assert again.excluded == []
+    s.excluded = ["ivory_coast"]
+    store.save(s)
+    assert SessionStore(str(tmp_path)).get(s.id).excluded == ["ivory_coast"]

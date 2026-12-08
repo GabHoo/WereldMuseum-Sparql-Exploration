@@ -17,7 +17,7 @@ from modules import map_layout
 from modules.alternative_queries.base import MAIN, MAIN_SIDE, THEME, Source
 from modules.artifact import Artifact
 from modules.base import ChatModelError, SelectionHistory
-from modules.concept_removal import concept_states, hidden_ids, removable
+from modules.concept_removal import SEARCHED_FEATURES, concept_states, hidden_ids, removable, without
 from modules.embedding.service import DISPLAYED, FEEDBACK, POOL
 from modules.sampling import sample_order
 from modules.search_session import SearchSession
@@ -114,8 +114,12 @@ def search():
     queries failed, found nothing or did not run. The browser keeps
     search_id and the cards; /feed/next serves the following chunks.
 
-    removed (optional): concept URIs to remove right away, when the page runs
-    a search again after its session expired (/concepts/remove).
+    removed (optional): concept URIs the curator removed, left out of every
+    query (excluded, modules/concept_removal.py): the page searches again
+    with them when the last concept of a keyword is removed, when a concept
+    left out this way is put back, and when a session expired. A keyword
+    word left without concepts is looked up in the records
+    (modules/text_query/).
     """
     data = request.get_json(silent=True) or {}
     keywords = (data.get("keywords") or "").strip()
@@ -138,11 +142,12 @@ def search():
     qg = MODULES["query_generation"]
     concepts       = qg.match_concepts(keywords)
     query_features = qg.get_query_features(keywords)
+    excluded = _excluded(data.get("removed"), concepts)
     try:
-        sparql, sources, artifacts = _retrieve(keywords, surprise, lap)
+        sparql, sources, artifacts = _retrieve(keywords, surprise, lap, excluded)
     except Exception as exc:
         # SPARQL or fetch errors are shown to the curator with the matched concepts.
-        return jsonify({"error": str(exc), "concepts": concepts}), 500
+        return jsonify({"error": str(exc), "concepts": concept_states(concepts, [], excluded)}), 500
     items = _build_pool(artifacts)
     order = _score_and_sample(items, sources, description or keywords, surprise, seed, lap)
 
@@ -152,16 +157,14 @@ def search():
         seed=seed, concepts=concepts, sources=[], items={item["id"]: item for item in items},
         order=order, n_working=min(config.WORKING_POOL_SIZE, len(order)),
         sparql=sparql, query_features=query_features,
-        searched=(qg.searched_requirements(qg.concepts(keywords))
+        searched=(qg.searched_requirements(without(qg.concepts(keywords), excluded))
                   if hasattr(qg, "searched_requirements") else []),
+        excluded=excluded,
     )
-    removed = [u for u in data.get("removed") or [] if isinstance(u, str)]
-    if removed:
-        _apply_removed(session, removed)
     working = session.working()
     session.sources = [src.summary() for src in sources]
     _count_sources(session)
-    notes = _search_notes(keywords, sources)
+    notes = _search_notes(keywords, sources, excluded)
 
     # First chunk. The working pool is queued for encoding (images +
     # multimodal vectors) in the background.
@@ -184,14 +187,14 @@ def search():
         keywords, sparql, working, displayed, query_features, description,
         selection_debug=getattr(MODULES["selection"], "last_debug", None),
         search_id=session.id, seed=seed, surprise=surprise, sampling=config.SAMPLING,
-        sources=session.sources, notes=notes,
+        sources=session.sources, notes=notes, excluded=excluded,
         n_candidates=session.n_candidates, timings=timings,
     )
     return jsonify({
         "search_id":  session.id,
         "seed":       seed,
         "sparql":     sparql,
-        "concepts":   concept_states(concepts, session.removed),
+        "concepts":   concept_states(concepts, session.removed, session.excluded),
         "sources":    session.sources,
         "notes":      notes,
         "displayed":  displayed,
@@ -202,20 +205,32 @@ def search():
     })
 
 
-@app.route("/concepts")
+@app.route("/concepts", methods=["POST"])
 def concepts_for():
     """
-    The concepts ?keywords= match, before the search runs (milliseconds: the
-    thesaurus files). The page shows them at once, and warns when the search
-    will look words up in every record of the collection, which takes about
-    40 s (modules/text_query/). Returns {concepts, whole_collection: [words]}.
+    The concepts {keywords} match, before the search runs (milliseconds: the
+    thesaurus files), with removed (optional) as for /search. The page shows
+    them at once, and warns when the search will look words up in every
+    record of the collection, which takes about 40 s (modules/text_query/).
+    Returns {concepts (as /search gives them), whole_collection: [words]}.
     """
-    keywords = (request.args.get("keywords") or "").strip()
+    data = request.get_json(silent=True) or {}
+    keywords = (data.get("keywords") or "").strip()
     if not keywords:
         return jsonify({"concepts": [], "whole_collection": []})
+    concepts = MODULES["query_generation"].match_concepts(keywords)
+    excluded = _excluded(data.get("removed"), concepts)
     text_query = MODULES.get("text_query")
-    whole = text_query.whole_collection_words(keywords) if text_query else []
-    return jsonify({"concepts": MODULES["query_generation"].match_concepts(keywords), "whole_collection": whole})
+    whole = text_query.whole_collection_words(keywords, excluded) if text_query else []
+    return jsonify({"concepts": concept_states(concepts, [], excluded), "whole_collection": whole})
+
+
+def _excluded(removed, concepts: list) -> list[str]:
+    """The concept URIs a search leaves out: the ones in removed (from the
+    page) that are among the matched concepts and are not themes (themes
+    can't be removed, modules/concept_removal.py)."""
+    ok = {c["uri"] for c in concepts if c["feature"] in SEARCHED_FEATURES}
+    return list(dict.fromkeys(u for u in removed or [] if isinstance(u, str) and u in ok))
 
 
 @app.route("/feed/next", methods=["POST"])
@@ -292,11 +307,13 @@ def remove_concept():
     (modules/concept_removal.py); no query is run or changed. They leave the
     working pool and never come in a chunk. Objects already shown stay shown
     until the page removes them; the page keeps the ones the curator kept.
-    A theme, or the last concept left for a keyword word, cannot be removed
-    (400).
+    A theme cannot be removed, and the last concept left for a keyword word
+    is removed by searching again without it (/search removed), as is one
+    left out that way put back (400 for these).
 
-    Returns {concepts (each with removed, removable), hidden (ids), sources,
-    pool_size, candidates, stats}; 410 {expired: true} when the session is gone.
+    Returns {concepts (each with removed, excluded, removable, last), hidden
+    (ids), sources, pool_size, candidates, stats}; 410 {expired: true} when
+    the session is gone.
     """
     data = request.get_json(silent=True) or {}
     session = SESSIONS.get(data.get("search_id"))
@@ -306,14 +323,15 @@ def remove_concept():
     if not isinstance(uri, str):
         return jsonify({"error": "uri is required"}), 400
     with session.lock:
-        removed = list(session.removed)
+        removed, excluded = list(session.removed), list(session.excluded)
+    if uri in excluded:
+        return jsonify({"error": "This concept was left out of the search: search again to put it back."}), 400
     if data.get("restore"):
         removed = [u for u in removed if u != uri]
     elif uri not in removed:
-        if uri not in removable(session.concepts, removed):
-            return jsonify({"error": "This concept can't be removed: it is a theme, or the last one left for "
-                                     "its keyword. To search without the keyword, take it out of your "
-                                     "keywords and search again."}), 400
+        if uri not in removable(session.concepts, removed + excluded):
+            return jsonify({"error": "This concept can't be removed this way: it is a theme, or the last one "
+                                     "left for its keyword, which is removed by searching again."}), 400
         removed.append(uri)
     hidden = hidden_ids(list(session.items.values()), session.searched, removed, MODULES["concept_hierarchy"])
     with session.lock:
@@ -321,7 +339,7 @@ def remove_concept():
         working = session.working()
         _count_sources(session)
         body = {
-            "concepts":   concept_states(session.concepts, removed),
+            "concepts":   concept_states(session.concepts, removed, excluded),
             "hidden":     sorted(hidden),
             "sources":    session.sources,
             "pool_size":  len(working),
@@ -332,18 +350,6 @@ def remove_concept():
     MODULES["logger"].log_concepts(removed, len(hidden), search_id=session.id,
                                    uri=uri, restore=bool(data.get("restore")))
     return jsonify(body)
-
-
-def _apply_removed(session: SearchSession, uris: list) -> None:
-    """Remove these concepts from a new session, in order, skipping any
-    that can't be removed (a search run again after its session expired)."""
-    removed = []
-    for uri in uris:
-        if uri not in removed and uri in removable(session.concepts, removed):
-            removed.append(uri)
-    session.removed = removed
-    session.hidden = hidden_ids(list(session.items.values()), session.searched, removed,
-                                MODULES["concept_hierarchy"])
 
 
 _MAP_LOCK = threading.Lock()   # one layout computation at a time: positions are only ever added
@@ -425,7 +431,7 @@ def _find_ids(sparql: str) -> list:
     return [r["artifact"] for r in rows if r.get("artifact")]
 
 
-def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
+def _retrieve(keywords: str, surprise: float, lap, excluded=()) -> tuple[str, list, list]:
     """
     The search's queries (DESIGN.md §4): the main find query
     (served from the preload cache when warmed); then, while the main
@@ -442,20 +448,21 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
       - the endpoint may give up after about a minute, e.g. when theme words
         add many types (detail["error"]).
     Only when the other queries find nothing either is the reason raised.
+    excluded: concept URIs the curator removed, left out of every query.
     Returns (main query, sources: q0, the text query, the theme query, the
     alternatives; fetched artifacts).
     """
     qg, fetcher = MODULES["query_generation"], MODULES["artifact_fetcher"]
     text_query = MODULES.get("text_query")
     alternatives = MODULES.get("alternative_queries") if surprise > 0 else None
-    concepts = qg.concepts(keywords) if hasattr(qg, "concepts") else []
+    concepts = without(qg.concepts(keywords), excluded) if hasattr(qg, "concepts") else []
     themes = qg.themes(concepts) if hasattr(qg, "themes") else []
 
     main_error = main_skipped = None
     try:
-        sparql = qg.convert(keywords, {})
+        sparql = qg.convert(keywords, {"excluded": list(excluded)})
     except ValueError as exc:   # no type, place or material to search on
-        if not themes and not (text_query and text_query.whole_collection_words(keywords)):
+        if not themes and not (text_query and text_query.whole_collection_words(keywords, excluded)):
             raise
         sparql, main_skipped = "", exc
     pool_cache = MODULES.get("pool_cache")
@@ -474,7 +481,7 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
 
     with ThreadPoolExecutor(4, thread_name_prefix="search") as pool:
         main_job = pool.submit(lambda: cached if cached is not None else fetcher.fetch(main_ids))
-        text_job = pool.submit(text_query.generate, keywords) if text_query else None
+        text_job = pool.submit(text_query.generate, keywords, excluded) if text_query else None
         theme_job = pool.submit(_theme_source, themes) if themes else None
         alt_job = (pool.submit(alternatives.generate, concepts, set(main_ids))
                    if alternatives and concepts and not main_skipped else None)
@@ -522,7 +529,7 @@ def _theme_source(themes: list) -> Source | None:
                   concepts=[{"uri": t["uri"], "label": t.get("label")} for t in themes])
 
 
-def _search_notes(keywords: str, sources: list) -> list[str]:
+def _search_notes(keywords: str, sources: list, excluded=()) -> list[str]:
     """
     Sentences for the curator, shown above the feed: the main query failed
     or found nothing, or the text query did not run. Without them an empty
@@ -535,7 +542,9 @@ def _search_notes(keywords: str, sources: list) -> list[str]:
     whole = next((src for src in sources if src.id == TEXT and src.detail.get("whole_collection")), None)
     if whole:
         words = ", ".join(whole.detail["words"])
-        notes.append(f"{words}: not in the museum's thesaurus, so your search can't ask for it. Instead, the feed "
+        why = ("no concept left in your search (you removed them, or the museum's thesaurus has none)"
+               if excluded else "not in the museum's thesaurus")
+        notes.append(f"{words}: {why}, so your search can't ask for it. Instead, the feed "
                      f"shows objects whose title or description uses the word, from the whole collection "
                      f"({len(whole.ids)} found).")
     if main.detail.get("skipped") and whole:
@@ -551,7 +560,7 @@ def _search_notes(keywords: str, sources: list) -> list[str]:
                      "(keywords of the same kind, such as two types, count as either).")
     text_query = MODULES.get("text_query")
     if text_query and not any(src.id == TEXT for src in sources):
-        note = text_query.explain_skip(keywords)
+        note = text_query.explain_skip(keywords, excluded)
         if note:
             notes.append(note)
     return notes

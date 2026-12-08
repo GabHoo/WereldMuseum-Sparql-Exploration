@@ -107,6 +107,20 @@ def test_words_not_in_the_thesaurus_are_looked_up_in_every_record(tmp_path):
     assert "VALUES" not in kb.queries[0] and '"(^|\\\\W)rouw"' in kb.queries[0]
 
 
+def test_a_word_whose_concepts_were_all_removed_is_looked_up_like_an_unknown_word(tmp_path):
+    # "amuletten" without its one concept (removed by the curator): no
+    # concept left, so it is looked up in every record, like "rouw".
+    kb = FakeKB(rows=[{"artifact": "o1"}])
+    q = _query(tmp_path, kb)
+    assert q.whole_collection_words("amuletten") == []
+    assert q.whole_collection_words("amuletten", excluded=["t:amulets"]) == ["amulet"]
+    src = q.generate("amuletten", excluded=["t:amulets"])
+    assert src.detail["whole_collection"] and src.ids == ["o1"]
+    # With a place, the place's records only, as usual; Suriname's removal makes it a word too.
+    assert q.split("amuletten, Suriname", excluded=["t:amulets"])[1][0]["uri"] == "p:suriname"
+    assert "suriname" in q.split("Suriname", excluded=["p:suriname"])[0]
+
+
 def test_a_failing_query_is_skipped(tmp_path):
     assert _query(tmp_path, FakeKB(fail=True)).generate("amuletten, Suriname") is None
 

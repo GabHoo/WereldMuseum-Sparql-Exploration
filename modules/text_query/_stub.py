@@ -13,9 +13,10 @@ class MyTextQuery(TextQuery):
     their Dutch translations), or other text fields such as intended use.
     """
 
-    def generate(self, keywords: str) -> Source | None:
+    def generate(self, keywords: str, excluded=()) -> Source | None:
         """
         keywords : the curator's keywords, as typed
+        excluded : concept URIs the curator removed from the search
         Return Source(id=TEXT, side=MAIN_SIDE, label=…, sparql=…, ids=[…])
         (TEXT from modules/text_query/base.py, MAIN_SIDE from
         modules/alternative_queries/base.py), or None when the query does

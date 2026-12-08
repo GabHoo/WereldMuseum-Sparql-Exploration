@@ -270,8 +270,11 @@ class ConceptQuery(QueryGeneration):
         return features
 
     def convert(self, nl_query: str, context: dict) -> str:
-        """The find query for nl_query; ValueError when no concept matches."""
-        concepts = self.concepts(nl_query)
+        """The find query for nl_query, without the concept URIs in
+        context["excluded"] (removed by the curator); ValueError when no
+        concept is left."""
+        excluded = set((context or {}).get("excluded") or ())
+        concepts = [c for c in self.concepts(nl_query) if c["uri"] not in excluded]
         if not concepts:
             raise ValueError(
                 f"No concepts matched {nl_query!r}. "

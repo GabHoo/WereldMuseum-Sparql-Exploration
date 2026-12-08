@@ -1,5 +1,5 @@
 """
-Removing a concept chip — without searching again.
+Removing a concept chip: by hiding objects, or by searching again.
 
 The curator can remove a matched concept, such as a stray match (*kris* also
 matches *kristal (loodglas)*, crystal glass). The objects catalogued under it
@@ -17,11 +17,14 @@ concept_query.requirements()), whichever query found it:
 Only the concepts count, not the queries: what a broader alternative found
 by climbing from a removed concept (its siblings) stays.
 
-Two concepts can't be removed:
-  - the last concept left for a keyword word: the search would hide nearly
-    everything it asked for that word. To search without the word, the
-    curator takes it out of the keywords and searches again;
-  - themes: the pool does not record what an object depicts.
+The last concept left for a keyword word is removed by searching again,
+without it (*excluded*): the word then no longer narrows the search, which
+makes it wider, and hiding can't add objects. A word left without concepts
+is looked up in the records, like a word that matched nothing ("angst"
+without its five strays: in every record, when there is no place or
+material). Putting an excluded concept back searches again too.
+
+Themes can't be removed: the pool does not record what an object depicts.
 """
 
 SEARCHED_FEATURES = ("type", "place", "material")
@@ -31,26 +34,53 @@ def _words(concept: dict) -> list[str]:
     return concept.get("words") or [concept["feature"]]
 
 
-def removable(concepts: list, removed) -> set[str]:
-    """The URIs of the concepts that can be removed now: a type, place or
-    material, not removed yet, and not the last one left for any of its
-    keyword words."""
-    removed = set(removed)
+def _left_per_word(concepts: list, gone: set) -> dict[str, int]:
     left: dict[str, int] = {}
     for c in concepts:
-        if c["feature"] in SEARCHED_FEATURES and c["uri"] not in removed:
+        if c["feature"] in SEARCHED_FEATURES and c["uri"] not in gone:
             for w in _words(c):
                 left[w] = left.get(w, 0) + 1
+    return left
+
+
+def removable(concepts: list, gone) -> set[str]:
+    """The URIs of the concepts that can be removed by hiding: a type, place
+    or material, not removed or excluded yet (gone), and not the last one
+    left for any of its keyword words."""
+    gone = set(gone)
+    left = _left_per_word(concepts, gone)
     return {c["uri"] for c in concepts
-            if c["feature"] in SEARCHED_FEATURES and c["uri"] not in removed
+            if c["feature"] in SEARCHED_FEATURES and c["uri"] not in gone
             and all(left[w] >= 2 for w in _words(c))}
 
 
-def concept_states(concepts: list, removed) -> list[dict]:
-    """The concepts for the page, each with "removed" and "removable"."""
-    removed = set(removed)
-    can = removable(concepts, removed)
-    return [{**c, "removed": c["uri"] in removed, "removable": c["uri"] in can} for c in concepts]
+def last_ones(concepts: list, gone) -> set[str]:
+    """The URIs of the concepts that are the last one left for one of their
+    keyword words: removing them means searching again."""
+    gone = set(gone)
+    left = _left_per_word(concepts, gone)
+    return {c["uri"] for c in concepts
+            if c["feature"] in SEARCHED_FEATURES and c["uri"] not in gone
+            and any(left[w] < 2 for w in _words(c))}
+
+
+def without(concepts: list, excluded) -> list:
+    """The concepts the search uses: all but the excluded ones."""
+    excluded = set(excluded or ())
+    return [c for c in concepts if c["uri"] not in excluded]
+
+
+def concept_states(concepts: list, removed, excluded=()) -> list[dict]:
+    """The concepts for the page, each with
+      removed   : left out, by hiding (removed) or by searching again (excluded)
+      excluded  : left out of the search's queries; putting it back searches again
+      removable : can be removed by hiding its objects
+      last      : the last one left for its keyword: removing it searches again"""
+    excluded = set(excluded or ())
+    gone = set(removed) | excluded
+    can, last = removable(concepts, gone), last_ones(concepts, gone)
+    return [{**c, "removed": c["uri"] in gone, "excluded": c["uri"] in excluded,
+             "removable": c["uri"] in can, "last": c["uri"] in last} for c in concepts]
 
 
 def hidden_ids(items, searched: list, removed, hierarchy) -> set[str]:

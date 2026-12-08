@@ -71,18 +71,25 @@ class WordsInRecords(TextQuery):
         self._text_patterns = [spec["fields"][f] for f in fields]
         self.limit = limit
 
-    def split(self, keywords: str) -> tuple[list, list]:
+    def _concepts(self, word: str, excluded) -> list:
+        """The word's concepts, without the ones the curator removed by
+        searching again (excluded concept URIs)."""
+        return [c for c in self._matcher.match(word) if c["uri"] not in excluded]
+
+    def split(self, keywords: str, excluded=()) -> tuple[list, list]:
         """
         (words to look for, constraint concepts). A word is a constraint when
         at least half of the concepts it matches are places or materials:
         "Oceanië" (a place) is a constraint; "rouw" (types such as
         rouwritueel) and "grief" (nothing) are words. Words come back as
         stems, without duplicates; constraints as [{uri, label, feature,
-        words}], each with the word it constrains for.
+        words}], each with the word it constrains for. Excluded concepts
+        don't count.
         """
+        excluded = set(excluded or ())
         words, constraints = [], []
         for word in split_words(keywords):
-            concepts = self._matcher.match(word)
+            concepts = self._concepts(word, excluded)
             kept = [c for c in concepts if c["feature"] in CONSTRAINT_FEATURES]
             if concepts and 2 * len(kept) >= len(concepts):
                 constraints.extend({**c, "words": [word]} for c in kept)
@@ -102,22 +109,24 @@ class WordsInRecords(TextQuery):
             limit=self.limit,
         )
 
-    def unknown_words(self, keywords: str) -> list[str]:
-        """The stems of the keyword words that matched no concept at all:
-        not in the thesaurus ("afgunst")."""
-        return list(dict.fromkeys(stem(w) for w in split_words(keywords) if not self._matcher.match(w)))
+    def unknown_words(self, keywords: str, excluded=()) -> list[str]:
+        """The stems of the keyword words that have no concept: they matched
+        nothing ("afgunst"), or the curator removed all of them ("angst"
+        without its five strays)."""
+        excluded = set(excluded or ())
+        return list(dict.fromkeys(stem(w) for w in split_words(keywords) if not self._concepts(w, excluded)))
 
-    def whole_collection_words(self, keywords: str) -> list[str]:
+    def whole_collection_words(self, keywords: str, excluded=()) -> list[str]:
         """The words generate() looks up in every record of the collection
         (step 2): the unknown words, when there is no place or material to
         search within. The page warns that this takes about 40 s."""
-        words, constraints = self.split(keywords)
-        return [] if not words or constraints else self.unknown_words(keywords)
+        words, constraints = self.split(keywords, excluded)
+        return [] if not words or constraints else self.unknown_words(keywords, excluded)
 
-    def generate(self, keywords: str) -> Source | None:
+    def generate(self, keywords: str, excluded=()) -> Source | None:
         try:
-            words, constraints = self.split(keywords)
-            whole = [] if not words or constraints else self.unknown_words(keywords)
+            words, constraints = self.split(keywords, excluded)
+            whole = [] if not words or constraints else self.unknown_words(keywords, excluded)
             if not words or not (constraints or whole):
                 log.info("No text query for %r: %s", keywords,
                          "no word to look for" if not words else "no place or material to search within")
@@ -152,16 +161,16 @@ class WordsInRecords(TextQuery):
             limit=self.limit,
         )
 
-    def explain_skip(self, keywords: str) -> str | None:
+    def explain_skip(self, keywords: str, excluded=()) -> str | None:
         """Why generate() gave None (see its steps): the words had no place or
         material to search within, or the query failed."""
         try:
-            words, constraints = self.split(keywords)
+            words, constraints = self.split(keywords, excluded)
         except Exception:
             return "Looking up your words in the records failed."
         if not words:
             return None   # every keyword is a place or material: nothing to look up
-        whole = [] if constraints else self.unknown_words(keywords)
+        whole = [] if constraints else self.unknown_words(keywords, excluded)
         if whole:
             return (f"Looking up {', '.join(whole)} in every record of the collection failed "
                     "(the collection gives up after about a minute); try again, or add a place or material.")

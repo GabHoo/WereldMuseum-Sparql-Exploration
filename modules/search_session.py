@@ -14,10 +14,12 @@ here under a random search_id and the browser only receives what it shows:
     n_working: how many of them form
       the working pool
     layout: the map's positions
-    searched, removed, hidden: what
-      your search asked for, the concepts
-      the curator removed, the objects
-      that hides (concept_removal.py)
+    searched, removed, hidden, excluded:
+      what your search asked for, the
+      concepts the curator removed, the
+      objects that hides, the concepts
+      the search left out
+      (concept_removal.py)
 
 What the curator decided never lives here: it comes with every request, as
 before. The session is only read while scrolling (the strategy writes a score
@@ -50,7 +52,7 @@ log = logging.getLogger(__name__)
 _ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _FIELDS = ("id", "inputs", "seed", "concepts", "sources", "items", "order", "n_working",
            "sparql", "query_features", "created", "layout",
-           "searched", "removed", "hidden")   # what is saved to disk
+           "searched", "removed", "hidden", "excluded")   # what is saved to disk
 
 
 class SearchSession:
@@ -58,7 +60,7 @@ class SearchSession:
                  items: dict, order: list, n_working: int, sparql: str = "",
                  query_features: dict | None = None, created: float | None = None,
                  layout: dict | None = None, searched: list | None = None,
-                 removed: list | None = None, hidden=None):
+                 removed: list | None = None, hidden=None, excluded: list | None = None):
         self.id = id
         self.inputs = inputs              # {keywords, description, surprise}
         self.seed = seed
@@ -72,8 +74,9 @@ class SearchSession:
         self.created = created or time.time()
         self.layout = layout or {}        # the map: {id: [x, y]}, in the order placed (modules/map_layout.py)
         self.searched = searched or []    # your search's requirements [{feature: [concept URIs]}]
-        self.removed = list(removed or [])   # concept URIs the curator removed
+        self.removed = list(removed or [])   # concept URIs the curator removed, by hiding
         self.hidden = set(hidden or [])   # ids of the objects catalogued only under them
+        self.excluded = list(excluded or [])   # concept URIs removed by searching again without them
         self.lock = threading.RLock()
 
     def working(self) -> list:

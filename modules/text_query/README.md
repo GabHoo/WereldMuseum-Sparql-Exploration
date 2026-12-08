@@ -41,12 +41,12 @@ The text query keeps your **places and materials** as constraints. Your **other 
 
 Without one, the query would read the text of the whole collection. For one theme, the regex words of the evaluation matched 5,221–21,124 objects, and counting them took about 40 s. That is close to the endpoint's 57 s limit, and with a `LIMIT` the endpoint returns an arbitrary 1,000 objects in its own storage order, not the most relevant. So keywords without a place or material get no text query; your search runs as before.
 
-**One exception: words that match no concept at all.** Such a word (*afgunst*, *jaloers*, *erfstuk*) gives your search nothing to ask for, so without a place or material it would not be searched anywhere. Such words are looked up in every record of the collection:
+**One exception: words without a concept.** A word that matches no concept at all (*afgunst*, *jaloers*, *erfstuk*), or whose concepts you all removed with the chips' × (*angst*, below), gives your search nothing to ask for, so without a place or material it would not be searched anywhere. Such words are looked up in every record of the collection:
 - **only at the start of a word.** Reading the whole collection, a word hidden inside others brings thousands of stray records: *angst* anywhere finds 2,977 objects, mostly *vangst* and *ontvangst*, at a word start 341 (*angst*, *angstig*, *angstaanjagend*). It is not faster: the endpoint reads every title and description either way;
-- **it takes about 40 s** the first time (*afgunst*: 54 objects in 37 s; 52 s right after a server start), instant when repeated (the endpoint caches it). The endpoint has no text index that could make it faster (checked 8 December 2026). So as soon as you search, the page says which words are looked up in every record and that it takes about a minute (`GET /concepts`, before the results);
+- **it takes about 40 s** the first time (*afgunst*: 54 objects in 37 s; 52 s right after a server start), instant when repeated (the endpoint caches it). The endpoint has no text index that could make it faster (checked 8 December 2026). So as soon as you search, the page says which words are looked up in every record and that it takes about a minute (`POST /concepts`, before the results);
 - **above the feed** a note says what the feed shows: objects whose title or description uses the word, from the whole collection;
 - your other keywords stay with your search: in *afgunst, amulet*, your search asks for amulets, and only *afgunst* is looked up in every record.
-- *angst* itself is not such a word: it matches five concepts, all inside other words (*visvangst*, …). Your search asks for them until you remove them with the chips' × (`modules/concept_matching/README.md`).
+- *angst* matches five concepts, all inside other words (*visvangst*, …). Your search asks for them until you remove them with the chips' ×. Removing the last one runs the search again, and *angst* is then looked up in every record: 341 objects (`modules/concept_matching/README.md`, "Removing a concept chip").
 
 ## Which keywords are words
 
