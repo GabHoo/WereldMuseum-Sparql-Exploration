@@ -14,6 +14,10 @@ here under a random search_id and the browser only receives what it shows:
     n_working: how many of them form
       the working pool
     layout: the map's positions
+    checks, removed, hidden: what each
+      query asked for, the concepts the
+      curator removed, the objects that
+      hides (modules/concept_removal.py)
 
 What the curator decided never lives here: it comes with every request, as
 before. The session is only read while scrolling (the strategy writes a score
@@ -45,14 +49,16 @@ log = logging.getLogger(__name__)
 
 _ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _FIELDS = ("id", "inputs", "seed", "concepts", "sources", "items", "order", "n_working",
-           "sparql", "query_features", "created", "layout")   # what is saved to disk
+           "sparql", "query_features", "created", "layout",
+           "checks", "removed", "hidden")   # what is saved to disk
 
 
 class SearchSession:
     def __init__(self, id: str, inputs: dict, seed: int, concepts: list, sources: list,
                  items: dict, order: list, n_working: int, sparql: str = "",
                  query_features: dict | None = None, created: float | None = None,
-                 layout: dict | None = None):
+                 layout: dict | None = None, checks: dict | None = None,
+                 removed: list | None = None, hidden=None):
         self.id = id
         self.inputs = inputs              # {keywords, description, surprise}
         self.seed = seed
@@ -65,14 +71,24 @@ class SearchSession:
         self.query_features = query_features or {}
         self.created = created or time.time()
         self.layout = layout or {}        # the map: {id: [x, y]}, in the order placed (modules/map_layout.py)
+        self.checks = checks or {}        # {source id: what it asked for, as term lists}
+        self.removed = list(removed or [])   # concept URIs the curator removed
+        self.hidden = set(hidden or [])   # ids of the objects that came only through them
         self.lock = threading.RLock()
 
     def working(self) -> list:
-        return [self.items[i] for i in self.order[: self.n_working]]
+        """The working pool: the first n_working candidates, without the hidden ones."""
+        return [self.items[i] for i in self.order[: self.n_working] if i not in self.hidden]
 
     @property
     def n_candidates(self) -> int:
+        """Every candidate, hidden ones included (n_working counts positions in order)."""
         return len(self.order)
+
+    @property
+    def n_visible(self) -> int:
+        """The candidates that are not hidden."""
+        return len(self.order) - len(self.hidden)
 
     def grow(self, n: int) -> list:
         """Add the next n candidates (in sampled order) to the working pool; returns them."""
@@ -81,7 +97,9 @@ class SearchSession:
         return [self.items[i] for i in new_ids]
 
     def to_dict(self) -> dict:
-        return {k: getattr(self, k) for k in _FIELDS}
+        d = {k: getattr(self, k) for k in _FIELDS}
+        d["hidden"] = sorted(self.hidden)
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "SearchSession":

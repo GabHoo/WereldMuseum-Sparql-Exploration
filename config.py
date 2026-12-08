@@ -380,6 +380,7 @@ def build_modules() -> dict:
         "exhibition_builder":   _build_exhibition_builder(eb_key),
         "logger":               _build_logger(),
         "sessions":             _build_sessions(),
+        "concept_hierarchy":    hierarchy,   # also hides objects when a concept chip is removed
     }
     if alt_key:
         modules["alternative_queries"] = _build_alternative_queries(alt_key, query_generation, hierarchy,

@@ -200,6 +200,21 @@
       transition: background 0.1s, border-color 0.1s;
     }
     .concept-chip:hover { background: rgba(160, 120, 40, 0.22); border-color: var(--accent); }
+    /* A chip is its label (a link to the concept) and, when it can be removed, × (or ↺ to put it back). */
+    .concept-chip { display: inline-flex; align-items: center; gap: 5px; }
+    .concept-link { color: inherit; text-decoration: none; }
+    .concept-x {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font: inherit;
+      line-height: 1;
+      padding: 0;
+    }
+    .concept-x:hover { color: var(--accent); }
+    .concept-chip.removed { border-style: dashed; opacity: 0.6; }
+    .concept-chip.removed .concept-link { text-decoration: line-through; }
     /* The keyword word a group of concept chips belongs to, and the toggle that shows a long group's rest. */
     .concept-word {
       color: var(--text);
@@ -385,6 +400,7 @@
       font-size: 0.66rem;
       padding: 2px 9px;
     }
+    .source-hidden { color: var(--text-muted); font-size: 0.66rem; font-style: italic; }
     .source-chip.main {
       border-color: #c4a85a;
       background: rgba(160, 120, 40, 0.1);
@@ -513,6 +529,8 @@
     .artifact-card:hover { box-shadow: 0 0 0 1px var(--accent); }
 
     .artifact-card.kept { box-shadow: 0 0 0 2px #3d6b3d; }
+    /* Leaving the feed: it came in only through a concept the curator removed. */
+    .artifact-card.leaving { opacity: 0; transform: scale(0.96); transition: opacity 0.25s, transform 0.25s; }
 
     /* Negative: the × marks a card not relevant (shown on hover, or once marked). */
     .neg-btn { display: none; }
@@ -1074,7 +1092,7 @@
   let feedbackAtLastChunk = '';   // kept / negative ids when the previous chunk was fetched
   let selected       = [];   // accumulated yes-picks — persists across searches
   let negatives      = [];   // items marked not relevant (the × on a card) — persists across searches
-  let currentConcepts = [];  // concepts from /search: [{label, uri, feature}]
+  let currentConcepts = [];  // concepts from /search: [{label, uri, feature, words, removed, removable}]
   let meta     = { query: '', sparql: '', exhibition_theme: '' };
 
   function isKept(id)   { return selected.some(s => s.id === id); }
@@ -1353,9 +1371,13 @@
       const kind = s.id === 'q0' ? ' main' : s.id === 'theme' ? ' theme' : (s.side === 'main' ? ' words' : '');
       const state = s.error ? 'no answer' : s.skipped ? 'not run' : s.in_pool + ' in pool';
       const chip = el('span', 'source-chip' + kind, `${s.label} · ${state}`);
-      chip.title = s.error || s.skipped || `${s.found} found · ${s.candidates} candidates · ${s.in_pool} in the pool`;
+      chip.title = s.error || s.skipped || `${s.found} found · ${s.candidates} candidates · ${s.in_pool} in the pool`
+        + (s.hidden ? ` · ${s.hidden} hidden by removed concepts` : '');
       sourceTags.appendChild(chip);
     }
+    const hidden = sources.reduce((n, s) => n + (s.hidden || 0), 0);
+    if (hidden) sourceTags.appendChild(el('span', 'source-hidden',
+      `${hidden} object${hidden === 1 ? '' : 's'} hidden by removed concepts`));
     sourceTags.hidden = false;
   }
 
@@ -1383,7 +1405,8 @@
     const r = await fetch('/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...searchInputs, n: N, seed: searchSeed }),
+      body: JSON.stringify({ ...searchInputs, n: N, seed: searchSeed,
+                             removed: currentConcepts.filter(c => c.removed).map(c => c.uri) }),
     });
     if (!r.ok) return false;
     const d = await r.json();
@@ -1554,7 +1577,7 @@
     if (!stats || !total) { featureStats.hidden = true; return; }
 
     const pinned = {};
-    for (const c of concepts || []) (pinned[c.feature] ||= []).push(c.label);
+    for (const c of concepts || []) if (!c.removed) (pinned[c.feature] ||= []).push(c.label);
 
     featureStats.appendChild(el('div', 'fstat-title', 'In this pool'));
 
@@ -1662,15 +1685,87 @@
   // place); a group shows this many chips and a toggle for the rest.
   const CONCEPTS_SHOWN = 6;
 
+  const SEARCHED_FEATURES = ['type', 'place', 'material'];
+
+  // A concept chip: its label links to the concept. A type, place or
+  // material can be removed (×) unless it is the last one left for its
+  // keyword, and put back (↺) once removed (removeConcept).
   function conceptChip(c) {
-    const chip = document.createElement('a');
-    chip.className = 'concept-chip';
-    chip.href = c.uri;
-    chip.target = '_blank';
-    chip.rel = 'noopener';
-    chip.title = `${c.feature}: ${c.uri}`;
-    chip.textContent = c.label;
+    const chip = el('span', 'concept-chip' + (c.removed ? ' removed' : ''));
+    const link = el('a', 'concept-link', c.label);
+    link.href = c.uri;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.title = `${c.feature}: ${c.uri}`;
+    chip.appendChild(link);
+    if (c.removed || c.removable) {
+      const x = el('button', 'concept-x', c.removed ? '↺' : '×');
+      x.type = 'button';
+      x.title = c.removed
+        ? 'Put back: the objects it brought return to the pool'
+        : 'Remove: hide the objects that came in only through this concept';
+      x.addEventListener('click', () => removeConcept(c.uri, !!c.removed));
+      chip.appendChild(x);
+    } else if (searchId && SEARCHED_FEATURES.includes(c.feature) && 'removable' in c) {
+      link.title += '\nThe last concept left for its keyword: to search without it, '
+                  + 'take the word out of your keywords and search again.';
+    }
     return chip;
+  }
+
+  // Remove a concept from the search, or put it back (restore), without
+  // searching again: the server hides the objects that came in only through
+  // removed concepts (POST /concepts/remove). Their cards leave the feed,
+  // except the ones you kept; the counts, the stats and the map follow.
+  let conceptBusy = false;
+  async function removeConcept(uri, restore) {
+    if (!searchId || conceptBusy) return;
+    conceptBusy = true;
+    clearErr();
+    try {
+      const post = () => fetch('/concepts/remove', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ search_id: searchId, uri, restore }),
+      });
+      let r = await post();
+      if (r.status === 410 && await rerunSearch()) r = await post();
+      let d = {};
+      try { d = await r.json(); } catch (_) { /* not JSON */ }
+      if (!r.ok) throw new Error(d.error || `Could not change the concepts (HTTP ${r.status}).`);
+      currentConcepts = d.concepts;
+      sources         = d.sources;
+      poolSize        = d.pool_size;
+      candidateCount  = d.candidates;
+      poolStats       = d.stats;
+      hideObjects(new Set(d.hidden));
+      renderConcepts(currentConcepts);
+      renderSources();
+      renderFeatureStats(poolStats, currentConcepts, poolSize);
+      if (mapFor === searchId) { mapFor = null; if (poolView === 'map') openMap(); }   // redraw without them
+      exhausted = false;   // putting a concept back can refill the pool
+      updateStatus();
+    } catch (e) {
+      showErr(e.message);
+    } finally {
+      conceptBusy = false;
+    }
+    maybeLoadMore();
+  }
+
+  // The feed's cards of hidden objects leave, unless kept. They stay in
+  // seenIds, so they don't come back when their concept is put back.
+  function hideObjects(hidden) {
+    const gone = new Set(feed.filter(e => e.item && hidden.has(e.item.id) && !isKept(e.item.id))
+                             .map(e => e.item.id));
+    if (!gone.size) return;
+    hideDetail();
+    feed = feed.filter(e => !(e.item && gone.has(e.item.id)));
+    for (const card of poolGrid.querySelectorAll('.artifact-card')) {
+      if (!gone.has(card.dataset.id)) continue;
+      card.classList.add('leaving');
+      setTimeout(() => card.remove(), 250);
+    }
   }
 
   // The chips grouped by the keyword word that matched them: a word is met by
@@ -1879,7 +1974,7 @@
           negatives: negatives.slice(-10),
           exhibition_theme: exhibitionTheme(),
           keywords: searchInputs ? searchInputs.keywords : '',
-          concepts: currentConcepts,
+          concepts: currentConcepts.filter(c => !c.removed),
           history: chatMessages(userMsg).slice(-CHAT_HISTORY),
         }),
       });

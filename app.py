@@ -17,6 +17,7 @@ from modules import map_layout
 from modules.alternative_queries.base import MAIN, MAIN_SIDE, THEME, Source
 from modules.artifact import Artifact
 from modules.base import ChatModelError, SelectionHistory
+from modules.concept_removal import concept_states, hidden_ids, removable
 from modules.embedding.service import DISPLAYED, FEEDBACK, POOL
 from modules.sampling import sample_order
 from modules.search_session import SearchSession
@@ -112,6 +113,9 @@ def search():
     pool_size, candidates, stats, timings}; notes (_search_notes) say which
     queries failed, found nothing or did not run. The browser keeps
     search_id and the cards; /feed/next serves the following chunks.
+
+    removed (optional): concept URIs to remove right away, when the page runs
+    a search again after its session expired (/concepts/remove).
     """
     data = request.get_json(silent=True) or {}
     keywords = (data.get("keywords") or "").strip()
@@ -148,9 +152,14 @@ def search():
         seed=seed, concepts=concepts, sources=[], items={item["id"]: item for item in items},
         order=order, n_working=min(config.WORKING_POOL_SIZE, len(order)),
         sparql=sparql, query_features=query_features,
+        checks={src.id: src.requirements for src in sources if src.requirements},
     )
+    removed = [u for u in data.get("removed") or [] if isinstance(u, str)]
+    if removed:
+        _apply_removed(session, removed)
     working = session.working()
-    session.sources = _source_summaries(sources, items, working)
+    session.sources = [src.summary() for src in sources]
+    _count_sources(session)
     notes = _search_notes(keywords, sources)
 
     # First chunk. The working pool is queued for encoding (images +
@@ -181,12 +190,12 @@ def search():
         "search_id":  session.id,
         "seed":       seed,
         "sparql":     sparql,
-        "concepts":   concepts,
+        "concepts":   concept_states(concepts, session.removed),
         "sources":    session.sources,
         "notes":      notes,
         "displayed":  displayed,
-        "pool_size":  session.n_working,
-        "candidates": session.n_candidates,
+        "pool_size":  len(working),
+        "candidates": session.n_visible,
         "stats":      _feature_stats(working),
         "timings":    timings,
     })
@@ -227,6 +236,7 @@ def feed_next():
     excluded = set(history.seen) | set(history.rejected)
     grown = []
     with session.lock:
+        excluded |= session.hidden   # objects that came only through a removed concept
         unseen = sum(1 for i in session.order[: session.n_working] if i not in excluded)
         if unseen < n and session.n_working < session.n_candidates:
             grown = session.grow(config.WORKING_POOL_SIZE)
@@ -236,7 +246,7 @@ def feed_next():
                                      surprise=session.inputs.get("surprise", 0.0))
         debug = getattr(selection, "last_debug", None)
         shown = excluded | {item["id"] for item in displayed}
-        remaining = sum(1 for i in session.order if i not in shown)
+        remaining = sum(1 for i in session.order if i not in shown)   # shown includes the hidden
         stats = _feature_stats(working) if grown else None
     if grown:
         SESSIONS.save(session)
@@ -247,10 +257,74 @@ def feed_next():
         embedding.ensure(displayed, DISPLAYED)
 
     MODULES["logger"].log_next(data.get("history", {}), displayed, selection_debug=debug,
-                               search_id=session.id, pool_size=session.n_working)
+                               search_id=session.id, pool_size=len(working))
     summary = {k: debug[k] for k in ("mode", "n_pos", "n_neg") if debug and k in debug}
-    return jsonify({"displayed": displayed, "pool_size": session.n_working, "remaining": remaining,
+    return jsonify({"displayed": displayed, "pool_size": len(working), "remaining": remaining,
                     "stats": stats, "debug": summary})
+
+
+@app.route("/concepts/remove", methods=["POST"])
+def remove_concept():
+    """
+    Remove a matched concept from the current search, or put it back
+    (restore: true), without searching again (modules/concept_removal.py).
+    Body: {search_id, uri, restore?}.
+
+    The objects that came into the pool only through removed concepts are
+    hidden: they leave the working pool and never come in a chunk. Objects
+    already shown stay shown until the page removes them; the page keeps
+    the ones the curator kept. A theme, or the last concept left for a
+    keyword word, cannot be removed (400): that would widen the search.
+
+    Returns {concepts (each with removed, removable), hidden (ids), sources,
+    pool_size, candidates, stats}; 410 {expired: true} when the session is gone.
+    """
+    data = request.get_json(silent=True) or {}
+    session = SESSIONS.get(data.get("search_id"))
+    if session is None:
+        return jsonify({"error": "This search has expired.", "expired": True}), 410
+    uri = data.get("uri")
+    if not isinstance(uri, str):
+        return jsonify({"error": "uri is required"}), 400
+    with session.lock:
+        removed = list(session.removed)
+    if data.get("restore"):
+        removed = [u for u in removed if u != uri]
+    elif uri not in removed:
+        if uri not in removable(session.concepts, removed):
+            return jsonify({"error": "This concept can't be removed: it is a theme, or the last one left for "
+                                     "its keyword. To search without the keyword, take it out of your "
+                                     "keywords and search again."}), 400
+        removed.append(uri)
+    hidden = hidden_ids(list(session.items.values()), session.checks, removed, MODULES["concept_hierarchy"])
+    with session.lock:
+        session.removed, session.hidden = removed, hidden
+        working = session.working()
+        _count_sources(session)
+        body = {
+            "concepts":   concept_states(session.concepts, removed),
+            "hidden":     sorted(hidden),
+            "sources":    session.sources,
+            "pool_size":  len(working),
+            "candidates": session.n_visible,
+            "stats":      _feature_stats(working),
+        }
+    SESSIONS.save(session)
+    MODULES["logger"].log_concepts(removed, len(hidden), search_id=session.id,
+                                   uri=uri, restore=bool(data.get("restore")))
+    return jsonify(body)
+
+
+def _apply_removed(session: SearchSession, uris: list) -> None:
+    """Remove these concepts from a new session, in order, skipping any
+    that can't be removed (a search run again after its session expired)."""
+    removed = []
+    for uri in uris:
+        if uri not in removed and uri in removable(session.concepts, removed):
+            removed.append(uri)
+    session.removed = removed
+    session.hidden = hidden_ids(list(session.items.values()), session.checks, removed,
+                                MODULES["concept_hierarchy"])
 
 
 _MAP_LOCK = threading.Lock()   # one layout computation at a time: positions are only ever added
@@ -290,7 +364,7 @@ def map_points(search_id):
                 session.layout.update(new)
             SESSIONS.save(session)
     with session.lock:
-        placed = list(session.layout.items())
+        placed = [(i, xy) for i, xy in session.layout.items() if i not in session.hidden]
         points = [{"x": xy[0], "y": xy[1], "item": session.items[i]} for i, xy in placed[start:]]
     return jsonify({"points": points, "placed": len(placed), "ready": len(ids), "total": len(working)})
 
@@ -395,7 +469,9 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
     detail = ({"error": str(main_error)} if main_error
               else {"skipped": str(main_skipped)} if main_skipped else {})
     main_source = Source(id=MAIN, label="your search", sparql=sparql, ids=main_ids, side=MAIN_SIDE,
-                         detail=detail)
+                         detail=detail,
+                         requirements=(qg.requirement_terms(concepts)
+                                       if hasattr(qg, "requirement_terms") and not main_skipped else []))
     sources = ([main_source] + ([text_source] if text_source else [])
                + ([theme_source] if theme_source else []) + alt_sources)
     reason = main_error or main_skipped
@@ -493,12 +569,18 @@ def _chunk_seed(search_seed: int, n_seen: int) -> int:
     return int(np.random.SeedSequence([search_seed, n_seen]).generate_state(1)[0])
 
 
-def _source_summaries(sources: list, items: list, working: list) -> list:
-    """Each source's summary plus how many candidates and working-pool objects it contributes."""
-    candidates = Counter(item["sampling"]["group"] for item in items)
-    in_pool = Counter(item["sampling"]["group"] for item in working)
-    return [{**src.summary(), "candidates": candidates.get(src.id, 0), "in_pool": in_pool.get(src.id, 0)}
-            for src in sources]
+def _count_sources(session: SearchSession) -> None:
+    """Write on each source summary how many objects it contributes (its
+    group): candidates and in the working pool, both without the hidden
+    ones, and hidden (by removed concepts)."""
+    def group(i):
+        return session.items[i]["sampling"]["group"]
+    candidates = Counter(group(i) for i in session.order if i not in session.hidden)
+    hidden = Counter(group(i) for i in session.hidden)
+    in_pool = Counter(item["sampling"]["group"] for item in session.working())
+    for s in session.sources:
+        s.update(candidates=candidates.get(s["id"], 0), in_pool=in_pool.get(s["id"], 0),
+                 hidden=hidden.get(s["id"], 0))
 
 
 _STAT_FEATURES = ("type", "material", "place")

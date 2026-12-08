@@ -16,7 +16,7 @@ In short: **the matcher finds every concept whose label contains one of your wor
 | **umbrella** | a match with another match of the same word below it. Only the umbrella is kept, since searching a concept includes everything below it | *maskers (kleding)* covers *dansmaskers* |
 | **kind** of a word | the feature most of its concepts have | *masker*: type; *rivier* (309 places, 3 types): place |
 | **requirement** | what an object must meet: one keyword word, or several words of the same kind together. It is met by any of its concepts | *masker, hoofdtooi* is one requirement: a mask or a headdress |
-| **concept chips** | the matched concepts, shown above the feed under "Concepts:", grouped per keyword word (6 shown, "+N more") | |
+| **concept chips** | the matched concepts, shown above the feed under "Concepts:", grouped per keyword word (6 shown, "+N more"). × removes one from the search, ↺ puts it back ([below](#removing-a-concept-chip)) | |
 | **query chips** | one per query of the search (your search, your words, each alternative), with how many of its objects are in the pool | `your search · 40 in pool` |
 | **broader alternative** | a query on the surprise side that *climbs* from a requirement's concepts to their parent concepts (`modules/alternative_queries/`). Not the same as the umbrella: the umbrella only *folds* matches into another match; climbing goes *up* to concepts you did not type | |
 
@@ -72,6 +72,23 @@ Also:
   - q₀ found nothing: no object meets all the requirements at once;
   - the text query did not run: no place or material to search within, or it failed.
 
+## Removing a concept chip
+
+The matcher keeps stray matches on purpose, so the curator can see them and take them out. A × on a concept chip removes that concept from the search **without searching again**: the objects that came into the pool *only* through it disappear, from the feed (except the ones you kept), the next batches, the counts, the stats and the map. ↺ puts the concept back, and its objects return to the pool (cards already shown don't come back).
+
+*kris, Java* (measured 8 December 2026): *kris* also matches *kristal (loodglas)*, crystal glass. Removing it hides 10 objects in 0.04 s: 7 from your search, and 3 from *broader java*, which still asks for a kris. *java* has strays too: *Ontong Java* (an atoll in the Solomon Islands) and the material *kapok*.
+
+**What can't be removed:**
+- **The last concept left for a keyword.** Without it, the search would no longer need the word at all, so it would find *more* objects, and hiding can't add any. To search without the word, take it out of your keywords and search again. *masker, Ivoorkust*: *Ivoorkust* has no ×.
+- **Themes.** The pool doesn't record what each object depicts, so the page can't tell which objects a theme brought in.
+
+**How it decides** (`modules/concept_removal.py`): every query records what it asked for, per requirement. An object disappears when *no* query that found it still holds without the removed concepts. So:
+- an object your search found through the stray and through another concept of the same word stays;
+- an object the text query also found stays, because the text query looks for the *word* in the records, not the concept. In *masker, Ivoorkust*, removing *maskers (beeldhouwwerk)* hides 4 sculpture masks found by *broader ivoorkust*, but 6 others stay: their titles say "Houten masker", so the text query found them too;
+- a broader alternative loses what it climbed to from the removed concept only. Its label stays as it was.
+- The requirements don't change: removing concepts never turns two words into an either/or.
+- What the search's limit of 1,000 objects cut off doesn't come back; searching again without the concept would find it.
+
 ## Surprises to know about
 
 - **Partial matches are kept on purpose.**
@@ -119,7 +136,7 @@ The other twelve demo searches find as many objects as with the vote, most of th
 **Costs, not fixed:**
 - **Some searches are slower.** *zilver, Indonesië* took 2.9 s and now 22 s (cold); *kris, Java* 22 s and now up to 39 s; gezelligheid times out. A small type list with a large place list is slow on this endpoint whatever the rule: *feest, Indonesië* (2,291 places) times out with the vote too. Asking first for the word with the fewest concepts and checking the others per object (`FILTER EXISTS`) answered these in 0.7–2.7 s, but made manual labour time out. Not built.
 - **Strays climb in the broader alternatives:** *broader kris* reaches West Sepik and West Bengal from the places *Krisa* and *Krishnanagar*; *broader masker, hoofdtooi* starts at *transparanten: fotografisch*, the parent of the stray *maskers (transparanten)*.
-- **Many concepts per word.** *rivier* gives 312 concept chips; the page groups them per word and shows 6.
+- **Many concepts per word.** *rivier* gives 312 concept chips; the page groups them per word and shows 6. A stray can be removed with its chip's × ([Removing a concept chip](#removing-a-concept-chip)).
 
 ## Abstract themes: what the matcher does with them
 
@@ -165,7 +182,6 @@ The theme words go through the same word rule as the matcher (`modules/words.py`
 
 ### Open (not built; discuss first)
 
-- **Removable concept chips**, so the curator can drop a stray: letters alone cannot tell *veren* (feathers) from *Verenigde Staten*; the curator can. Preferred: hide the objects that came only through the removed concept, without searching again; searching again is the fallback.
 - **The text query's constraint rule** for a word that is several things: *koffie* is a word to look for (mostly types), but *rivier* (309 river places) is a constraint, so it is never looked up in the records. A constraint only when *more* than half its concepts are places or materials, or let the curator mark a word as a theme.
 - **The matched themes as text-query words** too (their labels next to the typed words). Using them through what an object depicts is built: the theme query.
 - **Keep quoted phrases together** ("boze oog", "feather ornaments"), and drop or warn about 3-letter words.
@@ -182,4 +198,4 @@ The theme words go through the same word rule as the matcher (`modules/words.py`
 
 Grouping nodes ("… naar …") and top categories are skipped, and each concept's feature comes from its top category in the CSV, so no endpoint is needed. See `modules/chat_model/README.md`.
 
-Tests: `tests/test_words.py` (the matching rule), `tests/test_thesaurus_matcher.py` (every match kept unless below an umbrella, the words of each concept), `tests/test_alternative_queries.py` (the requirements: same kind, different kinds, places within each other; and their broader alternatives), `tests/test_curation_assistant.py` (the neighbourhood).
+Tests: `tests/test_words.py` (the matching rule), `tests/test_concept_removal.py` (removing a concept chip), `tests/test_thesaurus_matcher.py` (every match kept unless below an umbrella, the words of each concept), `tests/test_alternative_queries.py` (the requirements: same kind, different kinds, places within each other; and their broader alternatives), `tests/test_curation_assistant.py` (the neighbourhood).

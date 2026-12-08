@@ -48,6 +48,11 @@ class RunLogger:
             **extra,
         })
 
+    def log_concepts(self, removed: list, hidden: int, **extra) -> None:
+        """The curator removed a concept chip or put one back: the concepts
+        removed now and how many objects that hides."""
+        self._emit({"event": "concepts", "removed": removed, "hidden": hidden, **extra})
+
     def log_export(self, items: list, meta: dict) -> None:
         self._emit({
             "event":       "export",

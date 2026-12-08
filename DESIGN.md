@@ -445,7 +445,7 @@ A single page. The pool lives in the server's search session (§9); everything t
 
 ```
 ┌ Keywords ─ text box · Description ─ free text · Surprise ─ slider · Search ┐
-├ Concepts: per keyword word, chips for its concepts (link to URI; 6, +more) ┤
+├ Concepts: per keyword word, chips for its concepts (link; × remove; +more) ┤
 ├ Pool section ──────────────────────────────────────────────────────────────┤
 │  EXPLORING  40 shown · 300 in the pool, sampled from 1,414 candidates      │
 │  QUERIES  your search · 218   broader masker: kleding naar functie · 82    │
@@ -537,8 +537,9 @@ With thousands of candidates per search, the browser cannot send the pool with e
 | Method | Path | Request | Response |
 |---|---|---|---|
 | `GET` | `/` | — | the curation page |
-| `POST` | `/search` | `{keywords, description?, surprise?, n?, seed?}` | `{search_id, seed, sparql, concepts: [{label, uri, feature}], sources (each with its side and counts; q₀ with `error` when it failed), notes (why a query failed, found nothing or did not run), displayed (first chunk), pool_size, candidates, stats, timings}` |
+| `POST` | `/search` | `{keywords, description?, surprise?, n?, seed?, removed?}` (`removed`: concept URIs to remove at once, when the page reruns an expired search) | `{search_id, seed, sparql, concepts: [{label, uri, feature, words, removed, removable}], sources (each with its side and counts; q₀ with `error` when it failed), notes (why a query failed, found nothing or did not run), displayed (first chunk), pool_size, candidates, stats, timings}` |
 | `POST` | `/feed/next` | `{search_id, n?, history: {seen, accepted, rejected}, feedback_items}` (`feedback_items`: the full kept and negative items) | `{displayed, pool_size, remaining, stats (when the pool grew), debug}`; `410 {expired}` without the session |
+| `POST` | `/concepts/remove` | `{search_id, uri, restore?}` | `{concepts, hidden (object ids), sources, pool_size, candidates, stats}`: the objects that came in only through removed concepts are hidden, without searching again (`modules/concept_matching/README.md`); `400` for a theme or a keyword's last concept; `410` without the session |
 | `GET` | `/map/<search_id>?from=k` | — | `{points: [{x, y, item}], placed, ready, total}`: positions after the first k (x, y in [−1, 1]; ready: objects with a vector); `410` without the session, `503` without `EMBEDDING` |
 | `POST` | `/api/chat` | `{message, items (kept), exhibition_theme, keywords, concepts, negatives, history: [{role, text}]}` | `{reply}`, plain text; `503 {error}` (one sentence for the chat) when no model is configured or it cannot answer |
 | `POST` | `/export` | `{items, meta}` | JSON file download (§21) |
