@@ -20,6 +20,6 @@ class MyConceptMatcher(ConceptMatcher):
         where feature is one of the shared feature keys (type | material | place),
         or context for themes, which the find queries leave out (DESIGN.md §20.1).
         Optionally add "words": [the keyword words that matched the concept], so
-        the find queries can ask for each word (ConceptMatcher.match).
+        the find queries can combine the words (ConceptMatcher.match).
         """
         raise NotImplementedError

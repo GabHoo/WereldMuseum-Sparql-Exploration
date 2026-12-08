@@ -153,7 +153,7 @@ Their records do say what they are for ("Magische bezem, waarmee de wintiprieste
 4. **They also keep the query small enough to finish.** Without one, it would read the whole collection: 5,000–21,000 matches for one theme, about 40 s, close to the 57 s limit. Keywords without a place or material therefore get no text query.
 
 **Which keywords are words.** Each keyword word is matched on its own against the thesaurus:
-- **a constraint** if at least half of its concepts are places or materials;
+- **a constraint** if at least half of its concepts are places or materials; constraint words combine as in q₀ (same kind: either; different kinds: both);
 - **a word** otherwise: types (*rouw* → *rouwkleding*), themes (*begrafenis*), or nothing at all (*grief*).
 
 Themes are the thesaurus's *Functie en Context* concepts. No object has them as its type, so q₀ ignores them; the text query looks them up as words, and the theme query finds the objects that depict them.
@@ -178,7 +178,7 @@ Themes are the thesaurus's *Functie en Context* concepts. No object has them as 
 - **Every object remembers the sources that found it.** Its tag shows the first: your search, then the text query, then the theme query, then the alternatives.
 - **Every source is on a side.** q₀, the text query and the theme query are the *main side*; the alternatives are the *surprise side*. The sampling in §5 gives the sides 1 − s and s, whatever the sources find.
 
-**Implemented: one concept broader** (`ALTERNATIVE_QUERIES=broader`, `modules/alternative_queries/broader.py`). There is one alternative per keyword word q₀ asked for. That word's concepts are replaced by their broader concepts, and the other words stay as searched. The alternative asks for the broader concepts *minus* the original (the siblings and everything below them), so its `LIMIT` is spent on objects q₀ did not find.
+**Implemented: one concept broader** (`ALTERNATIVE_QUERIES=broader`, `modules/alternative_queries/broader.py`). There is one alternative per requirement of q₀ (a keyword word, or words of the same kind together). Its concepts are replaced by their broader concepts, and the other requirements stay as searched. The alternative asks for the broader concepts *minus* the original (the siblings and everything below them), so its `LIMIT` is spent on objects q₀ did not find.
 
 One level up can add almost nothing, so the alternative climbs one level at a time:
 - until it adds at least `ALTERNATIVE_MIN_NEW` (50) new objects;
@@ -863,7 +863,7 @@ class ConceptMatcher(ABC):
     def match(self, nl_query: str) -> list[dict]: ...                # [{uri, label | None, feature, words}]
 ```
 
-- **`ConceptQuery`** (`concept_query`) gets the concepts from the configured ConceptMatcher, groups them by the keyword word that matched them, expands each with everything below it (ConceptHierarchy), and writes one required block per word: every word must hold, each through any of its concepts (one `VALUES` list per feature, joined by `UNION` when a word has several). Each word has its own variables, so two type words ask for an object with a type of each. Context concepts (themes) are left out. It does not check for an image (§4). The matcher runs once per query string, and the result is reused by `match_concepts`, `get_query_features` and `convert`.
+- **`ConceptQuery`** (`concept_query`) gets the concepts from the configured ConceptMatcher, groups them by the keyword word that matched them, and makes the **requirements** (`requirements()`): words of the same kind (the feature most of a word's concepts have) share one, words of different kinds each have their own, and a place word within another place word narrows it. It expands each concept with everything below it (ConceptHierarchy) and writes one required block per requirement: every requirement must hold, each through any of its concepts (one `VALUES` list per feature, joined by `UNION` when it has several), with its own variables. `masker, Ivoorkust`: a mask AND from Ivoorkust; `masker, hoofdtooi`: a mask OR a headdress; `rivier, Suriname`: from a Surinamese river, or a river picture from Suriname. Context concepts (themes) are left out. It does not check for an image (§4). The matcher runs once per query string, and the result is reused by `match_concepts`, `get_query_features` and `convert`.
 - **The theme query** is built by the same ConceptQuery: `themes(concepts)` picks the matched themes, `theme_query(themes)` writes the find query for the objects that depict one of them or a theme below it (`_DEPICTS_TEMPLATE`). `app.py` runs it like q₀, in parallel (§4).
 - **`ThesaurusMatcher`** (`thesaurus`) matches each keyword word against the thesaurus labels, keeps every match except one below another match of the same word (no vote since 7 December 2026), records which words matched each concept, and classifies every concept by its top category in the files (the endpoint only for a concept not in them). Steps, examples and known noise: [`modules/concept_matching/README.md`](modules/concept_matching/README.md).
 

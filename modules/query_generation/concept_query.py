@@ -15,19 +15,20 @@ matches, 57 s timeout with the check, 1–12 s without). Objects without an
 image link are dropped after their metadata is fetched (app.py _build_pool),
 ~5 % for masks.
 
-Each keyword word is one requirement, and an object must meet every one
-(AND, one block each). A word is met by any of its concepts, whatever their
-feature (OR: one VALUES list per feature, joined by UNION when the word has
-several):
+An object must meet every requirement (AND, one block each). A requirement
+is one keyword word, or several words of the same kind (requirements()), and
+is met by any of its concepts, whatever their feature (OR: one VALUES list
+per feature, joined by UNION when it has several):
     "masker, Ivoorkust"  type in masks AND place in Ivoorkust
+    "masker, hoofdtooi"  type in masks OR headdresses (the same kind)
     "rivier"             place in one of the river places OR type in river
                          views, river boats, …
     "rivier, Suriname"   the same AND place in Suriname: objects from a
-                         Surinamese river (those places are below Suriname),
-                         or river pictures made in Suriname
-    "masker, hoofdtooi"  a mask type AND a headdress type, each with its own
-                         variables, so the two words need not share a value
-A stray concept therefore only widens its own word; it never adds a
+                         Surinamese river (those places are below Suriname,
+                         so the words narrow each other), or river pictures
+                         made in Suriname
+Each requirement has its own variables, so two requirements never have to
+share a value. A stray concept only widens its own word; it never adds a
 requirement of its own. Themes (feature context) are left out (see below).
 
 With a ConceptHierarchy (the default from config), each concept is expanded
@@ -60,7 +61,7 @@ _SELECT_TEMPLATE = """
 """
 
 # Per-feature anchor, concepts already expanded: {uri_values} lists every
-# concept to match, {n} numbers the requirement, so each keyword word has its
+# concept to match, {n} numbers the requirement, so each requirement has its
 # own variables. Keys are the shared feature names, which are also Artifact
 # field names (modules/artifact.py).
 _EXPANDED_PATTERNS = {
@@ -120,23 +121,70 @@ _DEPICTS_TEMPLATE = """
 """
 
 
-def requirements(concepts: list) -> dict[str, dict[str, list[str]]]:
+def requirements(concepts: list, hierarchy=None) -> dict[str, dict[str, list[str]]]:
     """
-    {word: {feature: [concept URIs]}}: one requirement per keyword word (the
-    concept's "words"), for the type, place and material concepts, in
-    first-seen order. A word with only themes or nothing makes none. A
-    concept without "words" (a matcher that does not say) counts under its
+    {words: {feature: [concept URIs]}}: the requirements an object must all
+    meet, each through any of its concepts, in first-seen order, keyed by
+    their keyword words ("masker, hoofdtooi").
+
+    Each keyword word (the concept's "words") brings its type, place and
+    material concepts; a word with only themes or nothing brings none.
+    Words of the same kind are alternatives and share one requirement;
+    words of different kinds narrow each other:
+      - a word's kind is the feature most of its concepts have: "masker"
+        types, "rivier" (309 places, 3 types) places;
+      - "masker, hoofdtooi" and "Japan, China" are each one requirement:
+        either; "masker, Ivoorkust" two: both;
+      - one exception, for places only: a place word that lies within
+        another narrows it (needs the hierarchy). Some of rivier's places
+        are below Suriname, so "rivier, Suriname" asks for both
+        (Surinamese rivers), and "Java, Indonesië" for Java. Types are not
+        excepted: related words such as "gereedschap, werktuig" overlap in
+        the hierarchy, and are meant as either.
+    A concept without "words" (a matcher that does not say) counts under its
     feature's name, so such concepts form one requirement per feature.
     """
-    out: dict[str, dict[str, list[str]]] = {}
+    by_word: dict[str, dict[str, list[str]]] = {}
     for c in concepts:
         if c["feature"] not in _EXPANDED_PATTERNS:
             continue
         for word in c.get("words") or [c["feature"]]:
-            uris = out.setdefault(word, {}).setdefault(c["feature"], [])
+            uris = by_word.setdefault(word, {}).setdefault(c["feature"], [])
             if c["uri"] not in uris:
                 uris.append(c["uri"])
-    return out
+
+    groups: list[dict] = []   # {"kind", "words", "req", "mains": [each word's places, for the exception]}
+    for word, req in by_word.items():
+        kind = _kind(req)
+        group = next((g for g in groups if g["kind"] == kind
+                      and not (kind == "place"
+                               and any(_within_each_other(req[kind], m, hierarchy) for m in g["mains"]))),
+                     None)
+        if group is None:
+            groups.append({"kind": kind, "words": [word], "mains": [req[kind]],
+                           "req": {f: list(uris) for f, uris in req.items()}})
+            continue
+        group["words"].append(word)
+        group["mains"].append(req[kind])
+        for f, uris in req.items():
+            merged = group["req"].setdefault(f, [])
+            merged.extend(u for u in uris if u not in merged)
+    return {", ".join(g["words"]): g["req"] for g in groups}
+
+
+def _kind(req: dict[str, list[str]]) -> str:
+    """The feature most of a word's concepts have; on a tie, type before place before material."""
+    order = list(_EXPANDED_PATTERNS)
+    return max(req, key=lambda f: (len(req[f]), -order.index(f)))
+
+
+def _within_each_other(a: list[str], b: list[str], hierarchy) -> bool:
+    """Whether a concept of a is one of b's or below one of them, or the
+    other way round. Without a hierarchy: never."""
+    if hierarchy is None:
+        return False
+    below_a, below_b = set(hierarchy.expand(a)), set(hierarchy.expand(b))
+    return any(u in below_b for u in a) or any(u in below_a for u in b)
 
 
 def requirement_blocks(reqs: list[dict[str, list[str]]], patterns: dict = _EXPANDED_PATTERNS) -> list[str]:
@@ -223,7 +271,7 @@ class ConceptQuery(QueryGeneration):
                 f"No concepts matched {nl_query!r}. "
                 "Try different or simpler keywords."
             )
-        reqs = requirements(concepts)
+        reqs = requirements(concepts, self._hierarchy)
         if not reqs:
             raise ValueError(
                 f"{nl_query!r} matched only themes (such as funerals or family), "
@@ -250,7 +298,7 @@ class ConceptQuery(QueryGeneration):
         return self._fill(requirement_blocks(reqs), limit)
 
     def _fill(self, parts: list[str], limit: int | None) -> str:
-        # One required block per requirement → every keyword word must hold.
+        # One required block per requirement → every requirement must hold.
         return _SELECT_TEMPLATE.format(
             required_pattern="\n      ".join(parts),
             limit=limit if limit is not None else self.limit,

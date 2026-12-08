@@ -167,8 +167,8 @@ class ThesaurusMatcher(ConceptMatcher):
 
     def match(self, nl_query: str) -> list:
         """Every concept the keywords matched (steps 1–4), each with the
-        keyword words that matched it: the find queries ask for each word
-        (ConceptQuery, modules/query_generation/concept_query.py)."""
+        keyword words that matched it, which the find queries combine
+        (requirements(), modules/query_generation/concept_query.py)."""
         words_of: dict[str, list] = {}
         for word, uris in _matches_by_word(nl_query, self._thesaurus).items():
             for uri in uris:

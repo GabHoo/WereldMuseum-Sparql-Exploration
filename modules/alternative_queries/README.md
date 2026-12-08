@@ -17,14 +17,15 @@ Every query of a search is a **source** (`Source` in `base.py`): an id, a label 
 
 ## Broader (`ALTERNATIVE_QUERIES=broader`)
 
-There is one alternative per keyword word your search asked for (`modules/concept_matching/README.md`: each word is one requirement). That word's concepts are replaced by their broader concepts, and the other words stay as you typed them. For `masker, Ivoorkust`:
+There is one alternative per **requirement** of your search: one keyword word, or several words of the same kind together (`modules/concept_matching/README.md`, "How your keywords become a search"). Its concepts are replaced by their broader concepts, and the other requirements stay as you typed them.
 
-| Alternative | Asks for |
-|---|---|
-| broader masker | objects from Ivoorkust of a type next to masks |
-| broader ivoorkust | masks from a place next to Ivoorkust |
+| Keywords | Requirements | Alternatives |
+|---|---|---|
+| `masker, Ivoorkust` | masker · ivoorkust | *broader masker*: objects from Ivoorkust of a type next to masks; *broader ivoorkust*: masks from a place next to Ivoorkust |
+| `masker, hoofdtooi` | masker, hoofdtooi | *broader masker, hoofdtooi*: a type next to masks or next to headdresses |
+| `rivier` | rivier | *broader rivier*: river places and river types climb each in their own feature; the alternative asks for any of the broader concepts |
 
-A word with concepts of several features (`rivier`: river places and river types) climbs in each, and its alternative asks for any of the broader concepts, as your search asks for any of the word's concepts.
+**Climbing is not the matcher's umbrella.** The matcher only *folds* a match into another match of the same word (*dansmaskers* into *maskers (kleding)*), so nothing new is searched. An alternative *climbs* to parent concepts you did not type, on purpose, to show what is near your search. Every concept of a requirement climbs, strays included (see Known problems).
 
 The query asks for the broader concept **minus** the original (the siblings and everything below them), so its `LIMIT` is spent on objects your search did not find. One level up can add almost nothing, so it climbs one level at a time:
 
@@ -59,8 +60,8 @@ your search · 40 in pool   your words in the records: amulet · 28 in pool   br
   - But it can also be exactly right: the Winti objects were found under *objectgenres naar functie* ∧ Suriname.
   - Proposed, not built: with a single keyword, don't climb into a guide term.
 - **Slow climbs.** Climbing from a large concept such as a continent can take tens of seconds or time out (`Oceanië`). A failing alternative is skipped; the search goes on without it.
-- **Words of the same kind.** Each word's alternative keeps the other words, and few objects are both a sibling of one and the other: `masker, hoofdtooi` took 2.3 s with one alternative before 7 December 2026, and now about 100 s with two, one timing out.
-- **Strays climb too.** Every concept of a word climbs, so a stray one does as well: *broader kris* reaches West Sepik and West Bengal from the places *Krisa* and *Krishnanagar*.
+- **Strays climb too.** Every concept of a requirement climbs, so a stray one does as well: *broader kris* reaches West Sepik and West Bengal from the places *Krisa* and *Krishnanagar*. The label names the first broader concept, which can be a stray's: *broader masker, hoofdtooi* reads "transparanten: fotografisch", the parent of *maskers (transparanten)*. Removing a stray concept chip (proposed, `modules/concept_matching/README.md`) would stop it climbing.
+- **Words of the same kind** share one alternative (since 8 December 2026). From 7 to 8 December each word had its own, keeping the other word, and few objects are both: `masker, hoofdtooi` took about 100 s, one alternative timing out; now 0.1 s.
 - **Themes are not broadened.** Concepts under *Functie en Context* (funerals, family, …) are not catalogue types, so no find query uses them; the text query looks them up as words instead.
 
 ## Adding another kind

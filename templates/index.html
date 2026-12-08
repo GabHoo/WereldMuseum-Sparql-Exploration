@@ -1673,8 +1673,8 @@
     return chip;
   }
 
-  // The chips grouped by the keyword word that matched them: your search asks
-  // for each word, met by any of its concepts. Concepts without words (another
+  // The chips grouped by the keyword word that matched them: a word is met by
+  // any of its concepts (words of the same kind by any of theirs). Concepts without words (another
   // matcher) form one group without a word.
   function renderConcepts(concepts) {
     conceptTags.innerHTML = '';

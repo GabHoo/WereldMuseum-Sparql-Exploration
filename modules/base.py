@@ -52,9 +52,10 @@ class ConceptMatcher(ABC):
                     field names (type | material | place), or context for
                     themes
           words   : the keyword words that matched it. The find queries
-                    ask for each word: an object must have one of every
-                    word's concepts. Optional: without it, the concepts of
-                    one feature count as one word.
+                    combine the words (concept_query.requirements): words
+                    of the same kind are alternatives, words of different
+                    kinds must all hold. Optional: without it, the concepts
+                    of one feature count as one word.
         Returns [] when nothing matches.
         """
 

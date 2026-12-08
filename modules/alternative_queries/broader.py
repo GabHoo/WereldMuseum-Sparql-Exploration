@@ -1,15 +1,16 @@
 """
-BroaderAlternatives — one alternative query per searched keyword word: that
-word's concepts replaced by their broader concepts, the other words kept.
+BroaderAlternatives — one alternative query per requirement of the search
+(a keyword word, or several words of the same kind: concept_query.requirements):
+its concepts replaced by their broader concepts, the other requirements kept.
 
 "masker, Ivoorkust" (masker → maskers, Ivoorkust → Ivoorkust) gives
     broader masker   : objects from Ivoorkust of a type next to maskers
                        (under the same parent, kleding naar functie)
     broader ivoorkust: masks from a place next to Ivoorkust (under Guinee-kust)
 
-A word can have concepts of several features ("rivier": river places and
-river views); each climbs within its own feature, and the alternative asks
-for any of the broader ones, as q0 asks for any of the word's concepts
+A requirement can have concepts of several features ("rivier": river places
+and river views); each climbs within its own feature, and the alternative
+asks for any of the broader ones, as q0 asks for any of its concepts
 (modules/query_generation/concept_query.py).
 
 Each alternative asks for the broader concepts *minus* the original ones
@@ -49,7 +50,7 @@ class BroaderAlternatives(AlternativeQueries):
         self.max_levels = max_levels
 
     def generate(self, concepts: list, main_ids: set) -> list[Source]:
-        reqs = requirements(concepts)
+        reqs = requirements(concepts, self._hierarchy)
         if not reqs:
             return []
         with ThreadPoolExecutor(len(reqs), thread_name_prefix="broader") as pool:
@@ -59,6 +60,7 @@ class BroaderAlternatives(AlternativeQueries):
     # ── Private ───────────────────────────────────────────────────────────────
 
     def _safe_climb(self, word: str, reqs: dict, main_ids: set) -> Source | None:
+        # word: the requirement's key, its keyword word(s): "masker" or "masker, hoofdtooi"
         try:
             return self._climb(word, reqs, main_ids)
         except Exception:

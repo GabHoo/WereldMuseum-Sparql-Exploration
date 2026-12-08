@@ -444,8 +444,8 @@ def _search_notes(keywords: str, sources: list) -> list[str]:
         notes.append("Your search got no answer from the collection (its chip shows the error), "
                      "so the feed holds only what the other queries found.")
     elif not main.ids:
-        notes.append("Your search found no object that matches every keyword at once "
-                     "(each through one of its concepts).")
+        notes.append("Your search found no object that matches all your keywords at once "
+                     "(keywords of the same kind, such as two types, count as either).")
     text_query = MODULES.get("text_query")
     if text_query and not any(src.id == TEXT for src in sources):
         note = text_query.explain_skip(keywords)

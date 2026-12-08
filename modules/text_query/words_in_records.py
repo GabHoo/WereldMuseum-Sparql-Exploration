@@ -18,9 +18,10 @@ Steps:
   2. No word to look for, or no constraint: no text query (without a place
      or material it would search the whole collection: 5,000–21,000 matches
      and ~40 s for one theme).
-  3. The query: every constraint word, its concepts expanded with every
-     concept below it, as q0 asks for each word (an object from one of its
-     places, or of one of its materials), AND a title or description
+  3. The query: the constraint words as q0 asks for them (each word, or
+     words of the same kind together, is a requirement: "Suriname, hout"
+     wood AND Suriname, "Japan, China" either), their concepts expanded
+     with every concept below them, AND a title or description
      matching any of the words' stems (modules/words.py: 5+ letters
      anywhere, shorter at a word start).
 
@@ -89,7 +90,7 @@ class WordsInRecords(TextQuery):
     def query(self, words: list, constraints: list) -> str:
         """The find query: every constraint word (its concepts expanded) AND a text matching any word."""
         reqs = [{f: self._hierarchy.expand(uris) for f, uris in req.items()}
-                for req in requirements(constraints).values()]
+                for req in requirements(constraints, self._hierarchy).values()]
         return _QUERY.format(
             prefixes=self._prefixes,
             constraints="\n  ".join(requirement_blocks(reqs)),

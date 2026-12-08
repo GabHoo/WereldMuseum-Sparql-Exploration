@@ -44,7 +44,8 @@ Without one, the query would read the text of the whole collection. For one them
 
 Each keyword word is matched on its own against the thesaurus, with the same matcher as your search (`modules/concept_matching/`):
 
-- **A constraint** if at least half of the concepts it matches are places or materials. Example: `Oceanië`. As in your search, every constraint word must hold, through any of its places and materials: `Suriname, hout` means wood AND Suriname, and `Japan, China` asks for both.
+- **A constraint** if at least half of the concepts it matches are places or materials. Example: `Oceanië`. Constraint words combine as in your search (`modules/concept_matching/README.md`): words of different kinds must all hold, words of the same kind are alternatives, and a place within another narrows it. `Suriname, hout` means wood AND Suriname; `Japan, China` Japan OR China; `Java, Indonesië` Java.
+  - Because the rule counts concepts, `rivier` (309 river places, 3 types) is a constraint, not a word to look for: an object must come from a river place, and *rivier* is not looked up in the records. Open: `modules/concept_matching/README.md`.
 - **A word to look for** in every other case:
   - it matched types: `amuletten`; `rouw` → *rouwkleding*, *rouwlinten*;
   - it matched themes: `begrafenis` → the funeral ritual;

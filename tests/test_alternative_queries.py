@@ -144,15 +144,61 @@ def test_parent_inside_the_original_is_skipped():
 
 # ── One requirement per keyword word ──────────────────────────────────────────
 
-def test_requirements_group_concepts_by_word():
-    concepts = [{"uri": "masks", "feature": "type", "words": ["masker"]},
-                {"uri": "liberia", "feature": "place", "words": ["masker"]},       # a stray place of the same word
-                {"uri": "ivory_coast", "feature": "place", "words": ["ivoorkust", "masker"]},
-                {"uri": "funeral", "feature": "context", "words": ["masker"]}]    # themes: no requirement
-    assert requirements(concepts) == {
-        "masker": {"type": ["masks"], "place": ["liberia", "ivory_coast"]},
+def _c(uri, feature, *words):
+    return {"uri": uri, "label": uri, "feature": feature, "words": list(words)}
+
+
+def test_each_word_brings_its_type_place_and_material_concepts():
+    concepts = [_c("masks", "type", "masker"), _c("headdress", "type", "masker"),
+                _c("liberia", "place", "masker"),          # a stray place of the word
+                _c("ivory_coast", "place", "ivoorkust"),
+                _c("funeral", "context", "masker")]         # themes: no requirement
+    assert requirements(concepts, FakeHierarchy()) == {
+        "masker": {"type": ["masks", "headdress"], "place": ["liberia"]},
         "ivoorkust": {"place": ["ivory_coast"]},
     }
+
+
+def test_words_of_the_same_kind_are_alternatives():
+    # "masker, sieraad": two types, neither below the other: one requirement, either.
+    concepts = [_c("masks", "type", "masker"), _c("jewellery", "type", "sieraad"),
+                _c("ivory_coast", "place", "ivoorkust")]
+    assert requirements(concepts, FakeHierarchy()) == {
+        "masker, sieraad": {"type": ["masks", "jewellery"]},
+        "ivoorkust": {"place": ["ivory_coast"]},
+    }
+
+
+def test_a_word_s_kind_is_the_feature_most_of_its_concepts_have():
+    # "rivier": many places and one type is a place word, so it joins another place word.
+    concepts = [_c("liberia", "place", "rivier"), _c("sahel", "place", "rivier"), _c("masks", "type", "rivier"),
+                _c("ivory_coast", "place", "ivoorkust")]
+    assert list(requirements(concepts, FakeHierarchy())) == ["rivier, ivoorkust"]
+
+
+def test_types_within_each_other_stay_alternatives():
+    # "gereedschap, werktuig": related type words overlap in the hierarchy, and mean either.
+    concepts = [_c("masks", "type", "masker"), _c("clothing", "type", "kleding")]
+    assert list(requirements(concepts, FakeHierarchy())) == ["masker, kleding"]
+
+
+def test_places_within_each_other_narrow_instead():
+    # "rivier, Suriname": a place of one word is below a place of the other: both must hold.
+    concepts = [_c("liberia", "place", "rivier"), _c("sahel", "place", "rivier"),
+                _c("guinea_coast", "place", "guinee")]
+    assert list(requirements(concepts, FakeHierarchy())) == ["rivier", "guinee"]
+    # without a hierarchy that cannot be seen: the same kind is always either
+    assert list(requirements(concepts)) == ["rivier, guinee"]
+
+
+def test_two_words_of_the_same_kind_are_one_query_and_one_alternative():
+    concepts = [_c("masks", "type", "masker"), _c("headdress", "type", "hoofdtooi")]
+    q = _qg().query_for(list(requirements(concepts, FakeHierarchy()).values()))
+    assert [r["artifact"] for r in FakeKB().execute(q)] == ["m1", "m2", "h1", "l1", "l2", "s1"]
+    alt, _ = _alternatives()
+    (source,) = alt.generate(concepts, main_ids={"m1", "m2", "h1", "l1", "l2", "s1"})
+    assert source.id == "broader:masker, hoofdtooi"
+    assert source.ids == ["j1", "j2"]      # clothing next to masks and headdresses
 
 
 def test_without_words_each_feature_is_one_requirement():
