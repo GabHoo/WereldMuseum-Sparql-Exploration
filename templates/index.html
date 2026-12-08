@@ -173,11 +173,12 @@
       border-bottom: 1px solid #d8cba8;
       padding: 7px 36px;
       display: flex;
-      align-items: center;
+      align-items: flex-start;   /* the prefix and the toggle sit on the list's first line */
       flex-wrap: wrap;
       gap: 6px;
       min-height: 34px;
     }
+    #concept-tags > .concept-prefix { line-height: 22px; }
 
     .concept-prefix {
       color: var(--text-muted);
@@ -202,6 +203,18 @@
     .concept-chip:hover { background: rgba(160, 120, 40, 0.22); border-color: var(--accent); }
     /* A chip is its label (a link to the concept) and, when it can be removed, × (or ↺ to put it back). */
     .concept-chip { display: inline-flex; align-items: center; gap: 5px; }
+    .concept-chip[hidden] { display: none; }
+    /* The chips, cut after two lines (fitConcepts); open: all of them, scrolling past 40 % of the window. */
+    .concept-list {
+      display: flex;
+      flex: 1 1 300px;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .concept-list.open { overflow-y: auto; max-height: 40vh; }
     .concept-link { color: inherit; text-decoration: none; }
     .concept-x {
       background: none;
@@ -224,6 +237,8 @@
       margin-left: 8px;
     }
     .concept-more {
+      align-self: flex-start;
+      flex-shrink: 0;
       background: none;
       border: 1px dashed #c4a85a;
       border-radius: 11px;
@@ -335,6 +350,16 @@
       overflow-wrap: anywhere;
     }
     .fstat-fixed-note { color: var(--text-muted); font-size: 0.6rem; font-style: italic; }
+    .fstat-more {
+      background: none;
+      border: none;
+      color: var(--accent);
+      cursor: pointer;
+      font-size: 0.6rem;
+      padding: 0;
+      text-decoration: underline dotted;
+    }
+    .fstat-chips.open { max-height: 30vh; overflow-y: auto; }
     .fstat summary {
       list-style: none;
       cursor: pointer;
@@ -1571,6 +1596,7 @@
   // dropdown with the distribution of values across the working pool, which
   // the server counts (the pool itself stays on the server).
   const MAIN_FEATURES = [['type', 'Type'], ['material', 'Material'], ['place', 'Place']];
+  const statsOpen = new Set();   // the features whose searched values are all shown ("+N more")
 
   function renderFeatureStats(stats, concepts, total) {
     featureStats.innerHTML = '';
@@ -1586,11 +1612,20 @@
       box.appendChild(el('span', 'fstat-label', label));
 
       if (pinned[feature]) {
-        const chips = el('div', 'fstat-chips');
+        const open = statsOpen.has(feature);
+        const chips = el('div', 'fstat-chips' + (open ? ' open' : ''));
         const values = pinned[feature];
-        for (const v of values.slice(0, CONCEPTS_SHOWN)) chips.appendChild(el('span', 'fstat-fixed', v));
-        const rest = values.length > CONCEPTS_SHOWN ? ` (+${values.length - CONCEPTS_SHOWN} more)` : '';
-        chips.appendChild(el('span', 'fstat-fixed-note', `searched${rest}`));
+        for (const v of open ? values : values.slice(0, CONCEPTS_SHOWN)) chips.appendChild(el('span', 'fstat-fixed', v));
+        chips.appendChild(el('span', 'fstat-fixed-note', 'searched'));
+        if (values.length > CONCEPTS_SHOWN) {
+          const more = el('button', 'fstat-more', open ? 'show fewer' : `+${values.length - CONCEPTS_SHOWN} more`);
+          more.type = 'button';
+          more.addEventListener('click', () => {
+            open ? statsOpen.delete(feature) : statsOpen.add(feature);
+            renderFeatureStats(stats, concepts, total);
+          });
+          chips.appendChild(more);
+        }
         box.appendChild(chips);
       }
       // Also for a searched feature: the alternative queries may have broadened it.
@@ -1682,8 +1717,11 @@
   }
 
   // A keyword word can match hundreds of concepts ("rivier": every river
-  // place); a group shows this many chips and a toggle for the rest.
+  // place). Folded, each word shows at most CONCEPTS_SHOWN chips and the
+  // row at most CONCEPT_LINES lines; "+N more" opens the whole list.
   const CONCEPTS_SHOWN = 6;
+  const CONCEPT_LINES = 2;
+  let conceptsOpen = false;   // the whole list is shown; a new search folds it again
 
   const SEARCHED_FEATURES = ['type', 'place', 'material'];
 
@@ -1769,8 +1807,9 @@
     }
   }
 
-  // The chips grouped by the keyword word that matched them: a word is met by
-  // any of its concepts (words of the same kind by any of theirs). Concepts without words (another
+  // The chips grouped by the keyword word that matched them (with how many
+  // when there are several): a word is met by any of its concepts (words of
+  // the same kind by any of theirs). Concepts without words (another
   // matcher) form one group without a word.
   function renderConcepts(concepts) {
     conceptTags.innerHTML = '';
@@ -1779,6 +1818,7 @@
       return;
     }
     conceptTags.appendChild(el('span', 'concept-prefix', 'Concepts:'));
+    const list = el('div', 'concept-list' + (conceptsOpen ? ' open' : ''));
     const groups = new Map();
     for (const c of concepts) {
       for (const word of (c.words && c.words.length ? c.words : [''])) {
@@ -1787,23 +1827,50 @@
       }
     }
     for (const [word, group] of groups) {
-      if (word) conceptTags.appendChild(el('span', 'concept-word', `${word}:`));
-      const chips = group.map(conceptChip);
-      chips.forEach((chip, i) => { chip.hidden = i >= CONCEPTS_SHOWN; conceptTags.appendChild(chip); });
-      if (chips.length > CONCEPTS_SHOWN) {
-        const more = el('button', 'concept-more', `+${chips.length - CONCEPTS_SHOWN} more`);
-        more.type = 'button';
-        more.addEventListener('click', () => {
-          const open = more.dataset.open !== '1';
-          chips.forEach((chip, i) => { chip.hidden = !open && i >= CONCEPTS_SHOWN; });
-          more.dataset.open = open ? '1' : '';
-          more.textContent = open ? 'fewer' : `+${chips.length - CONCEPTS_SHOWN} more`;
-        });
-        conceptTags.appendChild(more);
-      }
+      if (word) list.appendChild(el('span', 'concept-word', group.length > 1 ? `${word} (${group.length}):` : `${word}:`));
+      group.forEach((c, i) => {
+        const chip = conceptChip(c);
+        chip.hidden = !conceptsOpen && i >= CONCEPTS_SHOWN;
+        list.appendChild(chip);
+      });
     }
+    const more = el('button', 'concept-more');
+    more.type = 'button';
+    more.addEventListener('click', () => {
+      conceptsOpen = !conceptsOpen;
+      renderConcepts(concepts);
+    });
+    conceptTags.appendChild(list);
+    conceptTags.appendChild(more);
     conceptTags.hidden = false;
+    fitConcepts();
   }
+
+  // Folded, the list is cut after CONCEPT_LINES lines of chips, and the
+  // button counts every concept not in view; open, it folds the list again.
+  function fitConcepts() {
+    const list = conceptTags.querySelector('.concept-list');
+    const more = conceptTags.querySelector('.concept-more');
+    if (!list || !more) return;
+    const chips = [...list.querySelectorAll('.concept-chip')];
+    if (conceptsOpen) {
+      list.style.maxHeight = '';
+      more.textContent = 'show fewer';
+      more.hidden = false;
+      return;
+    }
+    const first = chips.find(chip => !chip.hidden);
+    if (!first) return;
+    const gap = parseFloat(getComputedStyle(list).rowGap) || 0;
+    const max = CONCEPT_LINES * first.offsetHeight + (CONCEPT_LINES - 1) * gap;
+    list.style.maxHeight = max + 'px';
+    const top = list.getBoundingClientRect().top;
+    const inView = chips.filter(chip => !chip.hidden && chip.getBoundingClientRect().bottom - top <= max + 1).length;
+    const rest = chips.length - inView;
+    more.textContent = `+${rest} more`;
+    more.hidden = rest === 0;
+  }
+  window.addEventListener('resize', fitConcepts);
 
   /* ── Search ─────────────────────────────────────────────────────────── */
   async function doSearch() {
@@ -1814,6 +1881,8 @@
     };
     if (!inputs.keywords) return;
     clearErr();
+    conceptsOpen = false;
+    statsOpen.clear();
     loading = true;   // no feed requests while the search runs
     statusMsg.textContent = 'Searching… new keywords take 10–20 s the first time';
     poolSection.classList.add('searching');   // the previous results stay, dimmed, until there are new ones

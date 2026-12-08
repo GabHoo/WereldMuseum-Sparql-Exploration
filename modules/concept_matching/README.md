@@ -16,7 +16,7 @@ In short: **the matcher finds every concept whose label contains one of your wor
 | **umbrella** | a match with another match of the same word below it. Only the umbrella is kept, since searching a concept includes everything below it | *maskers (kleding)* covers *dansmaskers* |
 | **kind** of a word | the feature most of its concepts have | *masker*: type; *rivier* (309 places, 3 types): place |
 | **requirement** | what an object must meet: one keyword word, or several words of the same kind together. It is met by any of its concepts | *masker, hoofdtooi* is one requirement: a mask or a headdress |
-| **concept chips** | the matched concepts, shown above the feed under "Concepts:", grouped per keyword word (6 shown, "+N more"). × removes one from the search, ↺ puts it back ([below](#removing-a-concept-chip)) | |
+| **concept chips** | the matched concepts, shown above the feed under "Concepts:", grouped per keyword word with their number (*rivier (312)*). Folded: at most 6 per word and two lines; "+N more" opens the whole list. × removes one from the search, ↺ puts it back ([below](#removing-a-concept-chip)) | |
 | **query chips** | one per query of the search (your search, your words, each alternative), with how many of its objects are in the pool | `your search · 40 in pool` |
 | **broader alternative** | a query on the surprise side that *climbs* from a requirement's concepts to their parent concepts (`modules/alternative_queries/`). Not the same as the umbrella: the umbrella only *folds* matches into another match; climbing goes *up* to concepts you did not type | |
 
@@ -141,7 +141,7 @@ The other twelve demo searches find as many objects as with the vote, most of th
 **Costs, not fixed:**
 - **Some searches are slower.** *zilver, Indonesië* took 2.9 s and now 22 s (cold); *kris, Java* 22 s and now up to 39 s; gezelligheid times out. A small type list with a large place list is slow on this endpoint whatever the rule: *feest, Indonesië* (2,291 places) times out with the vote too. Asking first for the word with the fewest concepts and checking the others per object (`FILTER EXISTS`) answered these in 0.7–2.7 s, but made manual labour time out. Not built.
 - **Strays climb in the broader alternatives:** *broader kris* reaches West Sepik and West Bengal from the places *Krisa* and *Krishnanagar*; *broader masker, hoofdtooi* starts at *transparanten: fotografisch*, the parent of the stray *maskers (transparanten)*.
-- **Many concepts per word.** *rivier* gives 312 concept chips; the page groups them per word and shows 6. A stray can be removed with its chip's × ([Removing a concept chip](#removing-a-concept-chip)).
+- **Many concepts per word.** *rivier* gives 312 concept chips. The river places share regions, but those don't contain *rivier*, so none is an umbrella: showing the regions instead would be the old vote again. The page folds the chips to two lines (at most 6 per word) with "+N more", which opens the whole list in its own scroll box. A stray can be removed with its chip's × ([Removing a concept chip](#removing-a-concept-chip)).
 
 ## Abstract themes: what the matcher does with them
 
