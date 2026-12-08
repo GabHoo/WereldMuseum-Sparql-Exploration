@@ -35,7 +35,6 @@ import logging
 import pathlib
 
 from modules.alternative_queries.base import MAIN_SIDE, Source
-from modules.concept_removal import terms
 from modules.query_generation.concept_query import requirement_blocks, requirements
 from modules.text_query.base import TEXT, TextQuery
 from modules.words import regex_for, split_words, stem
@@ -121,7 +120,6 @@ class WordsInRecords(TextQuery):
             side=MAIN_SIDE,
             concepts=[{"uri": c["uri"], "label": c["label"]} for c in constraints],
             detail={"words": words},
-            requirements=terms(requirements(constraints, self._hierarchy)),
         )
 
     def explain_skip(self, keywords: str) -> str | None:

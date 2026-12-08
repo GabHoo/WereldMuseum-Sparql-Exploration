@@ -44,7 +44,6 @@ Configure via .env:
     POOL_LIMIT=1000          # artifacts per find query
 """
 from modules.base import ConceptMatcher, QueryGeneration
-from modules.concept_removal import terms
 
 # Find query: returns only the URIs of matching artifacts. Their metadata is
 # fetched afterwards by ArtifactFetcher, so LIMIT counts artifacts, not rows.
@@ -245,10 +244,11 @@ class ConceptQuery(QueryGeneration):
             pattern = f"VALUES ?theme {{ {_values(self._hierarchy.expand(uris))} }}"
         return _DEPICTS_TEMPLATE.format(themes=pattern, limit=limit if limit is not None else self.limit)
 
-    def requirement_terms(self, concepts: list) -> list[list[dict]]:
-        """What the find query requires, as term lists for hiding objects
-        when a concept is removed (modules/concept_removal.py)."""
-        return terms(requirements(concepts, self._hierarchy))
+    def searched_requirements(self, concepts: list) -> list[dict[str, list[str]]]:
+        """The find query's requirements [{feature: [concept URIs]}], kept by
+        the search session to hide objects when a concept chip is removed
+        (modules/concept_removal.py)."""
+        return list(requirements(concepts, self._hierarchy).values())
 
     def match_concepts(self, nl_query: str) -> list:
         """The matched concepts that have a label: the concept chips (grouped

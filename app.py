@@ -152,7 +152,8 @@ def search():
         seed=seed, concepts=concepts, sources=[], items={item["id"]: item for item in items},
         order=order, n_working=min(config.WORKING_POOL_SIZE, len(order)),
         sparql=sparql, query_features=query_features,
-        checks={src.id: src.requirements for src in sources if src.requirements},
+        searched=(qg.searched_requirements(qg.concepts(keywords))
+                  if hasattr(qg, "searched_requirements") else []),
     )
     removed = [u for u in data.get("removed") or [] if isinstance(u, str)]
     if removed:
@@ -236,7 +237,7 @@ def feed_next():
     excluded = set(history.seen) | set(history.rejected)
     grown = []
     with session.lock:
-        excluded |= session.hidden   # objects that came only through a removed concept
+        excluded |= session.hidden   # objects catalogued under a removed concept
         unseen = sum(1 for i in session.order[: session.n_working] if i not in excluded)
         if unseen < n and session.n_working < session.n_candidates:
             grown = session.grow(config.WORKING_POOL_SIZE)
@@ -270,11 +271,13 @@ def remove_concept():
     (restore: true), without searching again (modules/concept_removal.py).
     Body: {search_id, uri, restore?}.
 
-    The objects that came into the pool only through removed concepts are
-    hidden: they leave the working pool and never come in a chunk. Objects
-    already shown stay shown until the page removes them; the page keeps
-    the ones the curator kept. A theme, or the last concept left for a
-    keyword word, cannot be removed (400): that would widen the search.
+    The objects catalogued under a removed concept, and under no other
+    concept of the same keyword, are hidden, whichever query found them
+    (modules/concept_removal.py); no query is run or changed. They leave the
+    working pool and never come in a chunk. Objects already shown stay shown
+    until the page removes them; the page keeps the ones the curator kept.
+    A theme, or the last concept left for a keyword word, cannot be removed
+    (400).
 
     Returns {concepts (each with removed, removable), hidden (ids), sources,
     pool_size, candidates, stats}; 410 {expired: true} when the session is gone.
@@ -296,7 +299,7 @@ def remove_concept():
                                      "its keyword. To search without the keyword, take it out of your "
                                      "keywords and search again."}), 400
         removed.append(uri)
-    hidden = hidden_ids(list(session.items.values()), session.checks, removed, MODULES["concept_hierarchy"])
+    hidden = hidden_ids(list(session.items.values()), session.searched, removed, MODULES["concept_hierarchy"])
     with session.lock:
         session.removed, session.hidden = removed, hidden
         working = session.working()
@@ -323,7 +326,7 @@ def _apply_removed(session: SearchSession, uris: list) -> None:
         if uri not in removed and uri in removable(session.concepts, removed):
             removed.append(uri)
     session.removed = removed
-    session.hidden = hidden_ids(list(session.items.values()), session.checks, removed,
+    session.hidden = hidden_ids(list(session.items.values()), session.searched, removed,
                                 MODULES["concept_hierarchy"])
 
 
@@ -469,9 +472,7 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
     detail = ({"error": str(main_error)} if main_error
               else {"skipped": str(main_skipped)} if main_skipped else {})
     main_source = Source(id=MAIN, label="your search", sparql=sparql, ids=main_ids, side=MAIN_SIDE,
-                         detail=detail,
-                         requirements=(qg.requirement_terms(concepts)
-                                       if hasattr(qg, "requirement_terms") and not main_skipped else []))
+                         detail=detail)
     sources = ([main_source] + ([text_source] if text_source else [])
                + ([theme_source] if theme_source else []) + alt_sources)
     reason = main_error or main_skipped

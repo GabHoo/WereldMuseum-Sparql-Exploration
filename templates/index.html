@@ -529,7 +529,7 @@
     .artifact-card:hover { box-shadow: 0 0 0 1px var(--accent); }
 
     .artifact-card.kept { box-shadow: 0 0 0 2px #3d6b3d; }
-    /* Leaving the feed: it came in only through a concept the curator removed. */
+    /* Leaving the feed: it is catalogued under a concept the curator removed. */
     .artifact-card.leaving { opacity: 0; transform: scale(0.96); transition: opacity 0.25s, transform 0.25s; }
 
     /* Negative: the × marks a card not relevant (shown on hover, or once marked). */
@@ -1703,7 +1703,7 @@
       x.type = 'button';
       x.title = c.removed
         ? 'Put back: the objects it brought return to the pool'
-        : 'Remove: hide the objects that came in only through this concept';
+        : 'Remove: hide the objects catalogued under it (unless also under another concept of its keyword)';
       x.addEventListener('click', () => removeConcept(c.uri, !!c.removed));
       chip.appendChild(x);
     } else if (searchId && SEARCHED_FEATURES.includes(c.feature) && 'removable' in c) {
@@ -1713,10 +1713,11 @@
     return chip;
   }
 
-  // Remove a concept from the search, or put it back (restore), without
-  // searching again: the server hides the objects that came in only through
-  // removed concepts (POST /concepts/remove). Their cards leave the feed,
-  // except the ones you kept; the counts, the stats and the map follow.
+  // Remove a concept, or put it back (restore), without searching again:
+  // the server hides the objects catalogued under removed concepts and under
+  // no other concept of their keyword (POST /concepts/remove). Their cards
+  // leave the feed, except the ones you kept; the counts, the stats and the
+  // map follow.
   let conceptBusy = false;
   async function removeConcept(uri, restore) {
     if (!searchId || conceptBusy) return;

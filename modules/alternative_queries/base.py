@@ -30,10 +30,6 @@ class Source:
     concepts: list = field(default_factory=list)   # [{uri, label}] it searched on instead
     detail: dict = field(default_factory=dict)     # anything else worth logging
     side: str = SURPRISE_SIDE                      # MAIN_SIDE or SURPRISE_SIDE (module docstring)
-    # What an object it found meets, to hide objects when the curator removes
-    # a concept: [[{uri, feature, from}]] (modules/concept_removal.py). Empty:
-    # its objects are never hidden. Not in the summary.
-    requirements: list = field(default_factory=list)
 
     def summary(self) -> dict:
         """JSON-safe description without the id list, for the page and the run log."""

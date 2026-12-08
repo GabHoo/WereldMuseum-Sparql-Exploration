@@ -32,7 +32,6 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 
 from modules.alternative_queries.base import AlternativeQueries, Source
-from modules.concept_removal import terms
 from modules.query_generation.concept_query import requirements
 
 log = logging.getLogger(__name__)
@@ -76,27 +75,19 @@ class BroaderAlternatives(AlternativeQueries):
         others = [{f: h.expand(uris) for f, uris in req.items()} for w, req in reqs.items() if w != word]
 
         current, best = dict(reqs[word]), None
-        # Which searched concepts each concept climbed from, so that removing
-        # a concept chip can hide what it brought (modules/concept_removal.py).
-        origins = {u: {u} for uris in current.values() for u in uris}
         for level in range(1, self.max_levels + 1):
             # Each feature climbs on its own. A parent inside the original
             # (e.g. "Ivoorkust" when both it and "Ivoorkust: regionaal" were
             # matched) broadens nothing.
-            parents, climbed = {}, {}
+            parents = {}
             for feature, uris in current.items():
-                above = {}
-                for uri in uris:
-                    for p in h.parents(uri):
-                        if not p["top"] and p["uri"] not in original:
-                            above[p["uri"]] = p
-                            climbed.setdefault(p["uri"], set()).update(origins[uri])
+                above = {p["uri"]: p for uri in uris for p in h.parents(uri)
+                         if not p["top"] and p["uri"] not in original}
                 if above:
                     parents[feature] = above
             if not parents:
                 break                      # every feature is at the top of the hierarchy
             current = {f: list(above) for f, above in parents.items()}
-            origins = climbed
             siblings = {f: [x for x in h.expand(uris) if x not in original] for f, uris in current.items()}
             siblings = {f: xs for f, xs in siblings.items() if xs}
             if not siblings:
@@ -104,16 +95,13 @@ class BroaderAlternatives(AlternativeQueries):
             sparql = self._qg.query_for_expanded([siblings] + others, limit=self.limit)
             ids = [r["artifact"] for r in self._kb.execute(sparql) if r.get("artifact")]
             new = [i for i in ids if i not in main_ids]
-            climbed_terms = [{"uri": u, "feature": f, "from": sorted(origins[u])}
-                             for f, above in parents.items() for u in above]
-            best = (level, [p for above in parents.values() for p in above.values()], sparql, ids, len(new),
-                    climbed_terms)
+            best = (level, [p for above in parents.values() for p in above.values()], sparql, ids, len(new))
             if len(new) >= self.min_new:
                 break
 
         if best is None:
             return None
-        level, parents, sparql, ids, n_new, climbed_terms = best
+        level, parents, sparql, ids, n_new = best
         if n_new == 0:
             return None
         labels = [p["label"] or p["uri"].rsplit("/", 1)[-1] for p in parents]
@@ -126,5 +114,4 @@ class BroaderAlternatives(AlternativeQueries):
             feature=", ".join(reqs[word]),
             concepts=[{"uri": p["uri"], "label": p["label"]} for p in parents],
             detail={"levels_up": level, "new": n_new},
-            requirements=[climbed_terms] + terms({w: req for w, req in reqs.items() if w != word}),
         )

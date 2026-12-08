@@ -74,20 +74,25 @@ Also:
 
 ## Removing a concept chip
 
-The matcher keeps stray matches on purpose, so the curator can see them and take them out. A × on a concept chip removes that concept from the search **without searching again**: the objects that came into the pool *only* through it disappear, from the feed (except the ones you kept), the next batches, the counts, the stats and the map. ↺ puts the concept back, and its objects return to the pool (cards already shown don't come back).
+The matcher keeps stray matches on purpose, so the curator can see them and take them out. A × on a concept chip removes that concept **without searching again**: no query is run or changed.
 
-*kris, Java* (measured 8 December 2026): *kris* also matches *kristal (loodglas)*, crystal glass. Removing it hides 10 objects in 0.04 s: 7 from your search, and 3 from *broader java*, which still asks for a kris. *java* has strays too: *Ontong Java* (an atoll in the Solomon Islands) and the material *kapok*.
+**What disappears:** the objects catalogued under the removed concept (their type, place or material is that concept or below it), whichever query found them, **unless** they are also catalogued under another concept of the same keyword. They leave the feed (except the ones you kept), the next batches, the counts, the stats and the map. ↺ puts the concept back, and its objects return to the pool (cards already shown don't come back).
+
+| Search | Removed | Hidden (8 December 2026, 0.03 s) |
+|---|---|---|
+| kris, Java | *kristal (loodglas)*, crystal glass | 12 crystal-glass objects: 9 from your search and the text query, 3 from *broader java* |
+| masker, Ivoorkust | *maskers (beeldhouwwerk)*, sculpted masks | 10: also the 6 the text query found through "Houten masker" in their titles |
+
+*java* has strays too: *Ontong Java* (an atoll in the Solomon Islands) and the material *kapok*.
 
 **What can't be removed:**
-- **The last concept left for a keyword.** Without it, the search would no longer need the word at all, so it would find *more* objects, and hiding can't add any. To search without the word, take it out of your keywords and search again. *masker, Ivoorkust*: *Ivoorkust* has no ×.
+- **The last concept left for a keyword.** Removing it would hide nearly everything the search found for that word. To search without the word, take it out of your keywords and search again. *masker, Ivoorkust*: *Ivoorkust* has no ×.
 - **Themes.** The pool doesn't record what each object depicts, so the page can't tell which objects a theme brought in.
 
-**How it decides** (`modules/concept_removal.py`): every query records what it asked for, per requirement. An object disappears when *no* query that found it still holds without the removed concepts. So:
-- an object your search found through the stray and through another concept of the same word stays;
-- an object the text query also found stays, because the text query looks for the *word* in the records, not the concept. In *masker, Ivoorkust*, removing *maskers (beeldhouwwerk)* hides 4 sculpture masks found by *broader ivoorkust*, but 6 others stay: their titles say "Houten masker", so the text query found them too;
-- a broader alternative loses what it climbed to from the removed concept only. Its label stays as it was.
-- The requirements don't change: removing concepts never turns two words into an either/or.
-- What the search's limit of 1,000 objects cut off doesn't come back; searching again without the concept would find it.
+**What stays** (`modules/concept_removal.py`):
+- an object also catalogued under another concept of the same keyword: a kris hilt of crystal glass is still a kris hilt. Keywords of the same kind count together: in *masker, hoofdtooi*, a sculpted mask that is also a headdress stays;
+- what a broader alternative found by *climbing* from the removed concept: those objects are catalogued under its siblings, not under the concept itself. Only concepts count, not queries. The alternative's label stays as it was too;
+- what the search's limit of 1,000 objects cut off doesn't come back; searching again without the concept would find it.
 
 ## Surprises to know about
 
