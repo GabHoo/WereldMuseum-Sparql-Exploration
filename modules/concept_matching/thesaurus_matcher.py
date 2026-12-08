@@ -5,11 +5,11 @@ Algorithm (from the original KeywordMatching; see README.md in this folder):
   1. Split the prompt into words, drop filler words (modules/words.py).
   2. For each word, collect every concept with a label that contains it: a
      word of 5+ letters anywhere in the label, a shorter word only at the
-     start of a word in it (so "rouw" no longer matches "vrouwen"). A word
-     that begins no word in any of those labels is not in the thesaurus
-     and gets no concepts: "angst" is only inside "visvangst",
-     "ontvangstruimten" and "overgangstijd" (the text query then looks it
-     up in the records).
+     start of a word in it (so "rouw" no longer matches "vrouwen"). A
+     match can be a stray: "angst" (fear) is only inside "visvangst",
+     "ontvangstruimten" and "overgangstijd". The curator removes those with
+     the chip's ×; letters alone can't tell them from "doosje" in
+     "pillendoosjes".
   3. Keep every match. Only a match below another match of the same word is
      left out, because the one above covers it: the find queries search
      each concept and everything below it. "masker" gives "maskers
@@ -33,7 +33,7 @@ import csv
 import pathlib
 
 from modules.base import ConceptMatcher
-from modules.words import MIN_ANYWHERE, at_word_start, split_words, word_matcher
+from modules.words import split_words, word_matcher
 
 
 _ANCESTOR_QUERY = """
@@ -150,16 +150,9 @@ def _matches_by_word(prompt: str, thesaurus: dict) -> dict:
     for word in split_words(prompt):
         if word not in out:
             matches = _word_matches(word, thesaurus)
-            if matches and not _only_inside_words(word, matches, thesaurus):
+            if matches:
                 out[word] = _umbrellas(matches, thesaurus)
     return out
-
-
-def _only_inside_words(word: str, matches: list, thesaurus: dict) -> bool:
-    """Whether a word of 5+ letters begins no word in any matched label, so
-    is not in the thesaurus: "angst" in "visvangst", "ontvangstruimten"."""
-    return len(word) >= MIN_ANYWHERE and not any(
-        at_word_start(word, label) for uri in matches for label in thesaurus[uri]["labels"])
 
 
 class ThesaurusMatcher(ConceptMatcher):

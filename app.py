@@ -437,7 +437,7 @@ def _retrieve(keywords: str, surprise: float, lap) -> tuple[str, list, list]:
       - keywords that match only themes give it nothing to search on; the
         theme query can still find objects that depict them
         (detail["skipped"]);
-      - keywords that match no concept at all ("angst"): the text query
+      - keywords that match no concept at all ("afgunst"): the text query
         looks them up in every record of the collection (detail["skipped"]);
       - the endpoint may give up after about a minute, e.g. when theme words
         add many types (detail["error"]).

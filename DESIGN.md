@@ -150,7 +150,7 @@ Their records do say what they are for ("Magische bezem, waarmee de wintiprieste
 1. **The type is how the museum classified an object, and a theme cuts across classifications.** Keeping it as a constraint would only return objects q₀ already has (same type, same place).
 2. **As a word, the type is not lost.** `amuletten` becomes *amulet*, so a record that *mentions* amulets is found whatever its type, e.g. white clay "gebruikt voor het insmeren van amuletten", catalogued as a magical object.
 3. **Place and material are meant literally:** they are facts of the object, not catalogue choices.
-4. **They also keep the query small enough to finish.** Without one, it would read the whole collection: 5,000–21,000 matches for one theme, about 40 s, close to the 57 s limit. Keywords without a place or material therefore get no text query, except words that are not in the thesaurus at all (*angst*): those are looked up in every record, at a word start, and the page warns that this takes about a minute (`modules/text_query/README.md`).
+4. **They also keep the query small enough to finish.** Without one, it would read the whole collection: 5,000–21,000 matches for one theme, about 40 s, close to the 57 s limit. Keywords without a place or material therefore get no text query, except words that match no concept at all (*afgunst*): those are looked up in every record, at a word start, and the page warns that this takes about a minute (`modules/text_query/README.md`).
 
 **Which keywords are words.** Each keyword word is matched on its own against the thesaurus:
 - **a constraint** if at least half of its concepts are places or materials; constraint words combine as in q₀ (same kind: either; different kinds: both);

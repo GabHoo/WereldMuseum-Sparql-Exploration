@@ -18,11 +18,10 @@ of a word, because short words hide inside longer ones:
     "graf"  matches  "grafbeeld", "graf"                 not "fotografie"
     "mali"  matches  "Mali"                              not "Somalië"
 
-A word that is in no label at a word start (only inside other words) is
-not in the thesaurus: "angst" (fear) is only inside "visvangst",
-"ontvangstruimten" and "overgangstijd". The matcher gives it no concepts,
-and the text query looks it up at a word start only (word_start in
-regex_for), so it finds "angst", "angstig", "angstaanjagend", not "vangst".
+A word that matches no concept at all ("afgunst") is looked up by the text
+query in every record of the collection, at a word start only (word_start
+in regex_for): reading the whole collection, a word hidden inside others
+("angst" in "vangst") would bring thousands of stray records.
 
 Stems (text query only). Thesaurus labels and keywords are usually plural,
 records often singular, so the text query looks for a simple stem: a Dutch
@@ -51,11 +50,6 @@ def word_matcher(word: str) -> Callable[[str], bool]:
         return lambda text: word in text.lower()
     pattern = re.compile(r"(?<!\w)" + re.escape(word), re.IGNORECASE)
     return lambda text: pattern.search(text) is not None
-
-
-def at_word_start(word: str, text: str) -> bool:
-    """Whether `word` begins a word somewhere in `text` (case-insensitive)."""
-    return re.search(r"(?<!\w)" + re.escape(word), text, re.IGNORECASE) is not None
 
 
 def stem(word: str) -> str:

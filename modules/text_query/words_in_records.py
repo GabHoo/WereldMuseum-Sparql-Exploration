@@ -18,7 +18,8 @@ Steps:
   2. No word to look for: no text query. No constraint: the query would
      read the text of the whole collection (~40 s, whatever the words), so
      only the words that are not in the thesaurus are looked up there, at a
-     word start ("angst": 341 objects, not the 2,977 with "vangst" or
+     word start ("afgunst": 54 objects in 37 s; at a word start, because
+     "angst" anywhere would also find 2,977 objects with "vangst" or
      "ontvangst"); without such words, no text query.
   3. The query: the constraint words as q0 asks for them (each word, or
      words of the same kind together, is a requirement: "Suriname, hout"
@@ -103,7 +104,7 @@ class WordsInRecords(TextQuery):
 
     def unknown_words(self, keywords: str) -> list[str]:
         """The stems of the keyword words that matched no concept at all:
-        not in the thesaurus ("angst")."""
+        not in the thesaurus ("afgunst")."""
         return list(dict.fromkeys(stem(w) for w in split_words(keywords) if not self._matcher.match(w)))
 
     def whole_collection_words(self, keywords: str) -> list[str]:
