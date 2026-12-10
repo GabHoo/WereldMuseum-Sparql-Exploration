@@ -16,7 +16,7 @@ In short: **the matcher finds every concept whose label contains one of your wor
 | **umbrella** | a match with another match of the same word below it. Only the umbrella is kept, since searching a concept includes everything below it | *maskers (kleding)* covers *dansmaskers* |
 | **kind** of a word | the feature most of its concepts have | *masker*: type; *rivier* (309 places, 3 types): place |
 | **requirement** | what an object must meet: one keyword word, or several words of the same kind together. It is met by any of its concepts | *masker, hoofdtooi* is one requirement: a mask or a headdress |
-| **concept chips** | the matched concepts, shown above the feed under "Concepts:", grouped per keyword word with their number (*rivier (312)*). Folded: at most 6 per word and two lines; "+N more" opens the whole list. × removes one from the search, ↺ puts it back ([below](#removing-a-concept-chip)) | |
+| **concept chips** | the matched concepts, shown above the feed under "Concepts:", grouped per keyword word with their number (*rivier (312)*). Folded: at most 6 per word and two lines; "+N more" opens the whole list. Shown first before the search runs, to check them; × removes one, ↺ puts it back ([below](#removing-a-concept-chip)) | |
 | **query chips** | one per query of the search (your search, your words, each alternative), with how many of its objects are in the pool | `your search · 40 in pool` |
 | **broader alternative** | a query on the surprise side that *climbs* from a requirement's concepts to their parent concepts (`modules/alternative_queries/`). Not the same as the umbrella: the umbrella only *folds* matches into another match; climbing goes *up* to concepts you did not type | |
 
@@ -76,7 +76,15 @@ Also:
 
 ## Removing a concept chip
 
-The matcher keeps stray matches on purpose, so the curator can see them and take them out. A × on a concept chip removes that concept. Usually this happens **without searching again**: no query is run or changed, and the objects the concept brought in are hidden. The last concept left for a keyword is the exception: removing it runs the search again ([below](#the-last-concept-of-a-keyword-searching-again)).
+The matcher keeps stray matches on purpose, so the curator can see them and take them out.
+
+### Before the search: checking the concepts
+
+*Search* first shows the matched concepts, without searching. Take out the ones you don't want with ×, themes included, then **Confirm and search**: the search doesn't ask for them at all. *kris, Java*: take out *kristal (loodglas)* and *Ontong Java*, and none of the crystal glass or the Solomon Islands objects is fetched. A word left without concepts is looked up in the records instead (`modules/text_query/README.md`); when that means every record of the collection, the page asks first, because it takes about a minute.
+
+### After the search
+
+A × on a concept chip removes that concept. Usually this happens **without searching again**: no query is run or changed, and the objects the concept brought in are hidden. The last concept left for a keyword is the exception: removing it runs the search again ([below](#the-last-concept-of-a-keyword-searching-again)).
 
 **What disappears:** the objects catalogued under the removed concept (their type, place or material is that concept or below it), whichever query found them, **unless** they are also catalogued under another concept of the same keyword. They leave the feed (except the ones you kept), the next batches, the counts, the stats and the map. ↺ puts the concept back, and its objects return to the pool (cards already shown don't come back).
 
@@ -87,7 +95,7 @@ The matcher keeps stray matches on purpose, so the curator can see them and take
 
 *java* has strays too: *Ontong Java* (an atoll in the Solomon Islands) and the material *kapok*.
 
-**What can't be removed:** themes, for now. Since 10 December 2026 the pool records what each object depicts (for the reasons on the cards), so hiding the objects a theme brought in could be added.
+**What can't be removed after the search:** themes, for now: take them out before the search instead. Since 10 December 2026 the pool records what each object depicts (for the reasons on the cards), so hiding the objects a theme brought in could be added.
 
 **What stays** (`modules/concept_removal.py`):
 - an object also catalogued under another concept of the same keyword: a kris hilt of crystal glass is still a kris hilt. Keywords of the same kind count together: in *masker, hoofdtooi*, a sculpted mask that is also a headdress stays;

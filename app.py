@@ -17,7 +17,7 @@ from modules import map_layout
 from modules.alternative_queries.base import MAIN, MAIN_SIDE, THEME, Source
 from modules.artifact import Artifact
 from modules.base import ChatModelError, SelectionHistory
-from modules.concept_removal import SEARCHED_FEATURES, concept_states, hidden_ids, removable, without
+from modules.concept_removal import concept_states, hidden_ids, removable, without
 from modules.embedding.service import DISPLAYED, FEEDBACK, POOL
 from modules.found_by import found_by
 from modules.sampling import sample_order
@@ -116,11 +116,11 @@ def search():
     search_id and the cards; /feed/next serves the following chunks.
 
     removed (optional): concept URIs the curator removed, left out of every
-    query (excluded, modules/concept_removal.py): the page searches again
-    with them when the last concept of a keyword is removed, when a concept
-    left out this way is put back, and when a session expired. A keyword
-    word left without concepts is looked up in the records
-    (modules/text_query/).
+    query (excluded, modules/concept_removal.py): the ones taken out when
+    checking the concepts before the search, and, when the page searches
+    again, the last concept of a keyword removed or a concept left out put
+    back (and after a session expired). A keyword word left without
+    concepts is looked up in the records (modules/text_query/).
     """
     data = request.get_json(silent=True) or {}
     keywords = (data.get("keywords") or "").strip()
@@ -232,9 +232,10 @@ def concepts_for():
 
 def _excluded(removed, concepts: list) -> list[str]:
     """The concept URIs a search leaves out: the ones in removed (from the
-    page) that are among the matched concepts and are not themes (themes
-    can't be removed, modules/concept_removal.py)."""
-    ok = {c["uri"] for c in concepts if c["feature"] in SEARCHED_FEATURES}
+    page) that are among the matched concepts. Themes too: the curator can
+    take any concept out before the search runs (the page's concept check);
+    a theme left out is not asked for by the theme query."""
+    ok = {c["uri"] for c in concepts}
     return list(dict.fromkeys(u for u in removed or [] if isinstance(u, str) and u in ok))
 
 

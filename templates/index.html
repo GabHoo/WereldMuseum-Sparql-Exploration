@@ -249,6 +249,29 @@
       padding: 2px 10px;
     }
 
+    /* Checking the concepts before the search: the confirm button, a hint and cancel. */
+    .concept-check {
+      flex-basis: 100%;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      margin-top: 2px;
+    }
+    .concept-check .search-btn { padding: 4px 12px; }
+    .concept-hint { color: var(--text-muted); font-size: 0.72rem; }
+    .concept-cancel {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font: inherit;
+      font-size: 0.72rem;
+      padding: 0;
+      text-decoration: underline;
+    }
+    .concept-cancel:hover { color: var(--accent); }
+
     /* Before a slow search: which words are looked up in every record, and that it takes a while. */
     .concept-wait {
       flex-basis: 100%;
@@ -1829,7 +1852,9 @@
   // material can be removed (×) and put back (↺): by hiding the objects
   // catalogued under it (removeConcept), or, when it is the last concept
   // left for its keyword, by searching again without it (searchAgain).
-  // active false: no buttons (while the search runs, or when it failed).
+  // active false: no buttons (while the search runs, or when it failed);
+  // 'check': before the search, every concept, themes too, can be taken
+  // out and put back (toggleChecked).
   function conceptChip(c, active = true) {
     const chip = el('span', 'concept-chip' + (c.removed ? ' removed' : ''));
     const link = el('a', 'concept-link', c.label);
@@ -1840,7 +1865,11 @@
     chip.appendChild(link);
     if (!active) return chip;
     let sign, title, act;
-    if (c.excluded) {
+    if (active === 'check') {
+      sign = c.removed ? '↺' : '×';
+      title = c.removed ? 'Put back: the search will ask for it' : 'Take out: the search will not ask for it';
+      act = () => toggleChecked(c.uri);
+    } else if (c.excluded) {
       sign = '↺';
       title = 'Put back: search again with it';
       act = () => searchAgain(c.uri, false);
@@ -1876,7 +1905,7 @@
     if (conceptBusy) return;
     const removed = currentConcepts.filter(c => c.removed && c.uri !== uri).map(c => c.uri);
     if (remove) removed.push(uri);
-    doSearch({ removed });
+    doSearch({ again: true, removed });
   }
 
   // Remove a concept, or put it back (restore), without searching again:
@@ -1971,7 +2000,8 @@
     more.type = 'button';
     more.addEventListener('click', () => {
       conceptsOpen = !conceptsOpen;
-      renderConcepts(concepts, active);
+      if (active === 'check') renderCheck();
+      else renderConcepts(concepts, active);
     });
     conceptTags.appendChild(list);
     conceptTags.appendChild(more);
@@ -2005,22 +2035,135 @@
   }
   window.addEventListener('resize', fitConcepts);
 
+  /* ── Check the concepts, then search ───────────────────────────────── */
+  // The Search button first shows the concepts your keywords match (POST
+  // /concepts: the thesaurus files, milliseconds). Take out the ones you
+  // don't want (×; ↺ puts one back), then confirm: the search runs without
+  // them (POST /search, removed). Search again, or Enter, with the same
+  // keywords confirms too. Until then the current results stay.
+  let checking = null;   // {keywords, concepts, removed: Set of URIs, whole: [words]}
+
+  async function checkConcepts() {
+    const keywords = keywordInput.value.trim();
+    if (!keywords) return;
+    clearErr();
+    if (checking && checking.keywords === keywords) return confirmSearch();
+    checking = { keywords, concepts: [], removed: new Set(), whole: [] };
+    conceptsOpen = false;
+    showConceptsLoading();
+    await loadChecked();
+  }
+
+  // The concepts and the words that would be looked up in every record,
+  // for the concepts taken out so far.
+  async function loadChecked() {
+    const check = checking;
+    let d;
+    try {
+      const r = await fetch('/concepts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keywords: check.keywords, removed: [...check.removed] }),
+      });
+      d = await r.json();
+      if (!r.ok) throw new Error(d.error || `Could not match the keywords (HTTP ${r.status}).`);
+    } catch (e) {
+      if (checking === check) { checking = null; showSearchError(e.message); }
+      return;
+    }
+    if (checking !== check) return;   // other keywords, or the search runs
+    check.concepts = d.concepts || [];
+    check.whole = d.whole_collection || [];
+    renderCheck();
+  }
+
+  function toggleChecked(uri) {
+    if (!checking) return;
+    if (checking.removed.has(uri)) checking.removed.delete(uri);
+    else checking.removed.add(uri);
+    renderCheck();
+    loadChecked();   // a word left without concepts is looked up in every record: the note follows
+  }
+
+  // The concepts with × / ↺, then what the search will do and the button
+  // that confirms it. Words without a concept (not in the thesaurus, or all
+  // taken out) are looked up in the text of every record when there is no
+  // place or material: the page asks first, since that takes about a minute.
+  function renderCheck() {
+    const check = checking;
+    if (!check) return;
+    const left = check.concepts.filter(c => !check.removed.has(c.uri)).length;
+    if (check.concepts.length) {
+      renderConcepts(check.concepts.map(c => ({ ...c, removed: check.removed.has(c.uri) })), 'check');
+    } else {
+      conceptTags.innerHTML = '';
+      conceptTags.appendChild(el('span', 'concept-prefix', 'Concepts:'));
+      conceptTags.appendChild(el('span', 'concept-hint', 'none of your keywords matches a concept in the museum\'s thesaurus'));
+    }
+    const words = check.whole.join(', ');
+    const one = check.whole.length === 1;
+    if (check.whole.length) {
+      const why = !check.concepts.length ? 'not in the museum\'s thesaurus'
+                : check.removed.size ? `no concept left (you took ${one ? 'its' : 'their'} concepts out, or the thesaurus has none)`
+                : 'not in the museum\'s thesaurus';
+      const ask = left
+        ? `so ${one ? 'it' : 'they'} will be looked up in the title and description of every object in the collection.`
+        : `Look ${one ? 'it' : 'them'} up in the title and description of every object in the collection instead?`;
+      conceptTags.appendChild(el('div', 'concept-wait', `${words}: ${why}. ${ask[0].toUpperCase()}${ask.slice(1)} ` +
+                                                       'This takes about a minute.'));
+    }
+    const bar = el('div', 'concept-check');
+    if (left || check.whole.length) {
+      const label = !left ? 'Search the records (about a minute)'
+                  : check.whole.length ? 'Confirm and search (about a minute)' : 'Confirm and search';
+      const go = el('button', 'search-btn', label);
+      go.type = 'button';
+      go.addEventListener('click', confirmSearch);
+      bar.appendChild(go);
+      if (check.concepts.length) {
+        bar.appendChild(el('span', 'concept-hint', 'Take out the concepts you don\'t want with ×, then search.'));
+      }
+    } else {
+      bar.appendChild(el('span', 'concept-hint', 'Nothing to search for: try other keywords.'));
+    }
+    if (searchId) {
+      const cancel = el('button', 'concept-cancel', 'cancel');
+      cancel.type = 'button';
+      cancel.title = 'Keep the current search';
+      cancel.addEventListener('click', cancelCheck);
+      bar.appendChild(cancel);
+    }
+    conceptTags.appendChild(bar);
+    conceptTags.hidden = false;
+  }
+
+  function confirmSearch() {
+    const check = checking;
+    if (!check || !check.concepts.length && !check.whole.length) return;   // nothing to search for
+    doSearch({ keywords: check.keywords, removed: [...check.removed] });
+  }
+
+  // Back to the current search's concepts.
+  function cancelCheck() {
+    checking = null;
+    if (searchId) renderConcepts(currentConcepts);
+    else { conceptTags.innerHTML = ''; conceptTags.hidden = true; }
+  }
+
   /* ── Search ─────────────────────────────────────────────────────────── */
-  // A search: the keywords as typed (the Search button), or the shown
-  // search again without the concepts in again.removed (searchAgain).
-  async function doSearch(again) {
+  // A search: the checked keywords without the concepts taken out
+  // (confirmSearch), or, again, the shown search without the concepts in
+  // removed (searchAgain).
+  async function doSearch({ again = false, keywords, removed = [] } = {}) {
     const inputs = again ? searchInputs : {
-      keywords:    keywordInput.value.trim(),
+      keywords:    keywords ?? keywordInput.value.trim(),
       description: themeInput.value.trim(),
       surprise:    Number(surpriseInput.value),
     };
     if (!inputs?.keywords) return;
-    const removed = again ? again.removed : [];
+    checking = null;
     clearErr();
-    if (!again) {
-      conceptsOpen = false;
-      statsOpen.clear();
-    }
+    if (!again) statsOpen.clear();
     loading = true;   // no feed requests while the search runs
     statusMsg.textContent = again ? 'Searching again…' : 'Searching… new keywords take 10–20 s the first time';
     poolSection.classList.add('searching');   // the previous results stay, dimmed, until there are new ones
@@ -2636,7 +2779,7 @@
   document.getElementById('new-session-btn').addEventListener('click', newSession);
   document.getElementById('kw-form').addEventListener('submit', e => {
     e.preventDefault();
-    doSearch();
+    checkConcepts();   // the concepts first; confirming runs the search
   });
 
   showSurprise();
