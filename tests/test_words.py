@@ -69,3 +69,11 @@ def test_matcher_uses_the_rule(tmp_path):
 
 def test_regex_for_at_a_word_start():
     assert regex_for(["angst", "rouw"], word_start=True) == "(^|\\\\W)angst|(^|\\\\W)rouw"
+
+
+def test_word_pattern_finds_where_a_record_uses_the_word():
+    from modules.words import word_pattern
+    assert word_pattern("masker").search("Dansmaskers uit Ivoorkust").group(0) == "masker"
+    assert word_pattern("rouw").search("vrouwen in rouw").start() == 11          # short: at a word start
+    assert word_pattern("angst", word_start=True).search("visvangst") is None   # the whole collection
+    assert word_pattern("angst").search("visvangst") is not None

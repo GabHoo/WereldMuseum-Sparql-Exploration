@@ -23,6 +23,7 @@
     "images": "?artifact crm:P65_shows_visual_item/la:digitally_shown_by/la:access_point ?value .",
     "type_uris": "?artifact crm:P2_has_type ?value .",
     "material_uris": "?artifact crm:P45_consists_of ?value .",
-    "place_uris": "?artifact crm:P108i_was_produced_by/crm:P7_took_place_at ?value ."
+    "place_uris": "?artifact crm:P108i_was_produced_by/crm:P7_took_place_at ?value .",
+    "depicts_uris": "?artifact crm:P65_shows_visual_item/crm:P138_represents ?value ."
   }
 }

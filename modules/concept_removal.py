@@ -24,7 +24,9 @@ is looked up in the records, like a word that matched nothing ("angst"
 without its five strays: in every record, when there is no place or
 material). Putting an excluded concept back searches again too.
 
-Themes can't be removed: the pool does not record what an object depicts.
+Themes can't be removed (yet): hiding by theme would use what each object
+depicts (depicts_uris, fetched since 10 December 2026 for the cards'
+reasons, modules/found_by.py).
 """
 
 SEARCHED_FEATURES = ("type", "place", "material")

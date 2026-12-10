@@ -478,14 +478,21 @@
       text-transform: uppercase;
     }
 
-    /* The query that found a card, in one word: main (your search), words
-       (your words in the records, green) or the alternative's kind (broader,
-       purple). The query's full label is in the tooltip and the detail view. */
+    /* Why a card is here: the keywords that brought it in (your search,
+       gold; your words in the records, green, the found words in quotes;
+       a theme, blue), or the alternative's kind (broader, purple). The
+       concepts behind the keywords are in the tooltip and the detail view. */
     .artifact-card.alt { border-color: #a898c4; }
     .artifact-card.words { border-color: #9cc4ab; }
     .artifact-card.theme { border-color: #93c3c8; }
     .card-source {
       align-self: flex-start;
+      max-width: 100%;
+      display: -webkit-box;        /* at most two lines */
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      overflow-wrap: anywhere;
       border: 1px solid rgba(90, 63, 138, 0.3);
       background: rgba(90, 63, 138, 0.07);
       border-radius: 6px;
@@ -547,6 +554,10 @@
     .card-detail dt { color: var(--text-muted); }
     .card-detail dd { margin: 0; color: #1a1510; overflow-wrap: anywhere; }
     .card-detail .detail-desc { grid-column: 1 / -1; font-family: var(--serif); font-size: 0.68rem; }
+    .found-by { margin: 2px 0 0; padding-left: 1em; }
+    .found-by li { margin: 1px 0; }
+    .found-by .fb-note { color: var(--text-muted); }
+    .found-by mark { background: rgba(47, 110, 74, 0.18); color: inherit; padding: 0 1px; }
 
     .artifact-card {
       position: relative;
@@ -1231,6 +1242,87 @@
     return src.id === 'text' ? 'words' : src.id.split(':')[0];
   }
 
+  // Why an item is here (item.found_by, modules/found_by.py), whichever
+  // query found it: the matched concepts it is catalogued under or whose
+  // theme its picture shows, and the looked-up words its title or
+  // description uses. Concepts you removed are left out.
+  function reasonsOf(item) {
+    const removed = new Set(currentConcepts.filter(c => c.removed).map(c => c.uri));
+    const fb = item.found_by || {};
+    return { concepts: (fb.concepts || []).filter(c => !removed.has(c.uri)), words: fb.words || [] };
+  }
+
+  // The keyword words on a card's tag, in the order you typed them: the
+  // words of its concepts, then the found words ("in quotes") that are not
+  // among them.
+  function reasonWords(reasons) {
+    const typed = (searchInputs?.keywords || '').toLowerCase();
+    const at = w => { const i = typed.indexOf(w.toLowerCase()); return i < 0 ? typed.length : i; };
+    const plain = [...new Set(reasons.concepts.flatMap(c => c.words || []))];
+    const quoted = [...new Set(reasons.words.map(w => w.word))].filter(w => !plain.includes(w));
+    return [...plain.map(w => [w, w]), ...quoted.map(w => [w, `"${w}"`])]
+      .sort((a, b) => at(a[0]) - at(b[0]))
+      .map(([, shown]) => shown);
+  }
+
+  const FEATURE_NAME = { type: 'type', place: 'place', material: 'material', context: 'theme' };
+
+  // One reason as text: "java → Java (place; its place: Midden-Java)".
+  function conceptReason(c) {
+    const feature = FEATURE_NAME[c.feature] || c.feature;
+    const own = c.own?.length
+      ? `; ${c.feature === 'context' ? 'its picture shows' : 'its ' + feature}: ${c.own.join(', ')}` : '';
+    return `${(c.words || []).join(', ') || 'your search'} → ${c.label} (${feature}${own})`;
+  }
+  function wordReason(w) {   // the word in [brackets]: it may sit inside another ("bel[angst]elling")
+    return `"${w.word}" in its ${w.field}: ${w.before}[${w.match}]${w.after}`;
+  }
+
+  // The card's tag: its keywords (at most 3 shown), coloured by the query
+  // that found it; an alternative's kind for the cards only an alternative
+  // found. The tooltip gives the query and every reason.
+  function sourceTagHTML(item) {
+    const src  = sourceOf(item);
+    const word = sourceWord(src);
+    const kind = !src ? 'main' : word === 'words' ? 'words' : word === 'theme' ? 'theme' : 'alt';
+    const reasons = reasonsOf(item);
+    const words = kind === 'alt' ? [] : reasonWords(reasons);
+    const shown = !words.length ? (kind === 'main' ? 'your search' : word)
+                : words.length > 3 ? `${words.slice(0, 3).join(' · ')} +${words.length - 3}` : words.join(' · ');
+    const tip = [
+      !src ? 'Found by your search'
+        : kind === 'words' ? `Found by your words in the records (${src.label})`
+        : kind === 'theme' ? `Found by the theme query (${src.label})`
+        : `Found by an alternative query: ${src.label}`,
+      ...reasons.concepts.map(conceptReason),
+      ...reasons.words.map(wordReason),
+    ].join('\n');
+    return `<div class="card-source${kind === 'alt' ? '' : ' ' + kind}" title="${esc(tip)}">${esc(shown)}</div>`;
+  }
+
+  // The detail view's "Found by": the query, then each reason, the found
+  // word marked in its text.
+  function foundByHTML(item, src) {
+    const reasons = reasonsOf(item);
+    const lines = [
+      ...reasons.concepts.map(c => `<li>${esc(conceptReason(c))}</li>`),
+      ...reasons.words.map(w => `<li>"${esc(w.word)}" <span class="fb-note">in its ${esc(w.field)}:</span> `
+                               + `${esc(w.before)}<mark>${esc(w.match)}</mark>${esc(w.after)}</li>`),
+    ];
+    return esc(src ? src.label : 'your search') + (lines.length ? `<ul class="found-by">${lines.join('')}</ul>` : '');
+  }
+
+  // After a concept chip is removed or put back: the tags of the cards on
+  // screen follow.
+  function refreshCardTags() {
+    const byId = new Map(feed.filter(e => e.item).map(e => [e.item.id, e.item]));
+    for (const card of poolGrid.querySelectorAll('.artifact-card')) {
+      const item = byId.get(card.dataset.id);
+      const tag = card.querySelector('.card-source');
+      if (item && tag) tag.outerHTML = sourceTagHTML(item);
+    }
+  }
+
   // The detail view's fields, in this order; any other field the fetcher
   // returns follows, except the images and the concept URIs.
   const DETAIL_FIELDS = [
@@ -1255,7 +1347,7 @@
         ? `<dt>${name}</dt><dd class="detail-desc">${values.map(esc).join('<br><br>')}</dd>`
         : `<dt>${name}</dt><dd>${esc(values.join('; '))}</dd>`;
     }).join('');
-    return `<dl class="card-detail"><dt>Found by</dt><dd>${esc(src ? src.label : 'your search')}</dd>${rows}</dl>`;
+    return `<dl class="card-detail"><dt>Found by</dt><dd>${foundByHTML(item, src)}</dd>${rows}</dl>`;
   }
 
   // A card. detail: the bigger picture and every metadata field (the
@@ -1266,10 +1358,7 @@
     const src  = sourceOf(item);
     const word = sourceWord(src);
     const kind = !src ? ' main' : word === 'words' ? ' words' : word === 'theme' ? ' theme' : ' alt';
-    const tip  = !src ? 'Found by your search'
-               : word === 'words' ? `Found by your keywords in its title or description (${src.label})`
-               : `Found by an alternative query: ${src.label}`;
-    const tag  = `<div class="card-source${kind === ' alt' ? '' : kind}" title="${esc(tip)}">${esc(word)}</div>`;
+    const tag  = sourceTagHTML(item);
     return `
       <div class="artifact-card${kept ? ' kept' : ''}${neg ? ' negative' : ''}${kind === ' main' ? '' : kind}${detail ? ' detail' : ''}" data-id="${esc(item.id)}">
         <button class="sel-remove neg-btn" title="Not relevant">×</button>
@@ -1822,6 +1911,7 @@
       poolStats       = d.stats;
       hideObjects(new Set(d.hidden));
       renderConcepts(currentConcepts);
+      refreshCardTags();
       renderSources();
       renderFeatureStats(poolStats, currentConcepts, poolSize);
       if (mapFor === searchId) { mapFor = null; if (poolView === 'map') openMap(); }   // redraw without them

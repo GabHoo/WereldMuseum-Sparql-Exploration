@@ -87,7 +87,7 @@ The matcher keeps stray matches on purpose, so the curator can see them and take
 
 *java* has strays too: *Ontong Java* (an atoll in the Solomon Islands) and the material *kapok*.
 
-**What can't be removed:** themes. The pool doesn't record what each object depicts, so the page can't tell which objects a theme brought in.
+**What can't be removed:** themes, for now. Since 10 December 2026 the pool records what each object depicts (for the reasons on the cards), so hiding the objects a theme brought in could be added.
 
 **What stays** (`modules/concept_removal.py`):
 - an object also catalogued under another concept of the same keyword: a kris hilt of crystal glass is still a kris hilt. Keywords of the same kind count together: in *masker, hoofdtooi*, a sculpted mask that is also a headdress stays;

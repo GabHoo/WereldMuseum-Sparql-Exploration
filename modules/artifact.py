@@ -35,6 +35,9 @@ class Artifact:
     type_uris: list[str] = field(default_factory=list)
     material_uris: list[str] = field(default_factory=list)
     place_uris: list[str] = field(default_factory=list)
+    # The themes its pictures depict (concept URIs): which of your themes a
+    # card shows (modules/found_by.py).
+    depicts_uris: list[str] = field(default_factory=list)
 
     @classmethod
     def field_names(cls) -> list[str]:

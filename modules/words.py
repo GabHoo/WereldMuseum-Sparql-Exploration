@@ -48,8 +48,17 @@ def word_matcher(word: str) -> Callable[[str], bool]:
     word = word.lower()
     if len(word) >= MIN_ANYWHERE:
         return lambda text: word in text.lower()
-    pattern = re.compile(r"(?<!\w)" + re.escape(word), re.IGNORECASE)
+    pattern = word_pattern(word)
     return lambda text: pattern.search(text) is not None
+
+
+def word_pattern(word: str, word_start: bool = False) -> re.Pattern:
+    """`word` as a case-insensitive pattern under the rule above; with
+    word_start, only at a word start (as regex_for). Used to find where a
+    record uses the word (modules/found_by.py)."""
+    escaped = re.escape(word.lower())
+    anywhere = len(word) >= MIN_ANYWHERE and not word_start
+    return re.compile(escaped if anywhere else r"(?<!\w)" + escaped, re.IGNORECASE)
 
 
 def stem(word: str) -> str:

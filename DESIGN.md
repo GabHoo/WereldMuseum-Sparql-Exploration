@@ -393,7 +393,11 @@ Without an embedding, rerank keeps the sampled order. The other strategies (`clu
 
 **Making changes visible** (Implemented):
 - a thin divider before the first chunk after feedback changed the order ("Re-ranked from your 2 kept");
-- a small tag on each card naming the query that found it in one word: **main** (your search), **words** (the text query, green) or the alternative's kind, **broader** (purple). The query's full label ("broader ivoorkust: Guinee-kust") is in the tag's tooltip and in the detail view;
+- **why a card is here:** a small tag on each card names the keywords that brought it in (`modules/found_by.py`), coloured by the query that found it: your search (gold), the text query (green), the theme query (blue). A word found in the card's title or description is in quotes. A card from *kris, Java* reads `kris · java` when it is catalogued under a kris concept and a Java place, and `"kris" · java` when the text query found "kris" in its description. Cards only an alternative found keep its kind, **broader** (purple). The tag's tooltip, and the detail view's "Found by", give the query and every reason:
+  - the matched concept behind each keyword, with the object's own value when it sits below the concept: *java → Jawa (place; its place: Midden-Java)*; *hope → merawanhout (material)*, through that wood's other name *Hopea*; *slavernij → kolonialisme en slavernij (theme; its picture shows: leven en werken als tot slaafgemaakte)*;
+  - the found word in its text, marked: *"angst" in its description: …had grote bel[angst]elling voor…*, which shows that *angst* was found inside *belangstelling*.
+
+  Reasons are worked out for every candidate when the pool is built (about 0.01 s), whichever query found it, and a removed concept chip drops out of them;
 - **the detail view:** hovering a card for a moment shows it beside the card with a bigger picture (the whole object, not cropped) and every metadata field the fetcher returned: the query that found it, inventory number, type, material, place, date, maker, dimensions, intended use, acquisition, previous owners and the whole description. The pointer can move onto it to scroll a long description or copy text; it closes a moment after the pointer leaves both the card and the view. The card's own ✓ and × stay where they are;
 - a row of the search's queries above the feed, each with the number of its objects in the working pool ("· 119 in pool"; hover for found and candidates).
 
@@ -876,7 +880,7 @@ class ConceptMatcher(ABC):
 | `type` | `?artifact crm:P2_has_type` | `type`, `type_uris` |
 | `material` | `?artifact crm:P45_consists_of` | `material`, `material_uris` |
 | `place` | `?artifact crm:P108i_was_produced_by/crm:P7_took_place_at` | `place`, `place_uris` |
-| `context` | none: themes are never an object's type; the text query looks them up as words, the theme query asks for the objects that depict them | — |
+| `context` | none: themes are never an object's type; the text query looks them up as words, the theme query asks for the objects that depict them | `depicts_uris` (what its pictures show, for the cards' reasons) |
 
 ### 20.2 KnowledgeBase and ArtifactFetcher
 
@@ -1041,6 +1045,7 @@ The method and its rationale: `modules/retrieval_evaluator/diversity_recommender
 | `acquired_from` | `list[str]` | acquisition `P23_transferred_title_from` label |
 | `images` | `list[str]` | `P65 / digitally_shown_by / access_point` |
 | `type_uris`, `material_uris`, `place_uris` | `list[str]` | the concept URIs of type, material and place |
+| `depicts_uris` | `list[str]` | `P65_shows_visual_item / P138_represents`: the concepts its pictures show (themes, also places and types); no slower to fetch (0.4–0.5 s per 200 objects either way) |
 
 **A pool item** wraps an artifact for the page and the selection:
 
@@ -1066,12 +1071,20 @@ The method and its rationale: `modules/retrieval_evaluator/diversity_recommender
     "images": ["https://…/TM-3305-18.jpg", "https://…"],
     "type_uris": ["https://hdl.handle.net/20.500.11840/termmaster10069604"],
     "material_uris": ["…/termmaster10065614", "…/termmaster10065560"],
-    "place_uris": ["…/termmaster10054917"]
+    "place_uris": ["…/termmaster10054917"],
+    "depicts_uris": []
   },
   "sources": ["q0"],
-  "sampling": {"group": "q0", "z": 1.23, "r": 0.41}
+  "sampling": {"group": "q0", "z": 1.23, "r": 0.41},
+  "found_by": {
+    "concepts": [{"uri": "…", "label": "maskers (kleding)", "feature": "type", "words": ["masker"], "own": []},
+                 {"uri": "…/termmaster10054917", "label": "Ivoorkust", "feature": "place", "words": ["ivoorkust"], "own": []}],
+    "words": [{"word": "masker", "field": "title", "before": "HOUTEN ", "match": "MASKER", "after": " VOOR DE GOLI DANS"}]
+  }
 }
 ```
+
+`found_by` says why the item is in the pool (`modules/found_by.py`): the matched concepts it is catalogued under or whose theme its picture shows (`own`: its own value, when it sits below the concept), and the words the text query looked up that its title or description uses.
 
 `properties` is `Artifact.to_dict()`. `title` is repeated at the top level (`"Untitled"` when missing). Images already known to be placeholders are removed, and artifacts left without images are dropped. `score` is internal and stripped on export.
 

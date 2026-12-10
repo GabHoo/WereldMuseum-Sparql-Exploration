@@ -49,7 +49,10 @@ class PoolCache:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
-        return [Artifact.from_dict(d) for d in data["artifacts"]]
+        artifacts = data["artifacts"]
+        if artifacts and set(Artifact.field_names()) - set(artifacts[0]):
+            return None   # cached before a field was added (e.g. depicts_uris): fetch again
+        return [Artifact.from_dict(d) for d in artifacts]
 
     def put(self, sparql: str, artifacts: list[Artifact]) -> None:
         path = self._path(sparql)

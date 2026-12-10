@@ -19,6 +19,7 @@ from modules.artifact import Artifact
 from modules.base import ChatModelError, SelectionHistory
 from modules.concept_removal import SEARCHED_FEATURES, concept_states, hidden_ids, removable, without
 from modules.embedding.service import DISPLAYED, FEEDBACK, POOL
+from modules.found_by import found_by
 from modules.sampling import sample_order
 from modules.search_session import SearchSession
 from modules.text_query.base import TEXT
@@ -149,6 +150,10 @@ def search():
         # SPARQL or fetch errors are shown to the curator with the matched concepts.
         return jsonify({"error": str(exc), "concepts": concept_states(concepts, [], excluded)}), 500
     items = _build_pool(artifacts)
+    # Each card's keywords and concepts, shown on it (modules/found_by.py).
+    text_source = next((src.summary() for src in sources if src.id == TEXT), None)
+    found_by(items, without(concepts, excluded), text_source, MODULES["concept_hierarchy"], keywords)
+    lap("found_by")
     order = _score_and_sample(items, sources, description or keywords, surprise, seed, lap)
 
     session = SearchSession(
@@ -575,12 +580,12 @@ def _score_and_sample(items: list, sources: list, text: str, surprise: float, se
     r and z are its text score against `text` (the description, or the
     keywords).
     """
-    found_by = defaultdict(list)
+    sources_of = defaultdict(list)
     for src in sources:
         for i in src.ids:
-            found_by[i].append(src.id)
+            sources_of[i].append(src.id)
     for item in items:
-        item["sources"] = found_by.get(item["id"]) or [MAIN]
+        item["sources"] = sources_of.get(item["id"]) or [MAIN]
     groups = [MAIN if MAIN in item["sources"] else item["sources"][0] for item in items]
 
     relevance = MODULES.get("relevance")

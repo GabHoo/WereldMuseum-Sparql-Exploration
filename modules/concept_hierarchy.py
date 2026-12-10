@@ -64,6 +64,13 @@ class ConceptHierarchy:
             self._closure[uri] = closure
         return closure
 
+    def label(self, uri: str) -> str | None:
+        """The concept's preferred label from the thesaurus files; None when
+        it is not in them (no endpoint query: used for every card,
+        modules/found_by.py)."""
+        labels = self._thesaurus.get(uri, {}).get("labels")
+        return labels[0] if labels else None
+
     def expand(self, uris: list[str]) -> list[str]:
         """The union of the closures of uris, without duplicates, in a stable order."""
         uris = list(dict.fromkeys(uris))
