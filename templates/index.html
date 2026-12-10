@@ -204,17 +204,38 @@
     /* A chip is its label (a link to the concept) and, when it can be removed, × (or ↺ to put it back). */
     .concept-chip { display: inline-flex; align-items: center; gap: 5px; }
     .concept-chip[hidden] { display: none; }
-    /* The chips, cut after two lines (fitConcepts); open: all of them, scrolling past 40 % of the window. */
+    /* One row per kind (type, place, material: your search; theme: the theme
+       query), its chips cut after a line or two (fitConcepts); open: all of
+       them, scrolling past 40 % of the window. */
+    .concept-rows {
+      flex: 1 1 300px;
+      display: grid;
+      grid-template-columns: max-content minmax(0, 1fr);
+      align-items: start;
+      gap: 4px 10px;
+      min-width: 0;
+    }
+    .concept-rows.open { overflow-y: auto; max-height: 40vh; }
+    .concept-kind {
+      color: var(--text-muted);
+      cursor: help;
+      font-size: 0.62rem;
+      letter-spacing: 0.07em;
+      line-height: 22px;
+      text-transform: uppercase;
+    }
     .concept-list {
       display: flex;
-      flex: 1 1 300px;
       flex-wrap: wrap;
       align-items: center;
       gap: 6px;
       min-width: 0;
       overflow: hidden;
     }
-    .concept-list.open { overflow-y: auto; max-height: 40vh; }
+    .concept-list > .concept-word:first-child { margin-left: 0; }
+    /* Themes are asked for by the theme query: teal, like its cards. */
+    .concept-chip.theme { background: rgba(31, 111, 120, 0.08); border-color: #7fb3b9; color: #1f6f78; }
+    .concept-chip.theme:hover { background: rgba(31, 111, 120, 0.18); border-color: #1f6f78; }
     .concept-link { color: inherit; text-decoration: none; }
     .concept-x {
       background: none;
@@ -1841,10 +1862,12 @@
   }
 
   // A keyword word can match hundreds of concepts ("rivier": every river
-  // place). Folded, each word shows at most CONCEPTS_SHOWN chips and the
-  // row at most CONCEPT_LINES lines; "+N more" opens the whole list.
+  // place). Folded, each word shows at most CONCEPTS_SHOWN chips per kind,
+  // and each kind's row at most CONCEPT_LINES lines (more while checking
+  // the concepts before the search); "+N more" opens the whole list.
   const CONCEPTS_SHOWN = 6;
-  const CONCEPT_LINES = 2;
+  const CONCEPT_LINES = 1;
+  const CHECK_LINES = 2;
   let conceptsOpen = false;   // the whole list is shown; a new search folds it again
 
 
@@ -1856,7 +1879,7 @@
   // 'check': before the search, every concept, themes too, can be taken
   // out and put back (toggleChecked).
   function conceptChip(c, active = true) {
-    const chip = el('span', 'concept-chip' + (c.removed ? ' removed' : ''));
+    const chip = el('span', 'concept-chip' + (c.feature === 'context' ? ' theme' : '') + (c.removed ? ' removed' : ''));
     const link = el('a', 'concept-link', c.label);
     link.href = c.uri;
     link.target = '_blank';
@@ -1969,10 +1992,20 @@
     }
   }
 
-  // The chips grouped by the keyword word that matched them (with how many
-  // when there are several): a word is met by any of its concepts (words of
-  // the same kind by any of theirs). Concepts without words (another
-  // matcher) form one group without a word.
+  // The kinds of concept, each in its own row, and the query that asks for them.
+  const KINDS = [
+    ['type', 'type', 'Your search asks for objects of one of these types, or of a type below them'],
+    ['place', 'place', 'Your search asks for objects made in one of these places, or in a place within them'],
+    ['material', 'material', 'Your search asks for objects made of one of these materials, or of one below them'],
+    ['context', 'theme', 'The theme query asks for objects whose picture shows one of these themes, or one ' +
+                         'below them. Your search itself does not use themes'],
+  ];
+
+  // The chips by kind (KINDS), then by the keyword word that matched them
+  // (with how many when there are several). Your search asks for every
+  // keyword word, each through any of its concepts, whatever their kind
+  // (words of the same kind count as either). Concepts without words
+  // (another matcher) form one group without a word.
   function renderConcepts(concepts, active = true) {
     conceptTags.innerHTML = '';
     if (!concepts || concepts.length === 0) {
@@ -1980,21 +2013,32 @@
       return;
     }
     conceptTags.appendChild(el('span', 'concept-prefix', 'Concepts:'));
-    const list = el('div', 'concept-list' + (conceptsOpen ? ' open' : ''));
-    const groups = new Map();
-    for (const c of concepts) {
-      for (const word of (c.words && c.words.length ? c.words : [''])) {
-        if (!groups.has(word)) groups.set(word, []);
-        groups.get(word).push(c);
+    const rows = el('div', 'concept-rows' + (conceptsOpen ? ' open' : ''));
+    rows.dataset.lines = active === 'check' ? CHECK_LINES : CONCEPT_LINES;
+    const other = [...new Set(concepts.map(c => c.feature))].filter(f => !KINDS.some(([k]) => k === f));
+    for (const [feature, name, tip] of [...KINDS, ...other.map(f => [f, f, ''])]) {
+      const ofKind = concepts.filter(c => c.feature === feature);
+      if (!ofKind.length) continue;
+      const kind = el('span', 'concept-kind', name);
+      if (tip) kind.title = tip;
+      const list = el('div', 'concept-list');
+      const groups = new Map();
+      for (const c of ofKind) {
+        for (const word of (c.words && c.words.length ? c.words : [''])) {
+          if (!groups.has(word)) groups.set(word, []);
+          groups.get(word).push(c);
+        }
       }
-    }
-    for (const [word, group] of groups) {
-      if (word) list.appendChild(el('span', 'concept-word', group.length > 1 ? `${word} (${group.length}):` : `${word}:`));
-      group.forEach((c, i) => {
-        const chip = conceptChip(c, active);
-        chip.hidden = !conceptsOpen && i >= CONCEPTS_SHOWN;
-        list.appendChild(chip);
-      });
+      for (const [word, group] of groups) {
+        if (word) list.appendChild(el('span', 'concept-word', group.length > 1 ? `${word} (${group.length}):` : `${word}:`));
+        group.forEach((c, i) => {
+          const chip = conceptChip(c, active);
+          chip.hidden = !conceptsOpen && i >= CONCEPTS_SHOWN;
+          list.appendChild(chip);
+        });
+      }
+      rows.appendChild(kind);
+      rows.appendChild(list);
     }
     const more = el('button', 'concept-more');
     more.type = 'button';
@@ -2003,33 +2047,37 @@
       if (active === 'check') renderCheck();
       else renderConcepts(concepts, active);
     });
-    conceptTags.appendChild(list);
+    conceptTags.appendChild(rows);
     conceptTags.appendChild(more);
     conceptTags.hidden = false;
     fitConcepts();
   }
 
-  // Folded, the list is cut after CONCEPT_LINES lines of chips, and the
-  // button counts every concept not in view; open, it folds the list again.
+  // Folded, each kind's row is cut after its lines of chips, and the button
+  // counts every concept not in view; open, it folds the rows again.
   function fitConcepts() {
-    const list = conceptTags.querySelector('.concept-list');
+    const rows = conceptTags.querySelector('.concept-rows');
     const more = conceptTags.querySelector('.concept-more');
-    if (!list || !more) return;
-    const chips = [...list.querySelectorAll('.concept-chip')];
+    if (!rows || !more) return;
+    const lists = [...rows.querySelectorAll('.concept-list')];
     if (conceptsOpen) {
-      list.style.maxHeight = '';
+      lists.forEach(list => { list.style.maxHeight = ''; });
       more.textContent = 'show fewer';
       more.hidden = false;
       return;
     }
-    const first = chips.find(chip => !chip.hidden);
-    if (!first) return;
-    const gap = parseFloat(getComputedStyle(list).rowGap) || 0;
-    const max = CONCEPT_LINES * first.offsetHeight + (CONCEPT_LINES - 1) * gap;
-    list.style.maxHeight = max + 'px';
-    const top = list.getBoundingClientRect().top;
-    const inView = chips.filter(chip => !chip.hidden && chip.getBoundingClientRect().bottom - top <= max + 1).length;
-    const rest = chips.length - inView;
+    const lines = Number(rows.dataset.lines) || CONCEPT_LINES;
+    let rest = 0;
+    for (const list of lists) {
+      const chips = [...list.querySelectorAll('.concept-chip')];
+      const first = chips.find(chip => !chip.hidden);
+      if (!first) continue;
+      const gap = parseFloat(getComputedStyle(list).rowGap) || 0;
+      const max = lines * first.offsetHeight + (lines - 1) * gap;
+      list.style.maxHeight = max + 'px';
+      const top = list.getBoundingClientRect().top;
+      rest += chips.length - chips.filter(chip => !chip.hidden && chip.getBoundingClientRect().bottom - top <= max + 1).length;
+    }
     more.textContent = `+${rest} more`;
     more.hidden = rest === 0;
   }
