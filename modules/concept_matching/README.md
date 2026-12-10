@@ -80,7 +80,7 @@ The matcher keeps stray matches on purpose, so the curator can see them and take
 
 ### Before the search: checking the concepts
 
-*Search* first shows the matched concepts, without searching. Take out the ones you don't want with ×, themes included, then **Confirm and search**: the search doesn't ask for them at all. *kris, Java*: take out *kristal (loodglas)* and *Ontong Java*, and none of the crystal glass or the Solomon Islands objects is fetched. A word left without concepts is looked up in the records instead (`modules/text_query/README.md`); when that means every record of the collection, the page asks first, because it takes about a minute.
+*Search* first shows the matched concepts, without searching. Take out the ones you don't want with ×, themes included, or a whole kind with **× all** next to its row's name, then **Confirm and search**: the search doesn't ask for them at all. *kris, Java*: take out *kristal (loodglas)* and *Ontong Java*, and none of the crystal glass or the Solomon Islands objects is fetched. A word left without concepts is looked up in the records instead (`modules/text_query/README.md`); when that means every record of the collection, the page asks first, because it takes about a minute.
 
 ### After the search
 

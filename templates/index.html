@@ -233,6 +233,21 @@
       overflow: hidden;
     }
     .concept-list > .concept-word:first-child { margin-left: 0; }
+    /* While checking: take out (or put back) every concept of a kind at once. */
+    .concept-all {
+      background: none;
+      border: 1px dashed #c4a85a;
+      border-radius: 9px;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 0.6rem;
+      letter-spacing: 0;
+      margin-left: 6px;
+      padding: 0 6px;
+      text-transform: none;
+    }
+    .concept-all:hover { border-color: var(--accent); color: var(--accent); }
     /* Themes are asked for by the theme query: teal, like its cards. */
     .concept-chip.theme { background: rgba(31, 111, 120, 0.08); border-color: #7fb3b9; color: #1f6f78; }
     .concept-chip.theme:hover { background: rgba(31, 111, 120, 0.18); border-color: #1f6f78; }
@@ -2021,6 +2036,14 @@
       if (!ofKind.length) continue;
       const kind = el('span', 'concept-kind', name);
       if (tip) kind.title = tip;
+      if (active === 'check') {   // × all / ↺ all: every concept of this kind
+        const allOut = ofKind.every(c => c.removed);
+        const all = el('button', 'concept-all', allOut ? '↺ all' : '× all');
+        all.type = 'button';
+        all.title = allOut ? `Put back every ${name}` : `Take out every ${name}: the search will not ask for any of them`;
+        all.addEventListener('click', () => toggleKind(feature));
+        kind.appendChild(all);
+      }
       const list = el('div', 'concept-list');
       const groups = new Map();
       for (const c of ofKind) {
@@ -2123,6 +2146,19 @@
     check.concepts = d.concepts || [];
     check.whole = d.whole_collection || [];
     renderCheck();
+  }
+
+  // Every concept of a kind out at once, or, when they all are, back in.
+  function toggleKind(feature) {
+    if (!checking) return;
+    const uris = checking.concepts.filter(c => c.feature === feature).map(c => c.uri);
+    const allOut = uris.every(u => checking.removed.has(u));
+    for (const u of uris) {
+      if (allOut) checking.removed.delete(u);
+      else checking.removed.add(u);
+    }
+    renderCheck();
+    loadChecked();
   }
 
   function toggleChecked(uri) {
