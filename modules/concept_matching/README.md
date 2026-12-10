@@ -80,7 +80,7 @@ The matcher keeps stray matches on purpose, so the curator can see them and take
 
 ### Before the search: checking the concepts
 
-*Search* first shows the matched concepts, without searching. Take out the ones you don't want with ×, themes included, or a whole kind with **× all** next to its row's name, then **Confirm and search**: the search doesn't ask for them at all. *kris, Java*: take out *kristal (loodglas)* and *Ontong Java*, and none of the crystal glass or the Solomon Islands objects is fetched. A word left without concepts is looked up in the records instead (`modules/text_query/README.md`); when that means every record of the collection, the page asks first, because it takes about a minute.
+*Search* first shows the matched concepts, without searching. Take out the ones you don't want with ×, themes included, a whole kind with **× all** next to its row's name, or one keyword's concepts of a kind with the **× all** after that keyword (*pop (57)* in the place row, without China's), then **Confirm and search**: the search doesn't ask for them at all. *kris, Java*: take out *kristal (loodglas)* and *Ontong Java*, and none of the crystal glass or the Solomon Islands objects is fetched. A word left without concepts is looked up in the records instead (`modules/text_query/README.md`); when that means every record of the collection, the page asks first, because it takes about a minute.
 
 ### After the search
 
@@ -120,6 +120,7 @@ When the search runs again, every concept you removed before is left out of it t
   - Some English words match through them: `africa` → *Afrikaans* (the cultural origin) and *Afrika naar regio*, not the geographic *Afrika*.
   - Occasionally they match something unexpected: `family` also gives the place *Chadisch-sprekende volken*.
 - **Two English words of one phrase are two words.** *feather ornaments* means ornaments of feathers, but both words are types, so the search asks for anything with a feather type or an ornament type: 1,000 objects, where the vote gave 559.
+- **Bracketed notes are matched too.** Labels carry notes that tell concepts apart: "Cuanza (rivier)", "Gharyan (populated place)", "Chihuahua (deelstaat)". Short words match the start of a note's words: *pop* matches 57 towns through "(populated place)", which makes *pop* a place word, so *pop, China* asked for anything from China or from those towns. See the measurement under Open.
 - **A concept not in the files**, without an endpoint (no `SPARQL_ENDPOINT_URL`), counts as a type.
 - **The files must match the collection's vocabulary.** They hold the same 22,967 concepts and 23,151 parent links as the endpoint (checked 7 December 2026; one wrong parent, *betelscharen*, was corrected). Export them again when the museum updates its thesaurus.
 
@@ -202,6 +203,15 @@ The theme words go through the same word rule as the matcher (`modules/words.py`
 - **No word forms:** *jaloezie* does not match *jaloerse* (jealous).
 
 ### Open (not built; discuss first)
+
+- **Bracketed notes: match only whole words in them** (measured 10 December 2026, not changed). On the 1,500 most common words of the cached pools' titles and the demo searches, three rules were compared:
+
+  | Rule | Words that change | Matches lost | Notes |
+  |---|---|---|---|
+  | ignore the notes | 99 | 737 | *rivier* 312 → 46: loses the river places, which are named only in "(rivier)"; *houtwerk* left with nothing |
+  | in a note, only a whole word, or that word in plural | 68 | 410 (+2 unfolded) | *rivier*, *eiland*, *muziekinstrument* (→ "zwepen (muziekinstrumenten)"), *houtwerk* unchanged; no word left without a match |
+
+  The 410 lost matches are strays: *deel* 136 → 2 ("(deelstaat)"), *nemen* 90 → 7 ("gouvernement"), *pop* 73 → 25 ("(populated place)"), *lak* ("(lake)"), *pen* ("(peninsula)"), *plat* ("(plateau)"), *wit* ("(with nails)"), *armen* ("(garment)"). Cutting the plural from your word as well was tried and dropped: *houten* would start matching wood species through "(hout)", although it does not match *hout* itself.
 
 - **The text query's constraint rule** for a word that is several things: *koffie* is a word to look for (mostly types), but *rivier* (309 river places) is a constraint, so it is never looked up in the records. A constraint only when *more* than half its concepts are places or materials, or let the curator mark a word as a theme.
 - **The matched themes as text-query words** too (their labels next to the typed words). Using them through what an object depicts is built: the theme query.

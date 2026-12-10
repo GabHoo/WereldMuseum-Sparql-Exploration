@@ -115,10 +115,19 @@ _DEPICTS_TEMPLATE = """
     WHERE {{
       {themes}
       ?visual crm:P138_represents ?theme .
-      ?artifact crm:P65_shows_visual_item ?visual .
+      ?artifact crm:P65_shows_visual_item ?visual .{places}
     }}
     LIMIT {limit}
 """
+# With places in your keywords, the theme query keeps to them: an object made
+# there or whose picture shows the place (a picture's production place is
+# where it was made, not what it shows, so both count). {n} numbers the
+# place requirement.
+_THEME_PLACE = (
+    "\n      {values}"
+    "\n      {{ ?artifact crm:P108i_was_produced_by/crm:P7_took_place_at ?themePlace{n} . }}"
+    "\n      UNION {{ ?artifact crm:P65_shows_visual_item/crm:P138_represents ?themePlace{n} . }}"
+)
 
 
 def requirements(concepts: list, hierarchy=None) -> dict[str, dict[str, list[str]]]:
@@ -144,6 +153,20 @@ def requirements(concepts: list, hierarchy=None) -> dict[str, dict[str, list[str
     A concept without "words" (a matcher that does not say) counts under its
     feature's name, so such concepts form one requirement per feature.
     """
+    return {", ".join(g["words"]): g["req"] for g in _groups(concepts, hierarchy)}
+
+
+def place_requirements(concepts: list, hierarchy=None) -> list[list[str]]:
+    """The place concepts of the requirements whose kind is place (see
+    requirements()): "slavernij, Suriname" → [[Suriname's places]];
+    "Java, Indonesië" → [[Java's], [Indonesië's]]. The theme query keeps to
+    them. A place matched by a word of another kind (kris → Krisa) is an
+    alternative for that word, not a place you gave: left out."""
+    return [g["req"]["place"] for g in _groups(concepts, hierarchy) if g["kind"] == "place"]
+
+
+def _groups(concepts: list, hierarchy=None) -> list[dict]:
+    """The requirements, each {"kind", "words", "req", "mains"} (requirements())."""
     by_word: dict[str, dict[str, list[str]]] = {}
     for c in concepts:
         if c["feature"] not in _EXPANDED_PATTERNS:
@@ -169,7 +192,7 @@ def requirements(concepts: list, hierarchy=None) -> dict[str, dict[str, list[str
         for f, uris in req.items():
             merged = group["req"].setdefault(f, [])
             merged.extend(u for u in uris if u not in merged)
-    return {", ".join(g["words"]): g["req"] for g in groups}
+    return groups
 
 
 def _kind(req: dict[str, list[str]]) -> str:
@@ -231,18 +254,33 @@ class ConceptQuery(QueryGeneration):
         """The matched themes (feature context), without duplicates."""
         return list({c["uri"]: c for c in concepts if c.get("feature") == THEME_FEATURE}.values())
 
-    def theme_query(self, themes: list[dict], limit: int | None = None) -> str:
+    def theme_query(self, themes: list[dict], limit: int | None = None, places: list | None = None) -> str:
         """
         The find query for the objects that depict one of these themes or a
-        theme below it. Not limited to a place: a picture's production place
-        is where it was made, not what it shows.
+        theme below it. places: the place requirements of your search
+        (theme_places), each [place URIs]: the object must also be made in
+        one of each requirement's places or below, or show one in a picture
+        (_THEME_PLACE). Without places, the whole collection.
         """
         uris = [t["uri"] for t in themes]
         if self._hierarchy is None:
             pattern = f"VALUES ?chosenTheme {{ {_values(uris)} }}\n      ?chosenTheme skos:narrower* ?theme ."
         else:
             pattern = f"VALUES ?theme {{ {_values(self._hierarchy.expand(uris))} }}"
-        return _DEPICTS_TEMPLATE.format(themes=pattern, limit=limit if limit is not None else self.limit)
+        blocks = []
+        for n, place_uris in enumerate(places or []):
+            if self._hierarchy is None:
+                values = (f"VALUES ?chosenThemePlace{n} {{ {_values(place_uris)} }}\n"
+                          f"      ?chosenThemePlace{n} skos:narrower* ?themePlace{n} .")
+            else:
+                values = f"VALUES ?themePlace{n} {{ {_values(self._hierarchy.expand(place_uris))} }}"
+            blocks.append(_THEME_PLACE.format(values=values, n=n))
+        return _DEPICTS_TEMPLATE.format(themes=pattern, places="".join(blocks),
+                                        limit=limit if limit is not None else self.limit)
+
+    def theme_places(self, concepts: list) -> list[list[str]]:
+        """The place requirements the theme query keeps to (place_requirements)."""
+        return place_requirements(concepts, self._hierarchy)
 
     def searched_requirements(self, concepts: list) -> list[dict[str, list[str]]]:
         """The find query's requirements [{feature: [concept URIs]}], kept by

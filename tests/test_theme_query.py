@@ -42,6 +42,27 @@ def test_objects_depicting_the_themes_and_the_themes_below_them():
     assert query.rstrip().endswith("LIMIT 50")
 
 
+def test_with_a_place_only_objects_made_there_or_showing_it():
+    query = ConceptQuery(matcher=None, hierarchy=FakeHierarchy(), limit=50).theme_query(
+        [SLAVERY], places=[["p:suriname"]])
+    assert _values(query, "themePlace0") == ["<p:suriname/below>", "<p:suriname>"]
+    assert "crm:P7_took_place_at ?themePlace0" in query            # made there
+    assert "crm:P138_represents ?themePlace0" in query             # or its picture shows it
+    assert "UNION" in query
+
+
+def test_the_places_are_the_place_words_not_a_strays_place():
+    from modules.query_generation.concept_query import place_requirements
+    kris = {"uri": "t:kris", "label": "krissen", "feature": "type", "words": ["kris"]}
+    krisa = {"uri": "p:krisa", "label": "Krisa", "feature": "place", "words": ["kris"]}      # kris is a type word
+    java = {"uri": "p:java", "label": "Jawa", "feature": "place", "words": ["java"]}
+    theme = {**SLAVERY, "words": ["slavernij"]}
+    assert place_requirements([kris, krisa, java, theme]) == [["p:java"]]
+    assert place_requirements([kris, theme]) == []                 # no place: the whole collection
+    china = {"uri": "p:china", "label": "China", "feature": "place", "words": ["china"]}
+    assert place_requirements([java, china]) == [["p:java", "p:china"]]   # either, as in your search
+
+
 def test_without_a_hierarchy_the_endpoint_walks_it():
     query = ConceptQuery(matcher=None, hierarchy=None, limit=50).theme_query([SLAVERY])
     assert _values(query, "chosenTheme") == ["<c:slavernij>"]

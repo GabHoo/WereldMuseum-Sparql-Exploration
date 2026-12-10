@@ -248,6 +248,7 @@
       text-transform: none;
     }
     .concept-all:hover { border-color: var(--accent); color: var(--accent); }
+    .concept-list > .concept-all { margin-left: 0; }
     /* Themes are asked for by the theme query: teal, like its cards. */
     .concept-chip.theme { background: rgba(31, 111, 120, 0.08); border-color: #7fb3b9; color: #1f6f78; }
     .concept-chip.theme:hover { background: rgba(31, 111, 120, 0.18); border-color: #1f6f78; }
@@ -2054,6 +2055,17 @@
       }
       for (const [word, group] of groups) {
         if (word) list.appendChild(el('span', 'concept-word', group.length > 1 ? `${word} (${group.length}):` : `${word}:`));
+        // While checking, a word's concepts of this kind at once, when the
+        // row has other words too: "pop (57)" in the place row, not China's.
+        if (active === 'check' && word && group.length > 1 && groups.size > 1) {
+          const allOut = group.every(c => c.removed);
+          const all = el('button', 'concept-all', allOut ? '↺ all' : '× all');
+          all.type = 'button';
+          all.title = allOut ? `Put back every ${name} of ${word}`
+                             : `Take out every ${name} of ${word}; the other words' ${name}s stay`;
+          all.addEventListener('click', () => toggleKind(feature, word));
+          list.appendChild(all);
+        }
         group.forEach((c, i) => {
           const chip = conceptChip(c, active);
           chip.hidden = !conceptsOpen && i >= CONCEPTS_SHOWN;
@@ -2148,10 +2160,12 @@
     renderCheck();
   }
 
-  // Every concept of a kind out at once, or, when they all are, back in.
-  function toggleKind(feature) {
+  // Every concept of a kind (of one keyword word, if given) out at once,
+  // or, when they all are, back in.
+  function toggleKind(feature, word) {
     if (!checking) return;
-    const uris = checking.concepts.filter(c => c.feature === feature).map(c => c.uri);
+    const uris = checking.concepts.filter(c => c.feature === feature && (!word || (c.words || []).includes(word)))
+                                  .map(c => c.uri);
     const allOut = uris.every(u => checking.removed.has(u));
     for (const u of uris) {
       if (allOut) checking.removed.delete(u);

@@ -488,7 +488,7 @@ def _retrieve(keywords: str, surprise: float, lap, excluded=()) -> tuple[str, li
     with ThreadPoolExecutor(4, thread_name_prefix="search") as pool:
         main_job = pool.submit(lambda: cached if cached is not None else fetcher.fetch(main_ids))
         text_job = pool.submit(text_query.generate, keywords, excluded) if text_query else None
-        theme_job = pool.submit(_theme_source, themes) if themes else None
+        theme_job = pool.submit(_theme_source, themes, concepts) if themes else None
         alt_job = (pool.submit(alternatives.generate, concepts, set(main_ids))
                    if alternatives and concepts and not main_skipped else None)
         artifacts = main_job.result()
@@ -517,22 +517,32 @@ def _retrieve(keywords: str, surprise: float, lap, excluded=()) -> tuple[str, li
     return sparql, sources, artifacts
 
 
-def _theme_source(themes: list) -> Source | None:
+def _theme_source(themes: list, concepts: list) -> Source | None:
     """
     The theme query (DESIGN.md §4): the objects that depict the matched
     themes or a theme below them, built by the QueryGeneration and run like
-    q0. None when it fails: like the text query, it never stops a search.
+    q0; with places in the keywords, only those made there or showing one
+    of them in a picture ("slavernij, Suriname"). None when it fails: like
+    the text query, it never stops a search.
     """
     qg = MODULES["query_generation"]
     try:
-        sparql = qg.theme_query(themes)
+        places = qg.theme_places(concepts) if hasattr(qg, "theme_places") else []
+        sparql = qg.theme_query(themes, places=places)
         ids = list(dict.fromkeys(_find_ids(sparql)))
     except Exception:
         log.exception("Theme query for %s failed; skipped", [t.get("label") for t in themes])
         return None
     labels = [t["label"] for t in themes if t.get("label")]
-    return Source(id=THEME, label=f"depicts: {', '.join(labels)}", sparql=sparql, ids=ids, side=MAIN_SIDE,
-                  concepts=[{"uri": t["uri"], "label": t.get("label")} for t in themes])
+    label = f"depicts: {', '.join(labels)}"
+    if places:
+        in_places = {u for uris in places for u in uris}
+        names = list(dict.fromkeys(c["label"] for c in concepts if c["uri"] in in_places and c.get("label")))
+        label += (f" · made in or showing {', '.join(names[:3])}"
+                  + (f" +{len(names) - 3}" if len(names) > 3 else ""))
+    return Source(id=THEME, label=label, sparql=sparql, ids=ids, side=MAIN_SIDE,
+                  concepts=[{"uri": t["uri"], "label": t.get("label")} for t in themes],
+                  detail={"places": len(places)} if places else {})
 
 
 def _search_notes(keywords: str, sources: list, excluded=()) -> list[str]:
