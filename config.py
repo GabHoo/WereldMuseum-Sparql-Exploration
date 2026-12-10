@@ -117,7 +117,7 @@ def _build_alternative_queries(key: str, query_generation, hierarchy, knowledge_
             hierarchy=hierarchy,
             knowledge_base=knowledge_base,
             limit=int(os.getenv("ALTERNATIVE_LIMIT", "500")),
-            min_new=int(os.getenv("ALTERNATIVE_MIN_NEW", "50")),
+            min_new=int(os.getenv("ALTERNATIVE_MIN_NEW", "10")),
             max_levels=int(os.getenv("ALTERNATIVE_MAX_LEVELS", "3")),
         )
     return cls()

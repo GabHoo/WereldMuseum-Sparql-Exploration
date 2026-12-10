@@ -25,7 +25,7 @@ word ("masker") still gets an alternative, unlike dropping the constraint.
 Configure via .env:
     ALTERNATIVE_QUERIES=broader
     ALTERNATIVE_LIMIT=500          # artifacts per alternative query
-    ALTERNATIVE_MIN_NEW=50         # climb until an alternative adds this many
+    ALTERNATIVE_MIN_NEW=10         # climb until an alternative adds this many
     ALTERNATIVE_MAX_LEVELS=3
 """
 import logging
@@ -41,7 +41,7 @@ _LEVEL_WORDS = {1: "", 2: " (2 levels up)", 3: " (3 levels up)"}
 
 class BroaderAlternatives(AlternativeQueries):
     def __init__(self, query_generation, hierarchy, knowledge_base, limit: int = 500,
-                 min_new: int = 50, max_levels: int = 3):
+                 min_new: int = 10, max_levels: int = 3):
         self._qg = query_generation        # ConceptQuery: builds the find queries
         self._hierarchy = hierarchy        # ConceptHierarchy
         self._kb = knowledge_base

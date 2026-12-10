@@ -181,7 +181,7 @@ Themes are the thesaurus's *Functie en Context* concepts. No object has them as 
 **Implemented: one concept broader** (`ALTERNATIVE_QUERIES=broader`, `modules/alternative_queries/broader.py`). There is one alternative per requirement of q₀ (a keyword word, or words of the same kind together). Its concepts are replaced by their broader concepts, and the other requirements stay as searched. The alternative asks for the broader concepts *minus* the original (the siblings and everything below them), so its `LIMIT` is spent on objects q₀ did not find.
 
 One level up can add almost nothing, so the alternative climbs one level at a time:
-- until it adds at least `ALTERNATIVE_MIN_NEW` (50) new objects;
+- until it adds at least `ALTERNATIVE_MIN_NEW` (10; 50 until 10 December 2026, which climbed past neighbours that added 17–47 objects) new objects;
 - for at most 3 levels;
 - never up to a top concept of the thesaurus, which would mean "any type": the five categories (*Objecttrefwoord*, *Geografische Herkomst*, …) count as tops.
 
@@ -632,7 +632,7 @@ Still to do: a human check of the AI judge. Worth measuring: the working pool's 
 7. ~~A server-side search session~~ → *decided and built* (§9).
 8. The chunk size k (now 9).
 9. Δ, the number of objects a chat-added query brings into the working pool.
-10. `ALTERNATIVE_MIN_NEW` (now 50) and `ALTERNATIVE_LIMIT` (now 500).
+10. `ALTERNATIVE_MIN_NEW` (now 10, was 50: climb only when a level adds almost nothing) and `ALTERNATIVE_LIMIT` (now 500).
 11. ~~How to keep short records from being penalised in the text stage~~ → *decided:* no separate scoring; accepted and documented as a limitation (§5.1).
 12. Description vs. image before the first keep (§6).
 13. The main side's split between q₀, the text query and the theme query (now equal).

@@ -29,9 +29,18 @@ There is one alternative per **requirement** of your search: one keyword word, o
 
 The query asks for the broader concept **minus** the original (the siblings and everything below them), so its `LIMIT` is spent on objects your search did not find. One level up can add almost nothing, so it climbs one level at a time:
 
-- until it adds at least `ALTERNATIVE_MIN_NEW` (50) new objects;
+- until it adds at least `ALTERNATIVE_MIN_NEW` (10) new objects;
 - for at most `ALTERNATIVE_MAX_LEVELS` (3) levels;
 - never up to a top concept of the thesaurus, which would mean "any type" or "anywhere".
+
+Each level widens a lot: from *Ivoorkust*, level 1 (*Guinee-kust*) has 241 concepts beside yours, level 2 (*West-Afrika*) 407, level 3 (*Afrika*) 1,547. So an alternative climbs only when the level below adds almost nothing. Until 10 December 2026 the threshold was 50, which made it climb past neighbours that did add something (measured that day, your search kept as it is):
+
+| Alternative | With 50 | With 10 |
+|---|---|---|
+| kris, Suriname: broader kris | 2 levels up: Sepik, India, glass, … (500 new) | 1 level: 37 new |
+| amuletten, Suriname: broader suriname | 2 levels up: *Midden- en Zuid-Amerika* (135 new) | *Zuid-Amerika*, *Guyanas* (47 new) |
+| rouw, Ghana: broader rouw | 2 levels up: *objectgenres naar vorm*, *kleding*, … (500 new) | ribbons, mourning jewellery, veils, … (17 new) |
+| rouwkleding, Indonesië: broader indonesië | 2 levels up: *Azië* (125 new) | the same: one level adds 2 |
 
 | Alternative for `masker, Ivoorkust` (your search: 63 objects) | Levels up | New objects |
 |---|---|---|
@@ -79,7 +88,7 @@ New sources are on the surprise side by default (`Source.side`).
 ```ini
 ALTERNATIVE_QUERIES=broader     # empty: no alternative queries
 ALTERNATIVE_LIMIT=500           # objects per alternative query
-ALTERNATIVE_MIN_NEW=50          # climb until an alternative adds this many
+ALTERNATIVE_MIN_NEW=10          # climb until an alternative adds this many
 ALTERNATIVE_MAX_LEVELS=3
 ```
 
