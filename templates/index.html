@@ -1340,15 +1340,21 @@
 
   // The card's tag: its keywords (at most 3 shown), coloured by the query
   // that found it; an alternative's kind for the cards only an alternative
-  // found. The tooltip gives the query and every reason.
+  // found. A card the theme query found outside your places, when it found
+  // nothing in them, says so: "pop · not from china". The tooltip gives the
+  // query and every reason.
   function sourceTagHTML(item) {
     const src  = sourceOf(item);
     const word = sourceWord(src);
     const kind = !src ? 'main' : word === 'words' ? 'words' : word === 'theme' ? 'theme' : 'alt';
     const reasons = reasonsOf(item);
     const words = kind === 'alt' ? [] : reasonWords(reasons);
-    const shown = !words.length ? (kind === 'main' ? 'your search' : word)
-                : words.length > 3 ? `${words.slice(0, 3).join(' · ')} +${words.length - 3}` : words.join(' · ');
+    let shown = !words.length ? (kind === 'main' ? 'your search' : word)
+              : words.length > 3 ? `${words.slice(0, 3).join(' · ')} +${words.length - 3}` : words.join(' · ');
+    if (src?.not_from) {
+      const places = src.not_from.filter(w => !words.includes(w));
+      shown += places.length ? ` · not from ${places.join(', ')}` : ' · from anywhere';
+    }
     const tip = [
       !src ? 'Found by your search'
         : kind === 'words' ? `Found by your words in the records (${src.label})`
@@ -1549,7 +1555,7 @@
     if (!sources.length) { sourceTags.hidden = true; return; }
     sourceTags.appendChild(el('span', 'concept-prefix', 'Queries:'));
     for (const s of sources) {
-      const kind = s.id === 'q0' ? ' main' : s.id === 'theme' ? ' theme' : (s.side === 'main' ? ' words' : '');
+      const kind = s.id === 'q0' ? ' main' : sourceWord(s) === 'theme' ? ' theme' : (s.side === 'main' ? ' words' : '');
       const state = s.error ? 'no answer' : s.skipped ? 'not run' : s.in_pool + ' in pool';
       const chip = el('span', 'source-chip' + kind, `${s.label} · ${state}`);
       chip.title = s.error || s.skipped || `${s.found} found · ${s.candidates} candidates · ${s.in_pool} in the pool`
@@ -2014,7 +2020,9 @@
     ['place', 'place', 'Your search asks for objects made in one of these places, or in a place within them'],
     ['material', 'material', 'Your search asks for objects made of one of these materials, or of one below them'],
     ['context', 'theme', 'The theme query asks for objects whose picture shows one of these themes, or one ' +
-                         'below them. Your search itself does not use themes'],
+                         'below them; with a place in your keywords, made there or showing it. When none is, and ' +
+                         'surprise is above 0, it looks anywhere (on the surprise side). Your search itself does ' +
+                         'not use themes'],
   ];
 
   // The chips by kind (KINDS), then by the keyword word that matched them
@@ -2616,7 +2624,7 @@
       if (mapPoints.has(item.id)) continue;
       const src = sourceOf(item);
       const el = document.createElement('img');
-      el.className = 'map-pt' + (!src ? '' : src.id === 'theme' ? ' theme' : src.side === 'main' ? ' words' : ' alt');
+      el.className = 'map-pt' + (!src ? '' : sourceWord(src) === 'theme' ? ' theme' : src.side === 'main' ? ' words' : ' alt');
       el.alt = '';
       el.draggable = false;
       el.style.setProperty('--x', p.x);

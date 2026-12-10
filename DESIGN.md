@@ -59,7 +59,7 @@ There are two loops:
 1. **Queries.** The keywords become thesaurus concepts (§4).
    - **Your search** (q₀) asks for objects catalogued under all of them.
    - **The text query** looks the keywords up as words in the objects' titles and descriptions, within the places and materials you gave.
-   - **The theme query** asks for the objects that depict the themes the keywords matched (*slavernij*, *begrafenis*).
+   - **The theme query** asks for the objects that depict the themes the keywords matched (*slavernij*, *begrafenis*), made in or showing the places you gave. When none is, and s > 0, it looks anywhere.
    - When s > 0, the **alternative queries** ask for objects one concept broader.
 2. **Candidates.** All objects found go into one list. Each remembers the first query that found it (its *group*), in this order: your search, the text query, the theme query, the alternatives. Objects without an image are dropped.
 3. **Text score.** Every candidate's metadata text is compared with the description (§5.1).
@@ -78,7 +78,7 @@ There are two loops:
 | Sampling: the alternatives' share of the order (§5.2) | none | half | all (your search and the text query come after them) |
 | Feed after feedback: share of surprise cards per chunk (§7.1) | none: fully steered by your keeps | half | all: your keeps have no effect |
 
-The text query and the theme query do not depend on *s*: they run at every level, on the main side with your search.
+The text query and the theme query do not depend on *s*: they run at every level, on the main side with your search. Only the theme query's second try, from anywhere when nothing in your places depicts the themes, needs s > 0: it is on the surprise side.
 
 ### Two kinds of vectors
 
@@ -179,13 +179,14 @@ Themes are the thesaurus's *Functie en Context* concepts. No object has them as 
   | begrafenis, Ghana | 13 | 0 |
   | pop, China | 22 (puppetry prints from Java, …) | 0 |
   | ongelijkheid (no place) | 261 | 261 |
+- **When nothing in your places depicts the themes, it looks anywhere** (since 10 December 2026), only when s > 0. *begrafenis, Ghana* finds no funeral picture made in or showing Ghana, so the theme query runs again without the place and finds 13 (a Japanese funeral procession, a funeral ceremony in a temple, …). These objects are not from your places, so they go on the **surprise side**, as a query of their own: "depicts: begrafenis · none made in or showing Ghana, so from anywhere". Their tag says so: `begrafenis · not from ghana`. It runs only when the first try finds nothing: a few objects from your place are a better answer than many from elsewhere. Of the searches above, *begrafenis, Ghana* (13) and *pop, China* (22) take this second try; the others find something in their places. At s = 0 there is no second try: the feed keeps to your search and your words.
 - It makes theme-only keywords work: `ongelijkheid` finds 261 objects depicting *sociale ongelijkheid* or a theme below it, where q₀ has nothing to search on. Next to a place, it adds depictions from or of that place to the search.
-- It runs at every *s* on the main side, like the text query; it never stops a search. Its cards carry a teal tag, *theme*.
+- It runs at every *s* on the main side, like the text query (its second try, from anywhere, at s > 0 on the surprise side); it never stops a search. Its cards carry a teal tag.
 - **Limits.** It reaches only the 2 % of objects with a depicted theme, mostly pictures. The matcher's loose matches bring in broad themes (*status* → *uiting van groepsgebondenheid of persoonlijke status*); take them out in the concept check.
 
 **Alternative queries q₁ … q_k** run only when s > 0, in parallel with fetching q₀'s metadata (details in [`modules/alternative_queries/README.md`](modules/alternative_queries/README.md)). Each query, q₀ and the text query included, is a *source*:
 - **Every object remembers the sources that found it.** Its tag shows the first: your search, then the text query, then the theme query, then the alternatives.
-- **Every source is on a side.** q₀, the text query and the theme query are the *main side*; the alternatives are the *surprise side*. The sampling in §5 gives the sides 1 − s and s, whatever the sources find.
+- **Every source is on a side.** q₀, the text query and the theme query are the *main side*; the alternatives, and the theme query from anywhere, are the *surprise side*. The sampling in §5 gives the sides 1 − s and s, whatever the sources find.
 
 **Implemented: one concept broader** (`ALTERNATIVE_QUERIES=broader`, `modules/alternative_queries/broader.py`). There is one alternative per requirement of q₀ (a keyword word, or words of the same kind together). Its concepts are replaced by their broader concepts, and the other requirements stay as searched. The alternative asks for the broader concepts *minus* the original (the siblings and everything below them), so its `LIMIT` is spent on objects q₀ did not find.
 
@@ -269,9 +270,10 @@ Each object belongs to one *group*, the first query that found it:
 - q₀: every object that q₀ found, even if another query found it too;
 - the text query: the objects it found and q₀ did not;
 - the theme query: the objects it found and neither of those did;
+- the theme query from anywhere (when the first found nothing in your places): the objects it found and none of those did;
 - one group per alternative query, for the rest.
 
-q₀, the text query and the theme query are the *main side*; the alternatives are the *surprise side*.
+q₀, the text query and the theme query are the *main side*; the alternatives and the theme query from anywhere are the *surprise side*.
 
 The group gives the tag on the card (§7.1). Whether it also steers the sampling depends on the method. There are two methods, switched with `SAMPLING` in `.env`, and both put *all* candidates in one order.
 
@@ -402,7 +404,7 @@ Without an embedding, rerank keeps the sampled order. The other strategies (`clu
 
 **Making changes visible** (Implemented):
 - a thin divider before the first chunk after feedback changed the order ("Re-ranked from your 2 kept");
-- **why a card is here:** a small tag on each card names the keywords that brought it in (`modules/found_by.py`), coloured by the query that found it: your search (gold), the text query (green), the theme query (blue). A word found in the card's title or description is in quotes. A card from *kris, Java* reads `kris · java` when it is catalogued under a kris concept and a Java place, and `"kris" · java` when the text query found "kris" in its description. Cards only an alternative found keep its kind, **broader** (purple). The tag's tooltip, and the detail view's "Found by", give the query and every reason:
+- **why a card is here:** a small tag on each card names the keywords that brought it in (`modules/found_by.py`), coloured by the query that found it: your search (gold), the text query (green), the theme query (blue). A word found in the card's title or description is in quotes. A card from *kris, Java* reads `kris · java` when it is catalogued under a kris concept and a Java place, and `"kris" · java` when the text query found "kris" in its description. Cards only an alternative found keep its kind, **broader** (purple). Cards the theme query found anywhere, because nothing in your places depicts the themes, say where they are not from: `begrafenis · not from ghana`. The tag's tooltip, and the detail view's "Found by", give the query and every reason:
   - the matched concept behind each keyword, with the object's own value when it sits below the concept: *java → Jawa (place; its place: Midden-Java)*; *hope → merawanhout (material)*, through that wood's other name *Hopea*; *slavernij → kolonialisme en slavernij (theme; its picture shows: leven en werken als tot slaafgemaakte)*;
   - the found word in its text, marked: *"angst" in its description: …had grote bel[angst]elling voor…*, which shows that *angst* was found inside *belangstelling*.
 

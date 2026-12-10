@@ -165,6 +165,12 @@ def place_requirements(concepts: list, hierarchy=None) -> list[list[str]]:
     return [g["req"]["place"] for g in _groups(concepts, hierarchy) if g["kind"] == "place"]
 
 
+def place_words(concepts: list, hierarchy=None) -> list[str]:
+    """The keyword words of those place requirements: "begrafenis, Ghana" →
+    ["ghana"]. The theme query names them when it finds nothing there."""
+    return [w for g in _groups(concepts, hierarchy) if g["kind"] == "place" for w in g["words"]]
+
+
 def _groups(concepts: list, hierarchy=None) -> list[dict]:
     """The requirements, each {"kind", "words", "req", "mains"} (requirements())."""
     by_word: dict[str, dict[str, list[str]]] = {}
@@ -281,6 +287,10 @@ class ConceptQuery(QueryGeneration):
     def theme_places(self, concepts: list) -> list[list[str]]:
         """The place requirements the theme query keeps to (place_requirements)."""
         return place_requirements(concepts, self._hierarchy)
+
+    def theme_place_words(self, concepts: list) -> list[str]:
+        """The keyword words of those places (place_words)."""
+        return place_words(concepts, self._hierarchy)
 
     def searched_requirements(self, concepts: list) -> list[dict[str, list[str]]]:
         """The find query's requirements [{feature: [concept URIs]}], kept by

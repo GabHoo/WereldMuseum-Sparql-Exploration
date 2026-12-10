@@ -14,7 +14,7 @@ from flask import Flask, Response, abort, jsonify, render_template, request, sen
 
 import config
 from modules import map_layout
-from modules.alternative_queries.base import MAIN, MAIN_SIDE, THEME, Source
+from modules.alternative_queries.base import MAIN, MAIN_SIDE, SURPRISE_SIDE, THEME, THEME_ANYWHERE, Source
 from modules.artifact import Artifact
 from modules.base import ChatModelError, SelectionHistory
 from modules.concept_removal import concept_states, hidden_ids, removable, without
@@ -442,7 +442,8 @@ def _retrieve(keywords: str, surprise: float, lap, excluded=()) -> tuple[str, li
     The search's queries (DESIGN.md §4): the main find query
     (served from the preload cache when warmed); then, while the main
     query's metadata is fetched, the text query and the theme query (at
-    every s) and, when surprise > 0, the alternative queries; then the
+    every s) and, when surprise > 0, the alternative queries (and the theme
+    query from anywhere, when it found nothing in your places); then the
     metadata of the objects only those found.
 
     The main query may not run or may fail without stopping the search:
@@ -488,24 +489,24 @@ def _retrieve(keywords: str, surprise: float, lap, excluded=()) -> tuple[str, li
     with ThreadPoolExecutor(4, thread_name_prefix="search") as pool:
         main_job = pool.submit(lambda: cached if cached is not None else fetcher.fetch(main_ids))
         text_job = pool.submit(text_query.generate, keywords, excluded) if text_query else None
-        theme_job = pool.submit(_theme_source, themes, concepts) if themes else None
+        theme_job = pool.submit(_theme_sources, themes, concepts, surprise > 0) if themes else None
         alt_job = (pool.submit(alternatives.generate, concepts, set(main_ids))
                    if alternatives and concepts and not main_skipped else None)
         artifacts = main_job.result()
         text_source = text_job.result() if text_job else None
-        theme_source = theme_job.result() if theme_job else None
+        theme_sources = theme_job.result() if theme_job else []
         alt_sources = alt_job.result() if alt_job else []
     lap("main_fetch_and_parallel_queries")
 
     # Order matters: an object several queries found belongs to the first
     # (modules/sampling.py groups), so q0, then the text query, the theme
-    # query, then the alternatives.
+    # query (and its fallback from anywhere), then the alternatives.
     detail = ({"error": str(main_error)} if main_error
               else {"skipped": str(main_skipped)} if main_skipped else {})
     main_source = Source(id=MAIN, label="your search", sparql=sparql, ids=main_ids, side=MAIN_SIDE,
                          detail=detail)
     sources = ([main_source] + ([text_source] if text_source else [])
-               + ([theme_source] if theme_source else []) + alt_sources)
+               + theme_sources + alt_sources)
     reason = main_error or main_skipped
     if reason and not any(src.ids for src in sources[1:]):
         raise reason   # nothing to show: the curator sees why
@@ -517,32 +518,53 @@ def _retrieve(keywords: str, surprise: float, lap, excluded=()) -> tuple[str, li
     return sparql, sources, artifacts
 
 
-def _theme_source(themes: list, concepts: list) -> Source | None:
+def _theme_sources(themes: list, concepts: list, anywhere: bool) -> list[Source]:
     """
     The theme query (DESIGN.md §4): the objects that depict the matched
     themes or a theme below them, built by the QueryGeneration and run like
     q0; with places in the keywords, only those made there or showing one
-    of them in a picture ("slavernij, Suriname"). None when it fails: like
-    the text query, it never stops a search.
+    of them in a picture ("slavernij, Suriname").
+
+    When it keeps to places and finds nothing there ("begrafenis, Ghana"),
+    and anywhere (surprise > 0), it runs again without them: those objects
+    are not from your places, so they go on the surprise side, with the
+    alternatives (id THEME_ANYWHERE, detail not_from: your place words).
+
+    Returns [the theme query] or [the theme query, from anywhere]; [] when
+    it fails: like the text query, it never stops a search.
     """
     qg = MODULES["query_generation"]
+    labels = [t["label"] for t in themes if t.get("label")]
+    label = f"depicts: {', '.join(labels)}"
+    concept_refs = [{"uri": t["uri"], "label": t.get("label")} for t in themes]
     try:
         places = qg.theme_places(concepts) if hasattr(qg, "theme_places") else []
         sparql = qg.theme_query(themes, places=places)
         ids = list(dict.fromkeys(_find_ids(sparql)))
     except Exception:
-        log.exception("Theme query for %s failed; skipped", [t.get("label") for t in themes])
-        return None
-    labels = [t["label"] for t in themes if t.get("label")]
-    label = f"depicts: {', '.join(labels)}"
-    if places:
-        in_places = {u for uris in places for u in uris}
-        names = list(dict.fromkeys(c["label"] for c in concepts if c["uri"] in in_places and c.get("label")))
-        label += (f" · made in or showing {', '.join(names[:3])}"
-                  + (f" +{len(names) - 3}" if len(names) > 3 else ""))
-    return Source(id=THEME, label=label, sparql=sparql, ids=ids, side=MAIN_SIDE,
-                  concepts=[{"uri": t["uri"], "label": t.get("label")} for t in themes],
-                  detail={"places": len(places)} if places else {})
+        log.exception("Theme query for %s failed; skipped", labels)
+        return []
+    if not places:
+        return [Source(id=THEME, label=label, sparql=sparql, ids=ids, side=MAIN_SIDE, concepts=concept_refs)]
+
+    in_places = {u for uris in places for u in uris}
+    names = list(dict.fromkeys(c["label"] for c in concepts if c["uri"] in in_places and c.get("label")))
+    where = ", ".join(names[:3]) + (f" +{len(names) - 3}" if len(names) > 3 else "")
+    sources = [Source(id=THEME, label=f"{label} · made in or showing {where}", sparql=sparql, ids=ids,
+                      side=MAIN_SIDE, concepts=concept_refs, detail={"places": len(places)})]
+    if ids or not anywhere:
+        return sources
+    try:
+        sparql = qg.theme_query(themes)
+        ids = list(dict.fromkeys(_find_ids(sparql)))
+    except Exception:
+        log.exception("Theme query from anywhere for %s failed; skipped", labels)
+        return sources
+    words = qg.theme_place_words(concepts) if hasattr(qg, "theme_place_words") else []
+    sources.append(Source(id=THEME_ANYWHERE, label=f"{label} · none made in or showing {where}, so from anywhere",
+                          sparql=sparql, ids=ids, side=SURPRISE_SIDE, concepts=concept_refs,
+                          detail={"not_from": words}))
+    return sources
 
 
 def _search_notes(keywords: str, sources: list, excluded=()) -> list[str]:

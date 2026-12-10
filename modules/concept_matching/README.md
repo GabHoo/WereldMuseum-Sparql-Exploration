@@ -67,7 +67,7 @@ Also:
 ## Where else the matches are used
 
 - **The text query** (`modules/text_query/`) matches each keyword word on its own. Words whose concepts are mostly places or materials are its constraints, combined by the same rules; all other words, themes included, are looked up in the records.
-- **The theme query** (built by `concept_query`, DESIGN.md §4) asks for the objects that depict the matched themes, wherever they were made.
+- **The theme query** (built by `concept_query`, DESIGN.md §4) asks for the objects that depict the matched themes. With a place in your keywords, only those made there or showing it (*slavernij, Suriname*: 107). When none is, and surprise is above 0, it looks anywhere, on the surprise side; those cards say so (`begrafenis · not from ghana`).
 - **The broader alternatives** (`modules/alternative_queries/`) make one alternative per requirement: they climb from its concepts and keep the other requirements.
 - **The page says when a query gave nothing** (`app.py` `_search_notes`, under the query chips):
   - q₀ failed: its chip reads "no answer", with the error on hover;

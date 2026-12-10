@@ -63,6 +63,18 @@ def test_the_places_are_the_place_words_not_a_strays_place():
     assert place_requirements([java, china]) == [["p:java", "p:china"]]   # either, as in your search
 
 
+def test_the_place_words_name_those_places():
+    """When the theme query finds nothing in your places, its cards from
+    anywhere say "not from" these words."""
+    from modules.query_generation.concept_query import place_words
+    kris = {"uri": "t:kris", "label": "kris", "feature": "type", "words": ["kris"]}
+    krisa = {"uri": "p:krisa", "label": "Krisa", "feature": "place", "words": ["kris"]}
+    java = {"uri": "p:java", "label": "Java", "feature": "place", "words": ["java"]}
+    china = {"uri": "p:china", "label": "China", "feature": "place", "words": ["china"]}
+    assert place_words([kris, krisa, java, china]) == ["java", "china"]
+    assert place_words([kris, krisa]) == []
+
+
 def test_without_a_hierarchy_the_endpoint_walks_it():
     query = ConceptQuery(matcher=None, hierarchy=None, limit=50).theme_query([SLAVERY])
     assert _values(query, "chosenTheme") == ["<c:slavernij>"]
